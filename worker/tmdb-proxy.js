@@ -23,12 +23,12 @@ const CACHE_SECONDS = 60 * 60 * 6;
 function corsHeaders(request, env) {
   const configured = String(env.ALLOWED_ORIGIN || '*')
     .split(',')
-    .map((value) => value.trim())
+    .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
   const requestOrigin = request.headers.get('Origin') || '';
   const allowOrigin = configured.includes('*')
     ? '*'
-    : configured.includes(requestOrigin)
+    : configured.includes(requestOrigin.toLowerCase())
       ? requestOrigin
       : configured[0] || '*';
   return {
