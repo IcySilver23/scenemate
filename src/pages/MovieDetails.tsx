@@ -12,10 +12,10 @@ import { TrailerModal } from '../components/MovieBits';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Spinner } from '../components/Ui';
 import type { Movie } from '../types';
-import { getMovieById, getSeedMovieMap } from '../lib/movieService';
+import { getMovieById, getSeedMovieMap, refreshMovieProviders } from '../lib/movieService';
 import { cosine, getMovieFeatures } from '../lib/features';
 import { buildUserModel, fitUser } from '../lib/recommendation';
-import { appUrl, formatLongDate, formatRuntime, percentage, safeWatchUrl } from '../lib/format';
+import { appUrl, formatLongDate, formatRuntime, formatShortDate, percentage, safeWatchUrl } from '../lib/format';
 import { LANGUAGE_LABELS } from '../lib/constants';
 
 export function MovieDetailsPage() {
@@ -54,6 +54,13 @@ export function MovieDetailsPage() {
       setMovie(full);
       rememberMovie(full);
       setLoading(false);
+      void refreshMovieProviders(full, region)
+        .then((updated) => {
+          if (updated === full) return;
+          rememberMovie(updated);
+          setMovie((prev) => (prev && prev.id === updated.id ? updated : prev));
+        })
+        .catch(() => { /* Keep the saved provider data when the refresh fails. */ });
     } catch (e) {
       if (cached?.runtime) {
         setMovie(cached);
@@ -343,6 +350,11 @@ export function MovieDetailsPage() {
               <p className="mt-3 text-[11px] leading-relaxed text-faint">
                 {movieSource === 'live' ? 'Watch now and provider chips open the TMDB / JustWatch watch page for your region in a new tab. Watch provider data from TMDB / JustWatch; availability can change.' : 'Demo mode uses representative sample providers by region, not live licensing data. Connect TMDB for exact availability.'}
               </p>
+              {movieSource === 'live' && movie.providersUpdatedAt && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-faint">
+                  <Clock size={11} /> Provider data updated {formatShortDate(movie.providersUpdatedAt)}. Checked again when older than 12 hours.
+                </p>
+              )}
             </section>
 
             {fits && (

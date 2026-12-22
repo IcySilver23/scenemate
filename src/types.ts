@@ -50,6 +50,8 @@ export interface Movie {
   providers?: Record<string, Provider[]>;
   /** Region watch page from TMDB / JustWatch for this film. */
   watchLink?: string;
+  /** When the live watch provider data for this film was last fetched. */
+  providersUpdatedAt?: string;
   source?: 'seed' | 'tmdb';
 }
 

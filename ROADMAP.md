@@ -88,7 +88,7 @@ Provider names are shown today, but they do not always take the user to the film
 - [x] **Make provider chips open the watch link** for the chosen film and region. Show "Not available in your region" clearly when there is no offer. (S)
 - [x] **Add a "Where to watch" block on Reveal and Movie Details** with one main "Watch now" button and the other services listed below it. (S)
 - [x] **Filter by "on my services"** in Discover and Watchlist. Sort the watchlist by shortest runtime or newest availability. (M)
-- [ ] **Refresh provider data** instead of showing stale offers, and label the update date. (S)
+- [x] **Refresh provider data** instead of showing stale offers, and label the update date. (S)
 
 **Finish line:** From Reveal, Movie Details or Watchlist, a user can tap the provider and open the correct film page on that service for their region.
 

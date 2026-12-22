@@ -16,6 +16,7 @@ const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 const CACHE_PREFIX = 'scenemate.moviecache.v3.';
 const DETAIL_TTL = 1000 * 60 * 60 * 24;
 const PROVIDER_TTL = 1000 * 60 * 60 * 24 * 7;
+const MOVIE_PROVIDER_TTL = 1000 * 60 * 60 * 12;
 
 const GENRE_BY_ID: Record<number, string> = {
   28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary',
@@ -183,6 +184,7 @@ function mapDetails(d: any, region: string): Movie {
     trailerKey: trailer?.key || '',
     providers: providers.length ? { [region]: providers } : {},
     watchLink: watchLink || undefined,
+    providersUpdatedAt: new Date().toISOString(),
     source: 'tmdb',
   };
 }
@@ -237,6 +239,31 @@ export interface MovieSearchPage {
   results: Movie[];
   page: number;
   totalPages: number;
+}
+
+/**
+ * Refreshes only a film's watch provider data and watch link when it is older than 12 hours.
+ * Returns the same movie object when the data is still fresh. Throws on a network or TMDB error.
+ */
+export async function refreshMovieProviders(movie: Movie, region: string, force = false): Promise<Movie> {
+  const numeric = movie.tmdbId ?? Number(movie.id.replace(/^tmdb-/, ''));
+  if (!Number.isFinite(numeric) || numeric <= 0) return movie;
+  const stamp = movie.providersUpdatedAt ? new Date(movie.providersUpdatedAt).getTime() : 0;
+  if (!force && stamp && Date.now() - stamp < MOVIE_PROVIDER_TTL) return movie;
+  const data = await tmdb<any>(`movie/${numeric}/watch/providers`);
+  const providers = providersFromWatch(data, region);
+  const entry = data?.results?.[region] || data?.results?.US;
+  const watchLink = typeof entry?.link === 'string' && /^https?:\/\//i.test(entry.link) ? entry.link : '';
+  const updated: Movie = {
+    ...movie,
+    tmdbId: numeric,
+    providers: { ...(movie.providers || {}), [region]: providers },
+    watchLink: watchLink || undefined,
+    providersUpdatedAt: new Date().toISOString(),
+  };
+  const cacheKey = `movie:${numeric}:${region}`;
+  if (readCache<Movie>(cacheKey)) writeCache(cacheKey, updated, DETAIL_TTL);
+  return updated;
 }
 
 export async function getBrowseCatalog(mode: MovieSourceMode, region: string): Promise<Movie[]> {

@@ -18,9 +18,9 @@ import {
   buildSessionResult, combineMoods, type RankParams,
 } from '../lib/recommendation';
 import { getMovieFeatures } from '../lib/features';
-import { formatRuntime, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
+import { formatRuntime, formatShortDate, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
 import { moodFeatures, moodLabel } from '../lib/moodParser';
-import { getSeedMovies } from '../lib/movieService';
+import { getSeedMovies, refreshMovieProviders } from '../lib/movieService';
 
 function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; onDone: () => void }) {
   useEffect(() => {
@@ -130,7 +130,7 @@ export function RevealPage() {
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
-    user, profile, partner, couple, engineCatalog, region, movieSource,
+    user, profile, partner, couple, engineCatalog, region, movieSource, rememberMovie,
     confirmSelection, chooseMovie, resetSessionToSwiping, updateSession, markWatched, rateMovie, toggleWatchlist, notify,
   } = useApp();
 
@@ -144,6 +144,7 @@ export function RevealPage() {
   const [actionError, setActionError] = useState('');
   const [curtainChecked, setCurtainChecked] = useState(false);
   const [curtainDone, setCurtainDone] = useState(true);
+  const [freshMovie, setFreshMovie] = useState<Movie | null>(null);
   const alternativesRef = useRef<HTMLDivElement | null>(null);
   const confirmGuard = useRef(false);
 
@@ -186,7 +187,23 @@ export function RevealPage() {
   const output = built?.output || null;
   const engineResult = built?.result || null;
   const selectedId = session?.selectedMovieId || session?.result?.movieId || engineResult?.movieId || null;
-  const selectedMovie = selectedId ? catalogMap[selectedId] || null : null;
+  const baseSelectedMovie = selectedId ? catalogMap[selectedId] || null : null;
+  const selectedMovie = freshMovie && baseSelectedMovie && freshMovie.id === baseSelectedMovie.id ? freshMovie : baseSelectedMovie;
+
+  useEffect(() => {
+    if (movieSource !== 'live' || !selectedMovie) return;
+    let alive = true;
+    refreshMovieProviders(selectedMovie, region)
+      .then((updated) => {
+        if (!alive || updated === selectedMovie) return;
+        setFreshMovie(updated);
+        rememberMovie(updated);
+      })
+      .catch(() => { /* Keep the saved provider data when the refresh fails. */ });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMovie?.id, movieSource, region]);
+
   const selectedCandidate: CandidateScore | undefined = selectedId ? output?.ranked.find((c) => c.movieId === selectedId) : undefined;
   const isTopPick = Boolean(engineResult && selectedId === engineResult.movieId);
   const partnerId = session?.memberIds.find((uid) => uid !== user?.id);
@@ -579,6 +596,9 @@ export function RevealPage() {
                   <a href={watchUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm mt-2.5 w-full">
                     <ExternalLink size={13} /> Watch now
                   </a>
+                )}
+                {movieSource === 'live' && selectedMovie.providersUpdatedAt && (
+                  <p className="mt-1.5 text-[10px] leading-snug text-faint/80">Provider data updated {formatShortDate(selectedMovie.providersUpdatedAt)}</p>
                 )}
                 {movieSource === 'demo' && <p className="mt-1.5 text-[10px] leading-snug text-faint/80">Demo mode uses sample providers. Add TMDB for live regional data.</p>}
               </div>
