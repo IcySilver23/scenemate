@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, Ban, Bookmark, Check, Clock, Eye, Film, Heart, Play, Share2, Sparkles, Star, Users,
+  ArrowLeft, Ban, Bookmark, Check, Clock, ExternalLink, Eye, Film, Heart, Play, Share2, Sparkles, Star, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Backdrop, MoviePoster } from '../components/MoviePoster';
@@ -15,7 +15,7 @@ import type { Movie } from '../types';
 import { getMovieById, getSeedMovieMap } from '../lib/movieService';
 import { cosine, getMovieFeatures } from '../lib/features';
 import { buildUserModel, fitUser } from '../lib/recommendation';
-import { appUrl, formatLongDate, formatRuntime, percentage } from '../lib/format';
+import { appUrl, formatLongDate, formatRuntime, percentage, safeWatchUrl } from '../lib/format';
 import { LANGUAGE_LABELS } from '../lib/constants';
 
 export function MovieDetailsPage() {
@@ -119,6 +119,7 @@ export function MovieDetailsPage() {
   const myRating = profile?.taste.rated[movie.id] || 0;
   const partnerRating = partner?.taste.rated[movie.id];
   const providers = movie.providers?.[region] || movie.providers?.US || [];
+  const watchUrl = safeWatchUrl(movie);
   const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
   async function runAction(key: string, action: () => Promise<void>, success?: string) {
@@ -325,11 +326,22 @@ export function MovieDetailsPage() {
             <section className="panel p-5">
               <p className="eyebrow mb-1.5">Where to watch</p>
               <h2 className="font-display text-[1.45rem] font-medium leading-tight tracking-[-0.02em] text-cream">Streaming in {region}</h2>
-              <div className="mt-3.5">
-                <ProviderChips providers={providers} max={8} emptyLabel="No streaming provider is listed for this region." />
+              {watchUrl && (
+                <a href={watchUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-block mt-3.5">
+                  <ExternalLink size={15} /> Watch now
+                </a>
+              )}
+              <div className="mt-3">
+                <ProviderChips
+                  providers={providers}
+                  max={8}
+                  link={watchUrl}
+                  filmTitle={movie.title}
+                  emptyLabel={movieSource === 'live' ? `Not available in ${region} right now.` : 'No streaming provider is listed for this region.'}
+                />
               </div>
               <p className="mt-3 text-[11px] leading-relaxed text-faint">
-                {movieSource === 'live' ? 'Watch provider data from TMDB / JustWatch for your selected region. Availability can change.' : 'Demo mode uses representative sample providers by region, not live licensing data. Connect TMDB for exact availability.'}
+                {movieSource === 'live' ? 'Watch now and provider chips open the TMDB / JustWatch watch page for your region in a new tab. Watch provider data from TMDB / JustWatch; availability can change.' : 'Demo mode uses representative sample providers by region, not live licensing data. Connect TMDB for exact availability.'}
               </p>
             </section>
 

@@ -13,7 +13,7 @@ const catalogFile = catalogJson as CatalogFile;
 export const seedCatalogAttribution = catalogFile.attribution;
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
-const CACHE_PREFIX = 'scenemate.moviecache.v2.';
+const CACHE_PREFIX = 'scenemate.moviecache.v3.';
 const DETAIL_TTL = 1000 * 60 * 60 * 24;
 const PROVIDER_TTL = 1000 * 60 * 60 * 24 * 7;
 
@@ -149,7 +149,10 @@ function mapDetails(d: any, region: string): Movie {
   const writers = [...new Set(crew.filter((c) => ['Writer', 'Screenplay', 'Story'].includes(c.job)).map((c) => c.name))].slice(0, 4);
   const videos = (d.videos?.results || []) as any[];
   const trailer = videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) || videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') || videos.find((v) => v.site === 'YouTube');
-  const providers = providersFromWatch(d['watch/providers'], region);
+  const watch = d['watch/providers'];
+  const providers = providersFromWatch(watch, region);
+  const watchEntry = watch?.results?.[region] || watch?.results?.US;
+  const watchLink = typeof watchEntry?.link === 'string' && /^https?:\/\//i.test(watchEntry.link) ? watchEntry.link : '';
   const releaseDates = (d.release_dates?.results || []) as any[];
   const regionRelease = releaseDates.find((r) => r.iso_3166_1 === region)?.release_dates?.[0];
   const usRelease = releaseDates.find((r) => r.iso_3166_1 === 'US')?.release_dates?.[0];
@@ -179,6 +182,7 @@ function mapDetails(d: any, region: string): Movie {
     contentRating: regionRelease?.certification || usRelease?.certification || null,
     trailerKey: trailer?.key || '',
     providers: providers.length ? { [region]: providers } : {},
+    watchLink: watchLink || undefined,
     source: 'tmdb',
   };
 }

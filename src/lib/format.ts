@@ -80,6 +80,12 @@ export function providersForRegion(movie: Movie, region: string): Provider[] {
   return movie.providers?.[region] || movie.providers?.US || [];
 }
 
+/** Returns the film's TMDB / JustWatch watch page link when it is a valid web URL. */
+export function safeWatchUrl(movie: Pick<Movie, 'watchLink'>): string {
+  const link = movie.watchLink || '';
+  return /^https?:\/\//i.test(link) ? link : '';
+}
+
 export function movieMetaLine(movie: Movie): string {
   const bits = [String(movie.year)];
   if (movie.runtime) bits.push(formatRuntime(movie.runtime));

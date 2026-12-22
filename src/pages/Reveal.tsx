@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowRight, Bookmark, Check, ChevronRight, Clock, Eye, Heart, Home, Play, RefreshCw, RotateCcw, SlidersHorizontal, Sparkles, Star, Users,
+  ArrowRight, Bookmark, Check, ChevronRight, Clock, ExternalLink, Eye, Heart, Home, Play, RefreshCw, RotateCcw, SlidersHorizontal, Sparkles, Star, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSession } from '../hooks/useSession';
@@ -18,7 +18,7 @@ import {
   buildSessionResult, combineMoods, type RankParams,
 } from '../lib/recommendation';
 import { getMovieFeatures } from '../lib/features';
-import { formatRuntime, joinWithAnd, percentage } from '../lib/format';
+import { formatRuntime, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
 import { moodFeatures, moodLabel } from '../lib/moodParser';
 import { getSeedMovies } from '../lib/movieService';
 
@@ -476,6 +476,7 @@ export function RevealPage() {
   if (couple && partnerId && jointEntry) partnerRating = couple.memberIds[0] === partnerId ? jointEntry.ratingA : jointEntry.ratingB;
   if (partnerRating === undefined) partnerRating = partner?.taste.rated[selectedMovie.id];
   const providers = selectedMovie.providers?.[region] || selectedMovie.providers?.US || [];
+  const watchUrl = safeWatchUrl(selectedMovie);
   const primaryDisabled = confirming || allConfirmed || (!isSameDevice && iConfirmed);
   const partnerName = partner?.displayName.split(' ')[0] || 'your partner';
   const myName = profile?.displayName.split(' ')[0] || 'You';
@@ -566,7 +567,19 @@ export function RevealPage() {
               </div>
               <div className="mt-3">
                 <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-faint">Where to watch · {region}</p>
-                <ProviderChips providers={providers} max={5} compact emptyLabel="No provider listed for your region" />
+                <ProviderChips
+                  providers={providers}
+                  max={5}
+                  compact
+                  link={watchUrl}
+                  filmTitle={selectedMovie.title}
+                  emptyLabel={movieSource === 'live' ? `Not available in ${region} right now` : 'No provider listed for your region'}
+                />
+                {watchUrl && (
+                  <a href={watchUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm mt-2.5 w-full">
+                    <ExternalLink size={13} /> Watch now
+                  </a>
+                )}
                 {movieSource === 'demo' && <p className="mt-1.5 text-[10px] leading-snug text-faint/80">Demo mode uses sample providers. Add TMDB for live regional data.</p>}
               </div>
             </div>
@@ -596,7 +609,19 @@ export function RevealPage() {
             <p className="mt-5 max-w-[680px] text-[0.95rem] leading-relaxed text-cream/80">{selectedMovie.overview}</p>
 
             <div className="mt-4 flex flex-wrap items-center gap-2 md:hidden">
-              <ProviderChips providers={providers} max={3} compact emptyLabel="No provider listed" />
+              <ProviderChips
+                providers={providers}
+                max={3}
+                compact
+                link={watchUrl}
+                filmTitle={selectedMovie.title}
+                emptyLabel={movieSource === 'live' ? `Not available in ${region}` : 'No provider listed'}
+              />
+              {watchUrl && (
+                <a href={watchUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
+                  <ExternalLink size={13} /> Watch now
+                </a>
+              )}
               <button type="button" onClick={() => setTrailerOpen(true)} className="btn btn-secondary btn-sm"><Play size={13} /> Trailer</button>
             </div>
 

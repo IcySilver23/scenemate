@@ -48,6 +48,8 @@ export interface Movie {
   contentRating?: string | null;
   trailerKey?: string;
   providers?: Record<string, Provider[]>;
+  /** Region watch page from TMDB / JustWatch for this film. */
+  watchLink?: string;
   source?: 'seed' | 'tmdb';
 }
 
