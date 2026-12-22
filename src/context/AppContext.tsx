@@ -7,12 +7,13 @@ import { defaultFilters, normalizeTaste } from '../lib/constants';
 import { isCloudConfigured } from '../lib/supabase';
 import { createSupabaseBackend } from '../lib/supabaseBackend';
 import { createLocalBackend } from '../lib/localBackend';
-import { makeUuid, type DataBackend, type SignUpResult } from '../lib/backend';
+import { makeSessionId, type DataBackend, type SignUpResult } from '../lib/backend';
 import { detectMovieSource, getSeedMovieMap, type MovieSourceMode } from '../lib/movieService';
 import {
   applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
 } from '../lib/preferences';
 import type { MovieMap } from '../lib/recommendation';
+import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
 
 interface SwipeInput {
   movieId: string;
@@ -58,6 +59,7 @@ interface AppContextValue {
   updateEmail(email: string): Promise<{ needsConfirmation: boolean }>;
   signOutAll(): Promise<void>;
   deleteAccount(): Promise<void>;
+  exportMyData(): Promise<AccountDataExport>;
   enterDemoCouple(): Promise<void>;
   refresh(): Promise<void>;
   updateProfile(patch: Partial<UserProfile>): Promise<void>;
@@ -303,6 +305,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     clearAuthState();
   }, [backend, clearAuthState]);
 
+  const exportMyData = useCallback(async () => {
+    const curUser = userRef.current;
+    if (!curUser) throw new Error('Sign in first.');
+    const [freshProfile, freshCouple, freshSessions] = await Promise.all([
+      backend.getProfile(curUser.id),
+      backend.getCoupleForUser(curUser.id),
+      backend.listSessions(curUser.id),
+    ]);
+    let freshPartner: UserProfile | null = null;
+    if (freshCouple && freshCouple.memberIds.length === 2) {
+      const otherId = freshCouple.memberIds.find((id) => id !== curUser.id);
+      if (otherId) {
+        try { freshPartner = await backend.getProfile(otherId); } catch { freshPartner = null; }
+      }
+    }
+    return buildAccountDataExport({
+      user: curUser,
+      profile: freshProfile,
+      partner: freshPartner,
+      couple: freshCouple,
+      sessions: freshSessions,
+    });
+  }, [backend]);
+
   const enterDemoCouple = useCallback(async () => {
     if (!backend.signInDemo) throw new Error('Demo sign-in is only available in local demo mode.');
     await backend.signInDemo();
@@ -384,7 +410,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const filters: NightFilters = { ...defaultFilters(), ...input.filters };
     if (input.mood.maxRuntime && input.mood.maxRuntime < filters.maxRuntime) filters.maxRuntime = input.mood.maxRuntime;
     const session: MovieSession = {
-      id: makeUuid(),
+      id: makeSessionId(),
       code,
       hostId: curUser.id,
       memberIds,
@@ -704,6 +730,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     updateEmail,
     signOutAll,
     deleteAccount,
+    exportMyData,
     enterDemoCouple,
     refresh,
     updateProfile,
@@ -731,7 +758,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setWatched,
   }), [
     backend.mode, movieSource, movieSourceReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
-    notifications, notify, dismissNotification, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, enterDemoCouple, refresh, updateProfile,
+    notifications, notify, dismissNotification, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, createSession, updateSession, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
     rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,

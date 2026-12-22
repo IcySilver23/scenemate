@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Ban, Bookmark, Check, Eye, Film, Heart, KeyRound, LogOut, Mail, Pencil, Settings2, ShieldAlert, Sparkles, Star, Trash2, Users,
+  Ban, Bookmark, Check, Download, Eye, Film, Heart, KeyRound, LogOut, Mail, Pencil, Settings2, ShieldAlert, Sparkles, Star, Trash2, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Avatar, EmptyState, ErrorBanner, Modal, Spinner, SectionHeader } from '../components/Ui';
@@ -41,7 +41,7 @@ function toggle<T>(list: T[], value: T): T[] {
 
 export function ProfilePage() {
   const {
-    profile, partner, couple, user, region, updateProfile, saveTaste, signOut, signOutAll, updatePassword, updateEmail, deleteAccount,
+    profile, partner, couple, user, region, updateProfile, saveTaste, signOut, signOutAll, updatePassword, updateEmail, deleteAccount, exportMyData,
     backendMode, notify, movieSource,
   } = useApp();
   const navigate = useNavigate();
@@ -60,6 +60,8 @@ export function ProfilePage() {
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [securityBusy, setSecurityBusy] = useState<'' | 'password' | 'email' | 'signoutall' | 'delete'>('');
   const [securityError, setSecurityError] = useState('');
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const taste = profile!.taste;
   const favoriteIds = useMemo(() => [...taste.favoriteMovies].reverse(), [taste.favoriteMovies]);
@@ -102,6 +104,29 @@ export function ProfilePage() {
     });
     setFormError('');
     setEditOpen(true);
+  }
+
+  async function handleExportData() {
+    if (exportBusy) return;
+    setExportBusy(true);
+    setExportError('');
+    try {
+      const data = await exportMyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `scenemate-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify('Your data export has been downloaded.', 'success');
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Could not export your data.');
+    } finally {
+      setExportBusy(false);
+    }
   }
 
   async function handleSave(event: FormEvent) {
@@ -442,6 +467,15 @@ export function ProfilePage() {
               )}
             </div>
             <p className="mt-3.5 text-[11px] leading-relaxed text-faint">Streaming region controls which provider availability is shown in Night Setup and on movie pages. Changing it does not change your taste profile.</p>
+
+            <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-4">
+              <p className="eyebrow">Your data</p>
+              {exportError && <ErrorBanner message={exportError} />}
+              <button type="button" onClick={() => void handleExportData()} disabled={exportBusy} className="btn btn-ghost btn-sm w-full">
+                {exportBusy ? <Spinner className="h-3.5 w-3.5" /> : <Download size={14} />} {exportBusy ? 'Preparing export…' : 'Export my data'}
+              </button>
+              <p className="text-[11px] leading-relaxed text-faint">Downloads a JSON file with your profile, taste, couple profile and movie nights.</p>
+            </div>
 
             {backendMode === 'cloud' && (
               <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-4">

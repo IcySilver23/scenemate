@@ -1,0 +1,37 @@
+name: Keep Supabase active
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase database
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::warning::VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY is not set; skipping keep-alive ping."
+            exit 0
+          fi
+          # This must be a real Postgres query. Auth health checks do not reset the pause timer.
+          # Run supabase/keepalive.sql once so the anon role can run this RLS-filtered SELECT.
+          url="${SUPABASE_URL%/}/rest/v1/profiles?select=id&limit=1"
+          status=$(curl -sS -o /tmp/supabase-keepalive-response.json -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            "$url")
+          echo "Supabase keep-alive HTTP status: $status"
+          if [ "$status" -ne 200 ]; then
+            echo "Keep-alive ping failed. If the response is permission denied, run supabase/keepalive.sql in the Supabase SQL editor."
+            cat /tmp/supabase-keepalive-response.json || true
+            exit 1
+          fi

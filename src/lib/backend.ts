@@ -58,6 +58,11 @@ export function makeUuid(): string {
   });
 }
 
+/** New movie-night sessions use a UUID because Supabase stores sessions.id as uuid. */
+export function makeSessionId(): string {
+  return makeUuid();
+}
+
 export function makeRoomCode(length = 6): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';

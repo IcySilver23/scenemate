@@ -532,6 +532,8 @@ $$;
 grant usage on schema public to anon, authenticated;
 
 grant select, insert, update on public.profiles to authenticated;
+-- Anonymous keep-alive probe: RLS returns no rows for anon, but the SELECT reaches Postgres.
+grant select on public.profiles to anon;
 grant select, insert, update on public.couples to authenticated;
 grant select, insert, update, delete on public.couple_invites to authenticated;
 grant select, insert, update on public.sessions to authenticated;

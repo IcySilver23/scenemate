@@ -7,7 +7,7 @@ This is the build order for SceneMate after the first working version. Work from
 **Current baseline**
 - Local demo mode works with 433 real films and two demo accounts. The app is live on GitHub Pages at `https://IcySilver23.github.io/scenemate/`.
 - Eight required flows are built, including the same-device night (lobby, phone passing, undo, reveal, two confirmations).
-- Live TMDB works through the deployed Cloudflare Worker (live mode is active when `VITE_TMDB_PROXY_URL` is set). The Supabase project and schema are live; the two-device night with two real accounts is still unchecked.
+- Live TMDB works through the deployed Cloudflare Worker (live mode is active when `VITE_TMDB_PROXY_URL` is set). The Supabase project and schema are live. The live two-device night passed in two isolated Chrome profiles on one computer (not two physical devices): invite/join, ready, swipe sync, disconnect/reconnect, strong-match reveal, confirm and reload. First live run found a Supabase UUID error for session IDs; fixed in commit `adeeca2`.
 - Letterboxd import is built on Onboarding and Profile. It was checked in the browser in demo mode and in live TMDB mode (Profile, apply, undo, ambiguous picks). Matching has 21 unit tests.
 - Real watch links, provider refresh (12-hour cache), the "on my services" filter and watchlist sorting are built and deployed.
 - No automated browser tests yet.
@@ -29,7 +29,7 @@ The online features are mostly written. This phase proves them with free service
 
 - [x] **Create a Supabase project on the Free plan and run `supabase/schema.sql`.** Check tables, row-level security, Realtime and all RPCs. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. (S)
 - [ ] **Protect against the Supabase pause risk.** Free projects pause after about 7 days with little database activity. You get a warning email first, and you can restore the project from the dashboard. Keep it awake by opening the dashboard or sending a few requests each day. Free projects also have no automatic backups, so add a simple data export later. (S)
-- [ ] **Test two-device nights with two real accounts on two browsers.** Join by invite code, mark ready, swipe in sync, reveal, confirm from both sides, disconnect and reconnect. Fix races or stale state. (M)
+- [x] **Test two-device nights with two real accounts on two browsers.** Join by invite code, mark ready, swipe in sync, reveal, confirm from both sides, disconnect and reconnect. Fix races or stale state. (M) Done on the live site with two isolated Chrome profiles and two new Supabase accounts (commit `adeeca2` fixed session IDs to UUIDs after room creation failed with a Supabase UUID error). Passed: invite/join, ready, swipe sync, reveal, confirm from both sides and reload. Network disconnect used Chrome offline mode (browser-level, not router-level): the online swipe saved, the offline page did not update, and it caught up 587 ms after reconnect; the next swipe reached the partner in about 2.1 s. Strong-match reveal passed with two accounts that each rated 6 films: automatic reveal with no close-call banner. Note: two browsers on one computer, not two physical devices.
 - [x] **Add a free Cloudflare Worker for the TMDB proxy.** Move the allowlisted proxy logic from `api/tmdb/[...path].js` into a Worker. Store `TMDB_READ_ACCESS_TOKEN` as a Worker secret. Add a `VITE_TMDB_PROXY_URL` setting so the app calls the Worker, and keep the local dev proxy for development. Cache TMDB responses in the Worker to stay inside the free daily request limit. (M)
 - [x] **Test live TMDB mode through the Worker.** Check search, Discover rows, details, trailers, upcoming films and regional providers. (S)
 - [x] **Add password reset (code done; test once Supabase is live).** "Forgot password" on Landing, Supabase reset email, and a set-new-password page at `/reset-password`. Add the reset URL to Supabase redirect URLs. (S)
@@ -158,7 +158,7 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Test the two-device night on the live site with two real Supabase accounts in two browsers: join by invite code, mark ready, swipe in sync, reveal, confirm from both sides, disconnect and reconnect. Keep the Supabase project active to avoid the 7-day pause.
+1. Protect the Supabase project from the 7-day pause risk: keep it active and add a simple data export.
 2. Finish Phase 1: add the missing Worker allowlist routes (collections, person credits, similar/recommended, external IDs) and backfill thin metadata when a live film is opened.
 3. Shrink the app download: split routes and the 433-film catalog into lazy-loaded chunks so the first load is smaller.
 4. Add automated browser tests for sign-up, joining a couple, same-device night, two-device night, Letterboxd import, watchlist and ratings.
