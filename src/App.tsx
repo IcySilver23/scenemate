@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from './context/AppContext';
 import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts } from './components/Layout';
 import { LogoMark } from './components/Logo';
@@ -35,14 +36,32 @@ function RootGate() {
   const { booting, user } = useApp();
   const location = useLocation();
   if (booting) return <BootSplash />;
-  if (!user) {
-    if (location.pathname !== '/') {
-      try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
-      return <Navigate to="/" replace />;
-    }
-    return <LandingPage />;
+  if (!user && location.pathname !== '/') {
+    try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
+    return <Navigate to="/" replace />;
   }
-  return <MainLayout />;
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {user ? (
+        <motion.div
+          key="app"
+          initial={{ opacity: 0, scale: 1.015 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
+        >
+          <MainLayout />
+        </motion.div>
+      ) : (
+        <motion.div
+          key="landing"
+          exit={{ opacity: 0, scale: 0.97, filter: 'blur(14px)' }}
+          transition={{ duration: 0.45, ease: [0.4, 0, 0.2, 1] }}
+        >
+          <LandingPage />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 }
 
 const routerBase = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/';

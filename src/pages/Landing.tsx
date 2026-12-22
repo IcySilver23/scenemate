@@ -196,7 +196,13 @@ export function LandingPage() {
               </div>
             </motion.div>
 
-            <motion.div className="mt-8 max-w-[440px]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.6 }}>
+            <motion.div
+              className="mt-8 max-w-[440px]"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 18, filter: 'blur(18px)', transition: { duration: 0.4, ease: [0.4, 0, 0.2, 1] } }}
+              transition={{ delay: 0.15, duration: 0.6 }}
+            >
               <div className="panel p-5 sm:p-6">
                 <div className="mb-5 grid grid-cols-2 rounded-full border border-white/[0.07] bg-black/25 p-1">
                   <button type="button" onClick={() => switchMode('signup')} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signup' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
