@@ -7,7 +7,7 @@ import { defaultFilters, normalizeTaste } from '../lib/constants';
 import { isCloudConfigured } from '../lib/supabase';
 import { createSupabaseBackend } from '../lib/supabaseBackend';
 import { createLocalBackend } from '../lib/localBackend';
-import type { DataBackend, SignUpResult } from '../lib/backend';
+import { makeUuid, type DataBackend, type SignUpResult } from '../lib/backend';
 import { detectMovieSource, getSeedMovieMap, type MovieSourceMode } from '../lib/movieService';
 import {
   applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
@@ -384,7 +384,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const filters: NightFilters = { ...defaultFilters(), ...input.filters };
     if (input.mood.maxRuntime && input.mood.maxRuntime < filters.maxRuntime) filters.maxRuntime = input.mood.maxRuntime;
     const session: MovieSession = {
-      id: `night-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      id: makeUuid(),
       code,
       hostId: curUser.id,
       memberIds,

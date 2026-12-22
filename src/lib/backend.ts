@@ -45,9 +45,17 @@ export interface DataBackend {
 }
 
 export function makeId(prefix = ''): string {
+  return `${prefix}${makeUuid()}`;
+}
+
+/** Returns a UUID v4 string for tables whose primary key is a Postgres uuid (for example sessions.id). */
+export function makeUuid(): string {
   const c = globalThis.crypto as Crypto | undefined;
-  if (c && typeof c.randomUUID === 'function') return `${prefix}${c.randomUUID()}`;
-  return `${prefix}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = Math.floor(Math.random() * 16);
+    return (ch === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
 }
 
 export function makeRoomCode(length = 6): string {
