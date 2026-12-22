@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useApp } from './context/AppContext';
+import { cancelDissolve, dissolve } from './lib/dissolve';
 import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts } from './components/Layout';
 import { LogoMark } from './components/Logo';
 import { Spinner } from './components/Ui';
@@ -35,32 +37,43 @@ function BootSplash() {
 function RootGate() {
   const { booting, user } = useApp();
   const location = useLocation();
+  const [readyUser, setReadyUser] = useState(user);
+  const prevUser = useRef(user);
+
+  useEffect(() => {
+    if (booting) return;
+    const was = prevUser.current;
+    prevUser.current = user;
+    if (user && !was && location.pathname === '/') {
+      const card = document.getElementById('login-card');
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      if (card && !reduce) {
+        let alive = true;
+        void dissolve(card, { count: 1800, duration: 1.5, colors: ['#5ef2c0', '#7fd2ff', '#b79bff', '#ff5c8a'], rise: 520 }).then(() => {
+          if (alive) setReadyUser(user);
+        });
+        return () => {
+          alive = false;
+          cancelDissolve();
+        };
+      }
+    }
+    setReadyUser(user);
+  }, [user, booting, location.pathname]);
+
   if (booting) return <BootSplash />;
-  if (!user && location.pathname !== '/') {
-    try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
-    return <Navigate to="/" replace />;
+  if (!user) {
+    if (location.pathname !== '/') {
+      try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
+      return <Navigate to="/" replace />;
+    }
+    return <LandingPage />;
   }
+  if (!readyUser) return <LandingPage />;
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      {user ? (
-        <motion.div
-          key="app"
-          initial={{ opacity: 0, scale: 1.015 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
-        >
-          <MainLayout />
-        </motion.div>
-      ) : (
-        <motion.div
-          key="landing"
-          exit={{ opacity: 0, scale: 0.97, filter: 'blur(14px)' }}
-          transition={{ duration: 0.45, ease: [0.4, 0, 0.2, 1] }}
-        >
-          <LandingPage />
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <motion.div initial={{ opacity: 0, scale: 1.015 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}>
+      <MainLayout />
+    </motion.div>
   );
 }
 
