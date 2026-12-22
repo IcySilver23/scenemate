@@ -4,7 +4,6 @@ import { motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, HeartHandshake, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
-import { AuroraBackdrop } from '../components/AuroraBackdrop';
 import { ErrorBanner, Spinner } from '../components/Ui';
 import { getSeedMovies, imageUrl } from '../lib/movieService';
 
@@ -106,14 +105,6 @@ export function LandingPage() {
   const [busy, setBusy] = useState<'form' | 'demo' | null>(null);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [auroraPulse, setAuroraPulse] = useState(0);
-  const [auroraError, setAuroraError] = useState(0);
-  const [auroraSuccess, setAuroraSuccess] = useState(0);
-  const [auroraMood, setAuroraMood] = useState<'idle' | 'error' | 'success'>('idle');
-
-  function pulseAurora() {
-    setAuroraPulse((v) => v + 1);
-  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -138,17 +129,11 @@ export function LandingPage() {
         }
       } else {
         const result = await signIn(email, password);
-        setAuroraSuccess((v) => v + 1);
-        setAuroraMood('success');
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 1000));
         const target = redirect || (result.profile.onboardingComplete ? '/' : '/onboarding');
         navigate(target, { replace: true });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
-      setAuroraError((v) => v + 1);
-      setAuroraMood('error');
-      window.setTimeout(() => setAuroraMood((m) => (m === 'error' ? 'idle' : m)), 1800);
     } finally {
       setBusy(null);
     }
@@ -211,12 +196,8 @@ export function LandingPage() {
               </div>
             </motion.div>
 
-            <motion.div className="relative mt-8 max-w-[440px]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.6 }}>
-              <div className="pointer-events-none absolute -inset-4 overflow-hidden rounded-[2rem] sm:-inset-10 sm:rounded-[2.6rem]" aria-hidden="true">
-                <AuroraBackdrop pulse={auroraPulse} errorTick={auroraError} successTick={auroraSuccess} />
-                <div className="absolute inset-0 bg-gradient-to-b from-canvas/10 via-transparent to-canvas/55" />
-              </div>
-              <div className={`panel relative !bg-[rgba(11,14,26,0.55)] p-5 transition-all duration-300 sm:p-6 ${auroraMood === 'error' ? 'ring-1 ring-[#ff5c6e]/50' : auroraMood === 'success' ? 'ring-1 ring-mint/60' : ''}`}>
+            <motion.div className="mt-8 max-w-[440px]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.6 }}>
+              <div className="panel p-5 sm:p-6">
                 <div className="mb-5 grid grid-cols-2 rounded-full border border-white/[0.07] bg-black/25 p-1">
                   <button type="button" onClick={() => switchMode('signup')} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signup' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
                     Create account
@@ -230,12 +211,12 @@ export function LandingPage() {
                   {mode === 'signup' && (
                     <div>
                       <label htmlFor="auth-name" className="field-label">Your name</label>
-                      <input id="auth-name" className="field" value={name} onChange={(e) => { pulseAurora(); setName(e.target.value); }} placeholder="Alex" autoComplete="given-name" maxLength={40} required />
+                      <input id="auth-name" className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex" autoComplete="given-name" maxLength={40} required />
                     </div>
                   )}
                   <div>
                     <label htmlFor="auth-email" className="field-label">Email</label>
-                    <input id="auth-email" className="field" type="email" value={email} onChange={(e) => { pulseAurora(); setEmail(e.target.value); }} placeholder="you@example.com" autoComplete="email" required />
+                    <input id="auth-email" className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
                   </div>
                   {mode === 'forgot' && (
                     <p className="text-[12.5px] leading-relaxed text-muted">Enter your account email. We will send you a link to choose a new password.</p>
@@ -254,7 +235,7 @@ export function LandingPage() {
                         className="field !pr-12"
                         type={showPassword ? 'text' : 'password'}
                         value={password}
-                        onChange={(e) => { pulseAurora(); setPassword(e.target.value); }}
+                        onChange={(e) => setPassword(e.target.value)}
                         placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
                         autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                         minLength={6}
