@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Movie, TasteProfile } from '../types';
 import { emptyTaste } from './constants';
 import {
-  LETTERBOXD_UNDO_MS, buildImportedTaste, clearUndoSnapshot, convertLetterboxdRating, evaluateFilmMatch, loadUndoSnapshot,
-  normalizeTitle, parseCsv, parseLetterboxdFiles, readLetterboxdZipFile, readZipEntries, saveUndoSnapshot,
+  LETTERBOXD_UNDO_MS, buildImportedTaste, clearUndoSnapshot, convertLetterboxdRating, evaluateFilmMatch, loadUndoSnapshot, mergeCandidates,
+  normalizeTitle, parseCsv, parseLetterboxdFiles, readLetterboxdZipFile, readZipEntries, saveUndoSnapshot, shouldRetryWithoutYear,
   type FilmMatch, type LetterboxdFilm, type ParsedLetterboxd, type StorageLike,
 } from './letterboxd';
 
@@ -185,6 +185,56 @@ describe('film matching', () => {
     const match: FilmMatch = evaluateFilmMatch(film, candidates);
     expect(match.status).toBe('matched');
     expect(match.movie?.id).toBe('b');
+  });
+
+  it('shows only exact-title films in the pick list when they exist', () => {
+    const film: LetterboxdFilm = { key: keyOf('Dune', 2015), name: 'Dune', year: 2015 };
+    const candidates = [
+      movie('fr', "Au large d'une vie", 2015, 80),
+      movie('part-two', 'Dune: Part Two', 2024, 95),
+      movie('dune-1984', 'Dune', 1984, 20),
+      movie('the-dune', 'The Dune', 2014, 70),
+      movie('dune-2021', 'Dune', 2021, 60),
+    ];
+    const match = evaluateFilmMatch(film, candidates);
+    expect(match.status).toBe('ambiguous');
+    expect(match.candidates.map((m) => m.id)).toEqual(['dune-2021', 'dune-1984']);
+    expect(match.candidates.map((m) => m.title)).not.toContain('Dune: Part Two');
+    expect(match.candidates.map((m) => m.title)).not.toContain("Au large d'une vie");
+  });
+
+  it('retries without the year when TMDB year results are unrelated', () => {
+    const film: LetterboxdFilm = { key: keyOf('Dune', 2015), name: 'Dune', year: 2015 };
+    // "d'une" collapses to "dune" in normalizeTitle, so these look close to the matcher.
+    const yearCandidates = [movie('fr', "Au large d'une vie", 2015, 10)];
+    expect(evaluateFilmMatch(film, yearCandidates).status).toBe('ambiguous');
+    expect(shouldRetryWithoutYear(film, yearCandidates)).toBe(true);
+
+    const broad = [
+      movie('dune-2021', 'Dune', 2021, 90),
+      movie('part-two', 'Dune: Part Two', 2024, 95),
+      movie('dune-1984', 'Dune', 1984, 20),
+    ];
+    const merged = mergeCandidates(yearCandidates, broad);
+    expect(merged.map((m) => m.id)).toEqual(['fr', 'dune-2021', 'part-two', 'dune-1984']);
+
+    const match = evaluateFilmMatch(film, merged);
+    expect(match.status).toBe('ambiguous');
+    expect(match.candidates.map((m) => m.id)).toEqual(['dune-2021', 'dune-1984']);
+  });
+
+  it('does not retry without the year after a confident year match', () => {
+    const film: LetterboxdFilm = { key: keyOf('Inception', 2010), name: 'Inception', year: 2010 };
+    expect(shouldRetryWithoutYear(film, [movie('inception', 'Inception', 2010)])).toBe(false);
+    expect(shouldRetryWithoutYear(film, [])).toBe(true);
+    expect(shouldRetryWithoutYear({ key: keyOf('Dune'), name: 'Dune' }, [])).toBe(false);
+  });
+
+  it('merges candidate lists without duplicate movie IDs', () => {
+    const a = movie('a', 'Dune', 2021);
+    const b = movie('b', 'Dune', 1984);
+    const c = movie('c', 'Dune: Part Two', 2024);
+    expect(mergeCandidates([a, b], [b, c]).map((m) => m.id)).toEqual(['a', 'b', 'c']);
   });
 });
 

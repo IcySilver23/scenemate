@@ -336,8 +336,28 @@ export function evaluateFilmMatch(film: LetterboxdFilm, candidates: Movie[]): Fi
     const name = normalizeTitle(m.title);
     return name === target || name.includes(target) || target.includes(name) || titleScore(target, name) >= 15;
   });
-  if (close.length) return { film, status: 'ambiguous', candidates: close };
+  // When the exact title exists with another year, show only those films as picks.
+  // This hides unrelated titles that normalize to the same letters (for example "d'une" -> "dune").
+  const choices = exact.length ? exact : close;
+  if (choices.length) return { film, status: 'ambiguous', candidates: choices };
   return { film, status: 'unmatched', candidates: [] };
+}
+
+/** True when a film has a year and its year-filtered candidates are not a confident match. */
+export function shouldRetryWithoutYear(film: LetterboxdFilm, yearCandidates: Movie[]): boolean {
+  return Boolean(film.year) && evaluateFilmMatch(film, yearCandidates).status !== 'matched';
+}
+
+/** Joins a year search and a broad title search without duplicate movie IDs. */
+export function mergeCandidates(primary: Movie[], extra: Movie[]): Movie[] {
+  const seen = new Set(primary.map((movie) => movie.id));
+  const merged = [...primary];
+  for (const movie of extra) {
+    if (seen.has(movie.id)) continue;
+    seen.add(movie.id);
+    merged.push(movie);
+  }
+  return merged;
 }
 
 export interface BuildImportOptions {

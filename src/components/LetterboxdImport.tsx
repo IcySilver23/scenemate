@@ -6,7 +6,8 @@ import type { Movie, TasteProfile } from '../types';
 import { searchMovieCandidates } from '../lib/movieService';
 import { formatShortDate } from '../lib/format';
 import {
-  buildImportedTaste, clearUndoSnapshot, evaluateFilmMatch, loadUndoSnapshot, parseLetterboxdFiles, readLetterboxdZipFile, saveUndoSnapshot,
+  buildImportedTaste, clearUndoSnapshot, evaluateFilmMatch, loadUndoSnapshot, mergeCandidates, parseLetterboxdFiles, readLetterboxdZipFile,
+  saveUndoSnapshot, shouldRetryWithoutYear,
   type FilmMatch, type ImportSummary, type ParsedLetterboxd, type UndoSnapshot,
 } from '../lib/letterboxd';
 
@@ -89,8 +90,18 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
           const film = data.films[i];
           let candidates: Movie[] = [];
           try {
-            candidates = await searchMovieCandidates(film.name, movieSource, region, film.year);
-            if (!candidates.length && film.year) candidates = await searchMovieCandidates(film.name, movieSource, region);
+            if (film.year) {
+              candidates = await searchMovieCandidates(film.name, movieSource, region, film.year);
+              // TMDB can return unrelated titles for a year-filtered search (for example
+              // apostrophes collapse to the same letters). Retry without the year
+              // unless the year search already gave a confident match.
+              if (shouldRetryWithoutYear(film, candidates)) {
+                const broad = await searchMovieCandidates(film.name, movieSource, region);
+                candidates = mergeCandidates(candidates, broad);
+              }
+            } else {
+              candidates = await searchMovieCandidates(film.name, movieSource, region);
+            }
           } catch {
             candidates = [];
           }
