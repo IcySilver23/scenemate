@@ -215,13 +215,33 @@ function mapSummary(s: any): Movie {
   } as Movie;
 }
 
-/** Fetches full TMDB details and caches them for 24 hours. */
+const PLACEHOLDER_OVERVIEW = 'No synopsis is available yet.';
+
+function hasRealOverview(overview: string | undefined): boolean {
+  return Boolean(overview && overview.trim() && overview.trim() !== PLACEHOLDER_OVERVIEW);
+}
+
+/** True when a live movie lacks the metadata needed for details, scoring or providers. */
+export function isThinMovie(movie: Movie | null | undefined): boolean {
+  if (!movie) return true;
+  return (
+    !movie.runtime || movie.runtime <= 0 ||
+    !movie.genres?.length ||
+    !hasRealOverview(movie.overview) ||
+    !Array.isArray(movie.directors) ||
+    !Array.isArray(movie.cast) ||
+    movie.contentRating === undefined ||
+    !movie.providersUpdatedAt
+  );
+}
+
+/** Fetches full TMDB details and caches them for 24 hours. Thin cached entries are fetched again. */
 export async function fetchLiveMovie(id: string, region: string): Promise<Movie> {
   const numeric = Number(id.replace(/^tmdb-/, ''));
   if (!Number.isFinite(numeric)) throw new Error('Unknown movie id.');
   const cacheKey = `movie:${numeric}:${region}`;
   const cached = readCache<Movie>(cacheKey);
-  if (cached) return cached;
+  if (cached && !isThinMovie(cached)) return cached;
   const data = await tmdb<any>(`movie/${numeric}`, {
     append_to_response: 'credits,keywords,videos,watch/providers,release_dates',
   });

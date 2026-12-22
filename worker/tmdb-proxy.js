@@ -14,11 +14,20 @@ const ALLOWED_TMDB = [
   /^trending\/movie\/week$/,
   /^discover\/movie$/,
   /^search\/movie$/,
+  /^find\/[^/]+$/,
+  /^collection\/\d+$/,
+  /^person\/\d+$/,
+  /^person\/\d+\/(movie_credits|combined_credits|external_ids)$/,
   /^movie\/\d+$/,
+  /^movie\/\d+\/(similar|recommendations|external_ids)$/,
   /^movie\/\d+\/watch\/providers$/,
   /^watch\/providers\/movie$/,
 ];
 const CACHE_SECONDS = 60 * 60 * 6;
+
+export function isAllowedTmdbPath(path) {
+  return ALLOWED_TMDB.some((rule) => rule.test(path));
+}
 
 function corsHeaders(request, env) {
   const configured = String(env.ALLOWED_ORIGIN || '*')
@@ -54,7 +63,7 @@ export default {
 
     const incoming = new URL(request.url);
     const path = incoming.pathname.replace(/^\/+/, '');
-    if (!ALLOWED_TMDB.some((rule) => rule.test(path))) {
+    if (!isAllowedTmdbPath(path)) {
       return json({ error: 'Unsupported TMDB path' }, 400, cors);
     }
     if (!env.TMDB_READ_ACCESS_TOKEN) {

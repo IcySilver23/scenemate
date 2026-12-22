@@ -14,7 +14,12 @@ const ALLOWED_TMDB = [
   /^trending\/movie\/week$/,
   /^discover\/movie$/,
   /^search\/movie$/,
+  /^find\/[^/]+$/,
+  /^collection\/\d+$/,
+  /^person\/\d+$/,
+  /^person\/\d+\/(movie_credits|combined_credits|external_ids)$/,
   /^movie\/\d+$/,
+  /^movie\/\d+\/(similar|recommendations|external_ids)$/,
   /^movie\/\d+\/watch\/providers$/,
   /^watch\/providers\/movie$/,
 ];
