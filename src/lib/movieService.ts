@@ -223,16 +223,34 @@ export async function fetchLiveMovie(id: string, region: string): Promise<Movie>
   return movie;
 }
 
+export interface BrowsePage {
+  movies: Movie[];
+  page: number;
+  totalPages: number;
+}
+
+export interface MovieSearchPage {
+  results: Movie[];
+  page: number;
+  totalPages: number;
+}
+
 export async function getBrowseCatalog(mode: MovieSourceMode, region: string): Promise<Movie[]> {
   if (mode === 'demo') return getSeedMovies();
-  // Live browse uses summaries for speed. Full details load when a card is opened.
-  const cacheKey = `browse:${region}`;
-  const cached = readCache<Movie[]>(cacheKey);
+  const first = await getBrowsePage(region, 1);
+  return first.movies;
+}
+
+/** One page of live browse lists (popular, top rated, now playing) with duplicates removed. */
+export async function getBrowsePage(region: string, page = 1): Promise<BrowsePage> {
+  const safePage = Math.max(1, Math.floor(page));
+  const cacheKey = `browse:${region}:${safePage}`;
+  const cached = readCache<BrowsePage>(cacheKey);
   if (cached) return cached;
   const [popular, top, nowPlaying] = await Promise.all([
-    tmdb<any>('movie/popular', { page: 1, region }),
-    tmdb<any>('movie/top_rated', { page: 1, region }),
-    tmdb<any>('movie/now_playing', { page: 1, region }).catch(() => ({ results: [] })),
+    tmdb<any>('movie/popular', { page: safePage, region }),
+    tmdb<any>('movie/top_rated', { page: safePage, region }),
+    tmdb<any>('movie/now_playing', { page: safePage, region }).catch(() => ({ results: [] })),
   ]);
   const seen = new Set<string>();
   const list: Movie[] = [];
@@ -240,8 +258,13 @@ export async function getBrowseCatalog(mode: MovieSourceMode, region: string): P
     const m = mapSummary(row);
     if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); list.push(m); }
   }
-  writeCache(cacheKey, list, 1000 * 60 * 60 * 6);
-  return list;
+  const totalPages = Math.max(
+    1,
+    ...[popular, top, nowPlaying].map((res) => Math.max(1, Math.min(500, Number(res?.total_pages) || 1))),
+  );
+  const out: BrowsePage = { movies: list, page: safePage, totalPages };
+  writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
+  return out;
 }
 
 export async function getLiveLists(region: string): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
@@ -265,13 +288,14 @@ export async function getLiveLists(region: string): Promise<{ trending: Movie[];
   return out;
 }
 
-export async function searchMovies(query: string, mode: MovieSourceMode, region: string): Promise<Movie[]> {
+export async function searchMoviesPage(query: string, mode: MovieSourceMode, region: string, page = 1): Promise<MovieSearchPage> {
   const q = query.trim();
-  if (!q) return [];
+  if (!q) return { results: [], page, totalPages: 1 };
   if (mode === 'demo') {
+    if (page > 1) return { results: [], page, totalPages: 1 };
     const needle = q.toLowerCase();
     const terms = needle.split(/\s+/).filter(Boolean);
-    return getSeedMovies()
+    const results = getSeedMovies()
       .map((m) => {
         const title = m.title.toLowerCase();
         let score = 0;
@@ -292,14 +316,25 @@ export async function searchMovies(query: string, mode: MovieSourceMode, region:
       .sort((a, b) => b.score - a.score)
       .slice(0, 30)
       .map((x) => x.m);
+    return { results, page: 1, totalPages: 1 };
   }
-  const cacheKey = `search:${region}:${q.toLowerCase()}`;
-  const cached = readCache<Movie[]>(cacheKey);
+  const safePage = Math.max(1, Math.floor(page));
+  const cacheKey = `search:${region}:${q.toLowerCase()}:${safePage}`;
+  const cached = readCache<MovieSearchPage>(cacheKey);
   if (cached) return cached;
-  const data = await tmdb<any>('search/movie', { query: q, include_adult: 'false', page: 1, region });
-  const out = ((data.results || []) as any[]).map(mapSummary).filter((m) => m.posterPath).slice(0, 24);
+  const data = await tmdb<any>('search/movie', { query: q, include_adult: 'false', page: safePage, region });
+  const out: MovieSearchPage = {
+    results: ((data.results || []) as any[]).map(mapSummary).filter((m) => m.posterPath),
+    page: safePage,
+    totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
+  };
   writeCache(cacheKey, out, 1000 * 60 * 60 * 12);
   return out;
+}
+
+export async function searchMovies(query: string, mode: MovieSourceMode, region: string): Promise<Movie[]> {
+  const first = await searchMoviesPage(query, mode, region, 1);
+  return first.results;
 }
 
 interface TmdbProviderRow { provider_id: number; provider_name: string; display_priority?: number }

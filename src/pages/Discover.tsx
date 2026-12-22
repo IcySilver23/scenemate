@@ -8,7 +8,7 @@ import { EmptyState, ErrorBanner, Modal, SectionHeader, Spinner } from '../compo
 import type { Movie, MovieSession } from '../types';
 import { defaultFilters, GENRES } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
-import { getLiveLists, getBrowseCatalog, searchMovies } from '../lib/movieService';
+import { getLiveLists, getBrowseCatalog, getBrowsePage, searchMoviesPage } from '../lib/movieService';
 import { formatRuntime, percentage } from '../lib/format';
 
 const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
@@ -21,6 +21,9 @@ export function DiscoverPage() {
   const [searchResults, setSearchResults] = useState<Movie[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [searchPage, setSearchPage] = useState(1);
+  const [searchTotalPages, setSearchTotalPages] = useState(1);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
   const [genre, setGenre] = useState('All');
   const [catalog, setCatalog] = useState<Movie[]>([]);
   const [trending, setTrending] = useState<Movie[]>([]);
@@ -28,10 +31,15 @@ export function DiscoverPage() {
   const [upcoming, setUpcoming] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [browsePage, setBrowsePage] = useState(1);
+  const [browseTotalPages, setBrowseTotalPages] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [surprise, setSurprise] = useState<Movie | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [saving, setSaving] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const queryRef = useRef('');
+  queryRef.current = query.trim();
 
   const loadBrowse = async () => {
     setLoading(true);
@@ -40,17 +48,21 @@ export function DiscoverPage() {
       if (movieSource === 'demo') {
         const all = await getBrowseCatalog('demo', region);
         setCatalog(all);
+        setBrowsePage(1);
+        setBrowseTotalPages(1);
         const recent = (m: Movie) => (m.year >= 2018 ? 1 : 0);
         setTrending([...all].sort((a, b) => (b.popularity * 0.6 + recent(b) * 22 + b.voteAverage * 3) - (a.popularity * 0.6 + recent(a) * 22 + a.voteAverage * 3)).slice(0, 18));
         setTopRated([...all].filter((m) => m.voteCount > 4000).sort((a, b) => b.voteAverage - a.voteAverage || b.popularity - a.popularity).slice(0, 18));
         setUpcoming([]);
       } else {
-        const [all, lists] = await Promise.all([getBrowseCatalog('live', region), getLiveLists(region)]);
-        setCatalog(all);
+        const [first, lists] = await Promise.all([getBrowsePage(region, 1), getLiveLists(region)]);
+        setCatalog(first.movies);
+        setBrowsePage(first.page);
+        setBrowseTotalPages(first.totalPages);
         setTrending(lists.trending.slice(0, 18));
         setTopRated(lists.topRated.slice(0, 18));
         setUpcoming(lists.upcoming.slice(0, 18));
-        for (const m of [...all, ...lists.trending, ...lists.topRated, ...lists.upcoming]) rememberMovie(m);
+        for (const m of [...first.movies, ...lists.trending, ...lists.topRated, ...lists.upcoming]) rememberMovie(m);
       }
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Could not load movies.');
@@ -66,16 +78,21 @@ export function DiscoverPage() {
 
   useEffect(() => {
     const q = query.trim();
+    setSearchPage(1);
+    setSearchTotalPages(1);
+    setSearchLoadingMore(false);
     if (!q) { setSearchResults([]); setSearching(false); setSearchError(''); return; }
     let alive = true;
     setSearching(true);
     setSearchError('');
     const timer = window.setTimeout(async () => {
       try {
-        const results = await searchMovies(q, movieSource, region);
+        const page = await searchMoviesPage(q, movieSource, region, 1);
         if (!alive) return;
-        setSearchResults(results);
-        if (movieSource === 'live') results.forEach((m) => rememberMovie(m));
+        setSearchResults(page.results);
+        setSearchPage(page.page);
+        setSearchTotalPages(page.totalPages);
+        if (movieSource === 'live') page.results.forEach((m) => rememberMovie(m));
       } catch (e) {
         if (alive) { setSearchResults([]); setSearchError(e instanceof Error ? e.message : 'Search failed. Try again.'); }
       } finally {
@@ -85,6 +102,46 @@ export function DiscoverPage() {
     return () => { alive = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, movieSource, region]);
+
+  async function loadMoreBrowse() {
+    if (loadingMore || movieSource !== 'live' || browsePage >= browseTotalPages) return;
+    setLoadingMore(true);
+    try {
+      const next = await getBrowsePage(region, browsePage + 1);
+      next.movies.forEach((m) => rememberMovie(m));
+      setCatalog((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        return [...prev, ...next.movies.filter((m) => !seen.has(m.id))];
+      });
+      setBrowsePage(next.page);
+      setBrowseTotalPages(next.totalPages);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not load more films.', 'error');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function loadMoreSearch() {
+    const q = query.trim();
+    if (!q || searching || searchLoadingMore || searchPage >= searchTotalPages) return;
+    setSearchLoadingMore(true);
+    try {
+      const next = await searchMoviesPage(q, movieSource, region, searchPage + 1);
+      if (queryRef.current !== q) return;
+      if (movieSource === 'live') next.results.forEach((m) => rememberMovie(m));
+      setSearchResults((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        return [...prev, ...next.results.filter((m) => !seen.has(m.id))];
+      });
+      setSearchPage(next.page);
+      setSearchTotalPages(next.totalPages);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not load more films.', 'error');
+    } finally {
+      setSearchLoadingMore(false);
+    }
+  }
 
   const personalized = useMemo(() => {
     if (!profile || !user) return [];
@@ -106,7 +163,7 @@ export function DiscoverPage() {
   const genreMovies = useMemo(() => {
     const source = catalog.length ? catalog : Object.values(engineCatalog);
     const filtered = genre === 'All' ? source : source.filter((m) => m.genres.includes(genre));
-    return [...filtered].sort((a, b) => b.popularity + b.voteAverage * 4 - (a.popularity + a.voteAverage * 4)).slice(0, 36);
+    return [...filtered].sort((a, b) => b.popularity + b.voteAverage * 4 - (a.popularity + a.voteAverage * 4));
   }, [catalog, genre, engineCatalog]);
 
   function handleSurprise() {
@@ -183,9 +240,19 @@ export function DiscoverPage() {
           ) : !searchError && searchResults.length === 0 ? (
             <EmptyState icon={Film} title="No films found" text={`Nothing matched “${query.trim()}”. Try a shorter title, a genre like “romance”, or a director’s name.`} />
           ) : (
-            <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
-              {searchResults.map((movie) => <MovieCard key={movie.id} movie={movie} />)}
-            </div>
+            <>
+              <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
+                {searchResults.map((movie) => <MovieCard key={movie.id} movie={movie} />)}
+              </div>
+              {searchPage < searchTotalPages && (
+                <div className="mt-7 flex justify-center">
+                  <button type="button" onClick={() => void loadMoreSearch()} disabled={searchLoadingMore} className="btn btn-secondary">
+                    {searchLoadingMore ? <Spinner className="h-4 w-4 text-brand" /> : null}
+                    {searchLoadingMore ? 'Loading…' : 'Load more results'}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       ) : (
@@ -219,9 +286,19 @@ export function DiscoverPage() {
             ) : genreMovies.length === 0 ? (
               <EmptyState icon={Film} title="Nothing in this lane yet" text="Try another genre or clear the filter." action={<button type="button" onClick={() => setGenre('All')} className="btn btn-secondary btn-sm">Show all genres</button>} />
             ) : (
-              <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
-                {genreMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}
-              </div>
+              <>
+                <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
+                  {genreMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}
+                </div>
+                {movieSource === 'live' && browsePage < browseTotalPages && (
+                  <div className="mt-7 flex justify-center">
+                    <button type="button" onClick={() => void loadMoreBrowse()} disabled={loadingMore} className="btn btn-secondary">
+                      {loadingMore ? <Spinner className="h-4 w-4 text-brand" /> : null}
+                      {loadingMore ? 'Loading…' : 'Load more films'}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </section>
 
