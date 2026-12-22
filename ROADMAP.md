@@ -65,14 +65,14 @@ Today only 433 films are bundled for demo mode. Live mode should make the whole 
 
 Letterboxd has no official write API for this use. Use the data export that every user can download: **Settings → Data → Export your data**.
 
-- [ ] **Build the import screen.** Add "Import from Letterboxd" on Onboarding and Personal Profile. Explain how to download the export ZIP, then accept the ZIP by file picker or drag and drop. (M)
-- [ ] **Read the export in the browser.** Parse `ratings.csv`, `watched.csv`, `watchlist.csv`, `diary.csv` and `reviews.csv` from the ZIP. Do not upload the raw file to our server. (M)
-- [ ] **Match films to TMDB.** Match by title and year first. For ambiguous or close matches, show a short list and let the user pick. Show counts for matched, unmatched and skipped. (L)
-- [ ] **Preview before applying.** Show how many ratings, watched films and watchlist items will be added. Let the user choose **merge** (default) or **replace**. Never overwrite a newer local rating unless the user confirms. (M)
-- [ ] **Apply the data to the taste profile.** Convert 0.5–5 star ratings to 0.5–5 in our scale; 4.5–5 stars can suggest favorites. Add watched dates, diary entries and watchlist items. Imported ratings must feed the recommendation engine immediately. (M)
-- [ ] **Keep an undo snapshot.** Store the previous taste state for 24 hours so one click can revert an import. (S)
-- [ ] **Import for each partner separately.** Alex imports their export while signed in as Alex; Sam does the same on their account. A shared import is out of scope. (S)
-- [ ] **Add tests.** CSV parsing, ZIP reading, duplicate handling, rating conversion, merge vs replace, undo, and files with missing optional parts. (M)
+- [x] **Build the import screen.** Add "Import from Letterboxd" on Onboarding and Personal Profile. Explain how to download the export ZIP, then accept the ZIP by file picker or drag and drop. (M)
+- [x] **Read the export in the browser.** Parse `ratings.csv`, `watched.csv`, `watchlist.csv`, `diary.csv` and `reviews.csv` from the ZIP. Do not upload the raw file to our server. (M)
+- [x] **Match films to TMDB.** Match by title and year first. For ambiguous or close matches, show a short list and let the user pick. Show counts for matched, unmatched and skipped. (L)
+- [x] **Preview before applying.** Show how many ratings, watched films and watchlist items will be added. Let the user choose **merge** (default) or **replace**. Never overwrite a newer local rating unless the user confirms. (M)
+- [x] **Apply the data to the taste profile.** Convert 0.5–5 star ratings to 0.5–5 in our scale; 4.5–5 stars can suggest favorites. Add watched dates, diary entries and watchlist items. Imported ratings must feed the recommendation engine immediately. (M)
+- [x] **Keep an undo snapshot.** Store the previous taste state for 24 hours so one click can revert an import. (S)
+- [x] **Import for each partner separately.** Alex imports their export while signed in as Alex; Sam does the same on their account. A shared import is out of scope. (S)
+- [x] **Add tests.** CSV parsing, ZIP reading, duplicate handling, rating conversion, merge vs replace, undo, and files with missing optional parts. (M)
 
 **Finish line:** A user can upload their Letterboxd export, check the matches, apply the import, see their ratings and watched films in SceneMate, and undo the import. Their next movie night uses the imported taste.
 

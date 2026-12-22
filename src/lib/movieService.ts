@@ -1,5 +1,6 @@
 import catalogJson from '../data/catalog.json';
 import type { Movie, NightFilters, Provider } from '../types';
+import { normalizeTitle } from './letterboxd';
 
 export type MovieSourceMode = 'live' | 'demo';
 
@@ -400,6 +401,64 @@ export async function searchMoviesPage(query: string, mode: MovieSourceMode, reg
   };
   writeCache(cacheKey, out, 1000 * 60 * 60 * 12);
   return out;
+}
+
+/**
+ * Returns up to 8 title-search candidates for matching an imported film.
+ * Live mode asks TMDB search (with an optional release year); demo mode searches the bundled catalog.
+ */
+export async function searchMovieCandidates(query: string, mode: MovieSourceMode, region: string, year?: number): Promise<Movie[]> {
+  const q = query.trim();
+  if (!q) return [];
+  if (mode === 'demo') {
+    const target = normalizeTitle(q);
+    const tokens = target.split(' ').filter(Boolean);
+    return getSeedMovies()
+      .map((movie) => {
+        const title = normalizeTitle(movie.title);
+        let score = 0;
+        if (title === target) score += 100;
+        else if (title.includes(target) || target.includes(title)) score += 45;
+        else {
+          const hits = tokens.filter((token) => title.includes(token)).length;
+          if (!hits) return null;
+          score += hits * 10;
+        }
+        if (year) {
+          const diff = Math.abs(movie.year - year);
+          if (diff === 0) score += 40;
+          else if (diff <= 1) score += 20;
+          else score -= 20;
+        }
+        return { movie, score };
+      })
+      .filter((item): item is { movie: Movie; score: number } => Boolean(item))
+      .sort((a, b) => b.score - a.score || b.movie.popularity - a.movie.popularity)
+      .slice(0, 8)
+      .map((item) => item.movie);
+  }
+  const cacheKey = `match:${region}:${year ?? ''}:${q.toLowerCase()}`;
+  const cached = readCache<Movie[]>(cacheKey);
+  if (cached) return cached;
+  const params: Record<string, string | number | undefined> = {
+    query: q,
+    include_adult: 'false',
+    page: 1,
+    region,
+  };
+  if (year) params.year = year;
+  const data = await tmdb<any>('search/movie', params);
+  const seen = new Set<string>();
+  const results: Movie[] = [];
+  for (const row of (data.results || []) as any[]) {
+    const movie = mapSummary(row);
+    if (seen.has(movie.id)) continue;
+    seen.add(movie.id);
+    results.push(movie);
+    if (results.length >= 8) break;
+  }
+  writeCache(cacheKey, results, 1000 * 60 * 60 * 12);
+  return results;
 }
 
 export async function searchMovies(query: string, mode: MovieSourceMode, region: string): Promise<Movie[]> {

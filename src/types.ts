@@ -65,6 +65,13 @@ export interface SwipeRecord {
   sessionId?: string;
 }
 
+export interface ImportedDiaryEntry {
+  movieId: string;
+  date: string;
+  rating?: number;
+  rewatch: boolean;
+}
+
 export interface TasteProfile {
   favoriteMovies: string[];
   favoriteGenres: string[];
@@ -87,6 +94,12 @@ export interface TasteProfile {
   dislikedMovies: string[];
   watchlist: string[];
   swipeHistory: SwipeRecord[];
+  /** History-only data from the last Letterboxd import. */
+  letterboxd?: {
+    importedAt: string;
+    diary: ImportedDiaryEntry[];
+    reviewCount: number;
+  };
 }
 
 export interface UserProfile {

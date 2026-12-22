@@ -8,6 +8,7 @@ import { Avatar, EmptyState, ErrorBanner, Modal, Spinner, SectionHeader } from '
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { MoviePoster } from '../components/MoviePoster';
 import { RatingStars } from '../components/RatingStars';
+import { LetterboxdImport } from '../components/LetterboxdImport';
 import { useResolveMovies } from '../hooks/useResolveMovies';
 import type { AffinityLevel, LengthPref, Pacing } from '../types';
 import {
@@ -40,7 +41,7 @@ function toggle<T>(list: T[], value: T): T[] {
 
 export function ProfilePage() {
   const {
-    profile, partner, couple, user, region, updateProfile, signOut, signOutAll, updatePassword, updateEmail, deleteAccount,
+    profile, partner, couple, user, region, updateProfile, saveTaste, signOut, signOutAll, updatePassword, updateEmail, deleteAccount,
     backendMode, notify, movieSource,
   } = useApp();
   const navigate = useNavigate();
@@ -337,6 +338,16 @@ export function ProfilePage() {
                 </div>
               </div>
             </div>
+          </section>
+
+          {/* Letterboxd import */}
+          <section>
+            <LetterboxdImport
+              taste={taste}
+              persistUndo
+              onApply={async (next) => { await saveTaste(next); }}
+              onRestore={async (previous) => { await saveTaste(previous); }}
+            />
           </section>
 
           {/* Favorites */}

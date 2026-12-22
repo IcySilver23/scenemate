@@ -1,0 +1,419 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, RotateCcw, Upload } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { ErrorBanner, Modal, Spinner } from './Ui';
+import type { Movie, TasteProfile } from '../types';
+import { searchMovieCandidates } from '../lib/movieService';
+import { formatShortDate } from '../lib/format';
+import {
+  buildImportedTaste, clearUndoSnapshot, evaluateFilmMatch, loadUndoSnapshot, parseLetterboxdFiles, readLetterboxdZipFile, saveUndoSnapshot,
+  type FilmMatch, type ImportSummary, type ParsedLetterboxd, type UndoSnapshot,
+} from '../lib/letterboxd';
+
+interface LetterboxdImportProps {
+  taste: TasteProfile;
+  onApply: (nextTaste: TasteProfile, previousTaste: TasteProfile) => Promise<void> | void;
+  onRestore: (taste: TasteProfile) => Promise<void> | void;
+  /** Save a 24-hour undo snapshot in this browser. Off for Onboarding (undo stays on the page). */
+  persistUndo?: boolean;
+  className?: string;
+}
+
+type Busy = '' | 'reading' | 'matching' | 'applying' | 'undo';
+
+export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = false, className = '' }: LetterboxdImportProps) {
+  const { user, movieSource, region, rememberMovie, notify } = useApp();
+  const userId = user?.id;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<Busy>('');
+  const [error, setError] = useState('');
+  const [parsed, setParsed] = useState<ParsedLetterboxd | null>(null);
+  const [matches, setMatches] = useState<FilmMatch[] | null>(null);
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const [mode, setMode] = useState<'merge' | 'replace'>('merge');
+  const [overwrite, setOverwrite] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [applied, setApplied] = useState<ImportSummary | null>(null);
+  const [undoSnap, setUndoSnap] = useState<UndoSnapshot | null>(() => (persistUndo ? loadUndoSnapshot(userId) : null));
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (persistUndo) setUndoSnap(loadUndoSnapshot(userId));
+  }, [persistUndo, userId]);
+
+  function resetImport() {
+    setError('');
+    setParsed(null);
+    setMatches(null);
+    setChoices({});
+    setProgress(null);
+    setApplied(null);
+    setMode('merge');
+    setOverwrite(false);
+  }
+
+  function closeModal() {
+    if (busy === 'applying' || busy === 'undo') return;
+    setOpen(false);
+  }
+
+  async function handleFile(file: File) {
+    if (busy) return;
+    resetImport();
+    if (file.size > 60 * 1024 * 1024) {
+      setError('This ZIP is larger than 60 MB. Export a smaller Letterboxd data file and try again.');
+      return;
+    }
+    setBusy('reading');
+    try {
+      const files = await readLetterboxdZipFile(file);
+      const data = parseLetterboxdFiles(files);
+      if (!data.films.length) throw new Error('No films were found in this export.');
+      if (!alive.current) return;
+      setParsed(data);
+      setBusy('matching');
+      const total = data.films.length;
+      setProgress({ done: 0, total });
+      const results: FilmMatch[] = new Array(total);
+      let index = 0;
+      let done = 0;
+      const runner = async () => {
+        while (alive.current && index < total) {
+          const i = index;
+          index += 1;
+          const film = data.films[i];
+          let candidates: Movie[] = [];
+          try {
+            candidates = await searchMovieCandidates(film.name, movieSource, region, film.year);
+            if (!candidates.length && film.year) candidates = await searchMovieCandidates(film.name, movieSource, region);
+          } catch {
+            candidates = [];
+          }
+          results[i] = evaluateFilmMatch(film, candidates);
+          done += 1;
+          if (alive.current) setProgress({ done, total });
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(5, total) }, () => runner()));
+      if (!alive.current) return;
+      setMatches(results);
+      setProgress({ done: total, total });
+      setBusy('');
+    } catch (e) {
+      if (!alive.current) return;
+      setBusy('');
+      setError(e instanceof Error ? e.message : 'Could not read this ZIP file.');
+    }
+  }
+
+  const selectedMovies = useMemo(() => {
+    const out: Record<string, Movie> = {};
+    for (const match of matches || []) {
+      if (match.status === 'matched' && match.movie) {
+        out[match.film.key] = match.movie;
+      } else if (match.status === 'ambiguous') {
+        const picked = match.candidates.find((m) => m.id === choices[match.film.key]);
+        if (picked) out[match.film.key] = picked;
+      }
+    }
+    return out;
+  }, [matches, choices]);
+
+  const preview = useMemo(() => {
+    if (!parsed || !matches) return null;
+    return buildImportedTaste(taste, parsed, selectedMovies, { mode, overwriteRatings: overwrite });
+  }, [parsed, matches, selectedMovies, taste, mode, overwrite]);
+
+  const ambiguous = useMemo(() => (matches || []).filter((m) => m.status === 'ambiguous'), [matches]);
+  const unmatched = useMemo(() => (matches || []).filter((m) => m.status === 'unmatched'), [matches]);
+  const chosenCount = useMemo(() => ambiguous.filter((m) => Boolean(choices[m.film.key])).length, [ambiguous, choices]);
+  const canApply = Boolean(preview && preview.summary.matchedFilms > 0 && busy === '');
+
+  async function handleApply() {
+    if (!parsed || !preview || busy !== '') return;
+    setBusy('applying');
+    setError('');
+    try {
+      const previousTaste = taste;
+      await onApply(preview.taste, previousTaste);
+      Object.values(selectedMovies).forEach((movie) => rememberMovie(movie));
+      const snapshot = persistUndo
+        ? saveUndoSnapshot(userId, previousTaste)
+        : { taste: previousTaste, importedAt: new Date().toISOString(), expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+      setUndoSnap(snapshot);
+      setApplied(preview.summary);
+      notify(`Letterboxd import applied: ${preview.summary.ratingsApplied} rating${preview.summary.ratingsApplied === 1 ? '' : 's'} added.`, 'success');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not apply the import.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function handleUndo() {
+    if (!undoSnap || busy !== '') return;
+    setBusy('undo');
+    setError('');
+    try {
+      await onRestore(undoSnap.taste);
+      if (persistUndo) clearUndoSnapshot(userId);
+      setUndoSnap(null);
+      setParsed(null);
+      setMatches(null);
+      setChoices({});
+      setApplied(null);
+      setProgress(null);
+      notify('Letterboxd import undone. Your previous taste data is back.', 'success');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not undo the import.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  return (
+    <div className={className}>
+      <div className="panel p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="eyebrow mb-1.5">Letterboxd</p>
+            <h2 className="font-display text-[1.45rem] font-medium leading-tight tracking-[-0.02em] text-cream">Bring your film history with you</h2>
+            <p className="mt-2 max-w-[520px] text-[12.5px] leading-relaxed text-muted">
+              Upload your Letterboxd export ZIP. Ratings, watched films, watchlist, diary and reviews are read in your browser and matched to TMDB. Your file is never uploaded to a server.
+            </p>
+          </div>
+          <button type="button" onClick={() => { setError(''); setOpen(true); }} className="btn btn-secondary btn-sm shrink-0">
+            <Upload size={14} /> Import from Letterboxd
+          </button>
+        </div>
+        {undoSnap && undoSnap.expiresAt > Date.now() && (
+          <div className="notice mt-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px]">
+              Last Letterboxd import: {formatShortDate(undoSnap.importedAt)}. You can undo it for 24 hours.
+            </span>
+            <button type="button" onClick={() => void handleUndo()} disabled={busy !== ''} className="btn btn-secondary btn-sm">
+              {busy === 'undo' ? <Spinner className="h-3.5 w-3.5" /> : <RotateCcw size={13} />} Undo import
+            </button>
+          </div>
+        )}
+        {persistUndo && error && !open && <div className="mt-3"><ErrorBanner message={error} /></div>}
+      </div>
+
+      <Modal open={open} onClose={closeModal} eyebrow="Letterboxd import" title="Import your films" wide>
+        <div className="max-h-[68vh] overflow-y-auto pr-1">
+          {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+
+          {applied ? (
+            <div className="py-2">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-mint/15 text-mint"><CheckCircle2 size={22} /></span>
+              <h3 className="font-display mt-3 text-[1.6rem] font-medium tracking-[-0.02em] text-cream">Import complete</h3>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">Your taste profile now uses the imported films.</p>
+              <dl className="mt-4 grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-3">
+                <div className="panel-soft p-3"><dt className="text-faint">Ratings applied</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.ratingsApplied}</dd></div>
+                <div className="panel-soft p-3"><dt className="text-faint">Existing ratings kept</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.ratingsKept}</dd></div>
+                <div className="panel-soft p-3"><dt className="text-faint">Favorites suggested</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.favoritesAdded}</dd></div>
+                <div className="panel-soft p-3"><dt className="text-faint">Watched added</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.watchedAdded}</dd></div>
+                <div className="panel-soft p-3"><dt className="text-faint">Watchlist added</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.watchlistAdded}</dd></div>
+                <div className="panel-soft p-3"><dt className="text-faint">Diary / reviews stored</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.diarySaved} / {applied.reviewsStored}</dd></div>
+              </dl>
+              <p className="mt-3 text-[11.5px] leading-relaxed text-faint">
+                Matched {applied.matchedFilms} of {applied.filmsTotal} films. Unmatched or skipped films were ignored.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {undoSnap && (
+                  <button type="button" onClick={() => void handleUndo()} disabled={busy !== ''} className="btn btn-secondary">
+                    {busy === 'undo' ? <Spinner className="h-4 w-4" /> : <RotateCcw size={14} />} Undo import
+                  </button>
+                )}
+                <button type="button" onClick={resetImport} disabled={busy !== ''} className="btn btn-ghost">Import another export</button>
+              </div>
+            </div>
+          ) : busy === 'reading' || busy === 'matching' ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+              <Spinner className="h-6 w-6 text-brand" />
+              <p className="text-sm font-semibold text-cream">
+                {busy === 'reading' ? 'Reading the export ZIP…' : `Matching films to TMDB… ${progress ? `${progress.done} of ${progress.total}` : ''}`}
+              </p>
+              <p className="max-w-[380px] text-[12px] leading-relaxed text-muted">
+                {busy === 'reading' ? 'Everything stays in your browser.' : 'Each film is searched by title and year. Large exports can take a minute.'}
+              </p>
+              {busy === 'matching' && progress && (
+                <div className="meter mt-1 !h-1.5 w-full max-w-[320px]">
+                  <span style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+                </div>
+              )}
+            </div>
+          ) : parsed && matches && preview ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: 'Ratings', value: parsed.ratings.length },
+                  { label: 'Watched', value: parsed.watchedKeys.length },
+                  { label: 'On watchlist', value: parsed.watchlistKeys.length },
+                  { label: 'Diary entries', value: parsed.diary.length },
+                ].map((item) => (
+                  <div key={item.label} className="panel-soft p-3">
+                    <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-faint">{item.label}</p>
+                    <p className="mt-1 font-display text-[1.5rem] font-medium leading-none text-cream">{item.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="notice text-[12px] leading-relaxed">
+                Found <strong className="text-cream">{matches.length}</strong> film{matches.length === 1 ? '' : 's'}:{' '}
+                <strong className="text-mint">{matches.filter((m) => m.status === 'matched').length}</strong> matched,{' '}
+                <strong className="text-amber">{ambiguous.length}</strong> need a choice
+                {chosenCount > 0 ? ` (${chosenCount} picked)` : ''}, and{' '}
+                <strong className="text-cream/70">{unmatched.length}</strong> skipped.
+                {' '}Reviews read: {parsed.reviewCount}. Reviews and diary entries become history only; ratings come from ratings.csv.
+              </div>
+
+              {ambiguous.length > 0 && (
+                <div className="panel-soft p-4">
+                  <p className="text-[12.5px] font-bold text-cream">Pick the right match</p>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-muted">These titles are close or have a different year. Choose a film, or leave it as “Skip this film”.</p>
+                  <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
+                    {ambiguous.map((match) => (
+                      <div key={match.film.key} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                        <span className="min-w-0 text-[12px] font-semibold text-cream">
+                          {match.film.name}{match.film.year ? ` (${match.film.year})` : ''}
+                        </span>
+                        <select
+                          aria-label={`Match for ${match.film.name}`}
+                          className="field !w-full !py-2 text-[12px] sm:!w-[270px]"
+                          value={choices[match.film.key] || ''}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setChoices((prev) => ({ ...prev, [match.film.key]: value }));
+                          }}
+                        >
+                          <option value="">Skip this film</option>
+                          {match.candidates.map((movie) => (
+                            <option key={movie.id} value={movie.id}>
+                              {movie.title}{movie.year ? ` (${movie.year})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {unmatched.length > 0 && (
+                <details className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5 text-[12px]">
+                  <summary className="cursor-pointer font-semibold text-muted">
+                    {unmatched.length} film{unmatched.length === 1 ? '' : 's'} not found and will be skipped
+                  </summary>
+                  <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pl-4 text-[11.5px] leading-relaxed text-faint">
+                    {unmatched.slice(0, 60).map((match) => (
+                      <li key={match.film.key} className="list-disc">{match.film.name}{match.film.year ? ` (${match.film.year})` : ''}</li>
+                    ))}
+                    {unmatched.length > 60 && <li className="list-none">…and {unmatched.length - 60} more.</li>}
+                  </ul>
+                </details>
+              )}
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setMode('merge')}
+                  aria-pressed={mode === 'merge'}
+                  className={`rounded-2xl border p-3 text-left transition-colors ${mode === 'merge' ? 'border-brand/50 bg-brand/[0.1]' : 'border-white/[0.07] bg-white/[0.025] hover:border-white/15'}`}
+                >
+                  <span className="block text-[12.5px] font-bold text-cream">Merge (default)</span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-faint">Keep your current ratings, watched films and watchlist, and add the import.</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('replace')}
+                  aria-pressed={mode === 'replace'}
+                  className={`rounded-2xl border p-3 text-left transition-colors ${mode === 'replace' ? 'border-plum/60 bg-plum/[0.12]' : 'border-white/[0.07] bg-white/[0.025] hover:border-white/15'}`}
+                >
+                  <span className="block text-[12.5px] font-bold text-cream">Replace</span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-faint">Clear your ratings, watched films and watchlist first. Profile preferences and swipes stay.</span>
+                </button>
+              </div>
+
+              <label className="flex items-start gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5 text-[12px] leading-relaxed text-muted">
+                <input
+                  type="checkbox"
+                  checked={overwrite}
+                  disabled={mode === 'replace'}
+                  onChange={(e) => setOverwrite(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#ff5c8a]"
+                />
+                <span>
+                  Overwrite my existing SceneMate ratings with Letterboxd ratings.
+                  <span className="block text-[11px] text-faint">
+                    {mode === 'replace' ? 'Replace mode starts with no ratings.' : 'Off keeps your current rating when the same film exists in both.'}
+                  </span>
+                </span>
+              </label>
+
+              <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5 text-[12px] leading-relaxed text-muted">
+                <p className="font-semibold text-cream">Preview</p>
+                <p className="mt-1">
+                  {preview.summary.matchedFilms} of {preview.summary.filmsTotal} films matched. After import:{' '}
+                  <strong className="text-cream">{preview.summary.ratingsApplied}</strong> rating{preview.summary.ratingsApplied === 1 ? '' : 's'} added
+                  {preview.summary.ratingsKept > 0 ? `, ${preview.summary.ratingsKept} existing kept` : ''},{' '}
+                  <strong className="text-cream">{preview.summary.favoritesAdded}</strong> favorite{preview.summary.favoritesAdded === 1 ? '' : 's'} suggested,{' '}
+                  <strong className="text-cream">{preview.summary.watchedAdded}</strong> watched added,{' '}
+                  <strong className="text-cream">{preview.summary.watchlistAdded}</strong> watchlist added,{' '}
+                  <strong className="text-cream">{preview.summary.diarySaved}</strong> diary entr{preview.summary.diarySaved === 1 ? 'y' : 'ies'} saved.
+                </p>
+                <p className="mt-1 text-[11px] text-faint">4.5–5 star ratings become favorites. Imported ratings feed recommendations immediately.</p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void handleApply()} disabled={!canApply} className="btn btn-primary">
+                  {busy === 'applying' ? <Spinner className="h-4 w-4" /> : <CheckCircle2 size={15} />} Apply import
+                </button>
+                <button type="button" onClick={resetImport} disabled={busy !== ''} className="btn btn-secondary">Choose another ZIP</button>
+                {preview.summary.matchedFilms === 0 && (
+                  <span className="self-center text-[11.5px] text-faint">Pick at least one close match or upload another export.</span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label
+                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-5 py-10 text-center transition-colors hover:border-brand/40 hover:bg-brand/[0.04]"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) void handleFile(file);
+                }}
+              >
+                <input
+                  type="file"
+                  accept=".zip,application/zip,application/x-zip-compressed"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.currentTarget.value = '';
+                    if (file) void handleFile(file);
+                  }}
+                />
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand/15 text-brand"><Upload size={20} /></span>
+                <span className="text-[13px] font-bold text-cream">Choose your Letterboxd export ZIP</span>
+                <span className="text-[11.5px] text-faint">or drag and drop the ZIP file here</span>
+              </label>
+              <div className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5 text-[11.5px] leading-relaxed text-muted">
+                <p className="font-bold text-cream">How to get the file</p>
+                <p className="mt-1">In Letterboxd, open <strong>Settings → Data → Export your data</strong>. Leave the downloaded ZIP as it is and upload it here.</p>
+                <p className="mt-1 text-faint">Ratings, watched films, watchlist, diary and reviews are read in your browser. Reviews and diary entries become history only; ratings come from ratings.csv. The file is never uploaded.</p>
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+}

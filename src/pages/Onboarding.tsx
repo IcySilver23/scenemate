@@ -8,6 +8,7 @@ import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 import { MoviePoster } from '../components/MoviePoster';
 import { RatingStars } from '../components/RatingStars';
+import { LetterboxdImport } from '../components/LetterboxdImport';
 import { EmptyState, ErrorBanner, Spinner } from '../components/Ui';
 import {
   DECADES, EMOTIONS, GENRES, LANGUAGES, LENGTH_OPTIONS, PACING_OPTIONS, THEMES, emptyTaste, normalizeTaste,
@@ -238,6 +239,12 @@ export function OnboardingPage() {
           <motion.div key={step} initial={{ opacity: 0, x: direction * 22 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: direction * -16 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
             {step === 0 && (
               <div>
+                <LetterboxdImport
+                  className="mb-6"
+                  taste={taste}
+                  onApply={(next) => setTaste(next)}
+                  onRestore={(previous) => setTaste(previous)}
+                />
                 <div className="relative">
                   <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
                   <input
