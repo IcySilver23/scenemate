@@ -5,10 +5,12 @@ This is the build order for SceneMate after the first working version. Work from
 **Size guide:** S = a few hours, M = 1–2 days, L = 3–5 days.
 
 **Current baseline**
-- Local demo mode works with 433 real films and two demo accounts.
+- Local demo mode works with 433 real films and two demo accounts. The app is live on GitHub Pages at `https://IcySilver23.github.io/scenemate/`.
 - Eight required flows are built, including the same-device night (lobby, phone passing, undo, reveal, two confirmations).
-- Live TMDB code and Supabase cloud code exist, but neither has run against a real account or token yet.
-- No Letterboxd import, no watch links, no password reset, no automated browser tests.
+- Live TMDB works through the deployed Cloudflare Worker (live mode is active when `VITE_TMDB_PROXY_URL` is set). The Supabase project and schema are live; the two-device night with two real accounts is still unchecked.
+- Letterboxd import is built on Onboarding and Profile. It was checked in the browser in demo mode and in live TMDB mode (Profile, apply, undo, ambiguous picks). Matching has 21 unit tests.
+- Real watch links, provider refresh (12-hour cache), the "on my services" filter and watchlist sorting are built and deployed.
+- No automated browser tests yet.
 
 **All-free stack (target)**
 - **Hosting:** GitHub Pages. Free for public repositories. Static files only.
@@ -48,9 +50,10 @@ The online features are mostly written. This phase proves them with free service
 
 Today only 433 films are bundled for demo mode. Live mode should make the whole TMDB catalog available.
 
-- [ ] **Make live TMDB the default when the Worker URL is set.** Keep the bundled catalog as the offline/demo fallback. (S)
+- [x] **Make live TMDB the default when the Worker URL is set.** Keep the bundled catalog as the offline/demo fallback. (S) Verified in the browser: when `VITE_TMDB_PROXY_URL` is set, the app detects live mode through `/configuration` and fetches TMDB lists from the Worker.
 - [ ] **Expand the Worker proxy allowlist** for all needed TMDB reads: full search pages, discover with filters and sorting, collections, person credits, similar and recommended films, external IDs. (M)
-- [ ] **Load results in pages.** Add "Load more" or infinite scroll on Discover and search. Keep each request small. (M)
+  - Current allowlist: `configuration`, `genre/movie/list`, `movie/popular`, `movie/top_rated`, `movie/upcoming`, `movie/now_playing`, `trending/movie/week`, `discover/movie`, `search/movie`, `movie/:id`, `movie/:id/watch/providers`, `watch/providers/movie`. Still missing: collections, person credits, similar/recommended films and external IDs.
+- [x] **Load results in pages.** Add "Load more" or infinite scroll on Discover and search. Keep each request small. (M) Done for live TMDB search and Discover browse, with pagination and caching; page 2 checked through the Worker.
 - [ ] **Cache movie details and lists** in browser storage with a short time limit, cache posters/backdrops through the service worker, and cache common TMDB responses in the Worker. This keeps usage inside the free Worker daily limit. (M)
 - [ ] **Fix missing or thin metadata.** Backfill runtime, genres, overview, certification, director, cast and providers when a live result is opened. Hide or block films that cannot be scored honestly. (M)
 - [ ] **Add missing curated demo films** (for example *Poor Things* and *The Holdovers*) by refreshing the catalog script, or retire the fixed demo list once live mode is default. (S)
@@ -76,6 +79,8 @@ Letterboxd has no official write API for this use. Use the data export that ever
 
 **Finish line:** A user can upload their Letterboxd export, check the matches, apply the import, see their ratings and watched films in SceneMate, and undo the import. Their next movie night uses the imported taste.
 
+**Status:** Complete and deployed (commit `48da3a5`). Checked in the browser on Onboarding and Profile in demo mode, and on Profile in live TMDB mode (search, pick list, apply, undo). Matching retries without the year when TMDB's year results are not a confident match, and an ambiguous pick list shows only exact-title films when they exist (commit `b1fa19e`). Unit tests cover CSV, ZIP, matching, matching fallback, exact-title picks, merge/replace, undo and missing optional files. Automated browser tests are still in Phase 6.
+
 **Limits to state in the UI:** Letterboxd exports do not include "liked" flags. Reviews and diary entries become history only, not ratings unless they also appear in `ratings.csv`. Files that are not valid Letterboxd exports are rejected with a clear message.
 
 ---
@@ -91,6 +96,8 @@ Provider names are shown today, but they do not always take the user to the film
 - [x] **Refresh provider data** instead of showing stale offers, and label the update date. (S)
 
 **Finish line:** From Reveal, Movie Details or Watchlist, a user can tap the provider and open the correct film page on that service for their region.
+
+**Status:** Complete and deployed. Provider data refreshes when older than 12 hours, and the update date is shown.
 
 ---
 
@@ -151,11 +158,11 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Create a Supabase Free project and run `supabase/schema.sql`; test a two-device night with Sam's account in a second browser. Keep the project active to avoid the 7-day pause.
-2. Create a free Cloudflare Worker proxy, store `TMDB_READ_ACCESS_TOKEN` as a Worker secret, and confirm live TMDB search, details and providers work locally.
-3. Add password reset, then publish the app to GitHub Pages with a GitHub Actions workflow.
-4. Add pagination and lazy loading for live TMDB search and Discover.
-5. Prototype the Letterboxd ZIP upload and matching screen with one real export.
+1. Test the two-device night on the live site with two real Supabase accounts in two browsers: join by invite code, mark ready, swipe in sync, reveal, confirm from both sides, disconnect and reconnect. Keep the Supabase project active to avoid the 7-day pause.
+2. Finish Phase 1: add the missing Worker allowlist routes (collections, person credits, similar/recommended, external IDs) and backfill thin metadata when a live film is opened.
+3. Shrink the app download: split routes and the 433-film catalog into lazy-loaded chunks so the first load is smaller.
+4. Add automated browser tests for sign-up, joining a couple, same-device night, two-device night, Letterboxd import, watchlist and ratings.
+5. Run the remaining Phase 1 odd-case tests: very old and very new films, documentaries, anime, non-English titles, films with no providers and films with no runtime.
 
 ---
 
