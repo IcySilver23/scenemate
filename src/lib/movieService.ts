@@ -271,6 +271,45 @@ export async function getBrowsePage(region: string, page = 1): Promise<BrowsePag
   return out;
 }
 
+/** Live TMDB discover results limited to the chosen streaming services (and optional genre) in a region. */
+export async function getDiscoverByServices(region: string, services: string[], genre: string, page = 1): Promise<BrowsePage> {
+  const safePage = Math.max(1, Math.floor(page));
+  const cacheKey = `discover:${region}:${services.map((s) => normalizeProviderName(s)).sort().join('|')}:${genre}:${safePage}`;
+  const cached = readCache<BrowsePage>(cacheKey);
+  if (cached) return cached;
+  const providers = await getRegionProviderList(region);
+  const ids = providers
+    .filter((p) => services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
+    .map((p) => p.provider_id);
+  if (!ids.length) return { movies: [], page: safePage, totalPages: 1 };
+  const params: Record<string, string | number | undefined> = {
+    include_adult: 'false',
+    page: safePage,
+    region,
+    watch_region: region,
+    with_watch_providers: ids.join('|'),
+    with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
+    sort_by: 'popularity.desc',
+    'vote_count.gte': 20,
+  };
+  const genreId = GENRE_ID_BY_NAME[genre];
+  if (genreId) params.with_genres = genreId;
+  const data = await tmdb<any>('discover/movie', params);
+  const seen = new Set<string>();
+  const movies: Movie[] = [];
+  for (const row of (data.results || []) as any[]) {
+    const m = mapSummary(row);
+    if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); movies.push(m); }
+  }
+  const out: BrowsePage = {
+    movies,
+    page: safePage,
+    totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
+  };
+  writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
+  return out;
+}
+
 export async function getLiveLists(region: string): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
   const cacheKey = `lists:${region}`;
   const cached = readCache<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }>(cacheKey);

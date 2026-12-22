@@ -4,11 +4,13 @@ import { Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, X } from 'luc
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { MoviePoster, Backdrop } from '../components/MoviePoster';
+import { ServiceFilterBar } from '../components/ServiceFilterBar';
 import { EmptyState, ErrorBanner, Modal, SectionHeader, Spinner } from '../components/Ui';
 import type { Movie, MovieSession } from '../types';
-import { defaultFilters, GENRES } from '../lib/constants';
+import { defaultFilters, GENRES, REGIONS } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
-import { getLiveLists, getBrowseCatalog, getBrowsePage, searchMoviesPage } from '../lib/movieService';
+import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, searchMoviesPage } from '../lib/movieService';
+import { useMyServices } from '../hooks/useMyServices';
 import { formatRuntime, percentage } from '../lib/format';
 
 const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
@@ -34,6 +36,15 @@ export function DiscoverPage() {
   const [browsePage, setBrowsePage] = useState(1);
   const [browseTotalPages, setBrowseTotalPages] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [filteredCatalog, setFilteredCatalog] = useState<Movie[] | null>(null);
+  const [filteredPage, setFilteredPage] = useState(1);
+  const [filteredTotalPages, setFilteredTotalPages] = useState(1);
+  const [filteredLoading, setFilteredLoading] = useState(false);
+  const [filteredLoadingMore, setFilteredLoadingMore] = useState(false);
+  const [filteredError, setFilteredError] = useState('');
+  const myServices = useMyServices(user?.id, region, movieSource);
+  const serviceKey = myServices.selected.join('|');
+  const regionLabel = REGIONS.find((r) => r.code === region)?.label || region;
   const [surprise, setSurprise] = useState<Movie | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -75,6 +86,58 @@ export function DiscoverPage() {
     void loadBrowse();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movieSource, region]);
+
+  useEffect(() => {
+    if (movieSource !== 'live' || !serviceKey) {
+      setFilteredCatalog(null);
+      setFilteredError('');
+      setFilteredLoading(false);
+      return;
+    }
+    let alive = true;
+    const services = serviceKey.split('|').filter(Boolean);
+    setFilteredLoading(true);
+    setFilteredError('');
+    (async () => {
+      try {
+        const page = await getDiscoverByServices(region, services, genre, 1);
+        if (!alive) return;
+        page.movies.forEach((m) => rememberMovie(m));
+        setFilteredCatalog(page.movies);
+        setFilteredPage(page.page);
+        setFilteredTotalPages(page.totalPages);
+      } catch (e) {
+        if (alive) {
+          setFilteredCatalog([]);
+          setFilteredError(e instanceof Error ? e.message : 'Could not load films on your services.');
+        }
+      } finally {
+        if (alive) setFilteredLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movieSource, region, genre, serviceKey]);
+
+  async function loadMoreFiltered() {
+    const services = myServices.selected;
+    if (filteredLoadingMore || !services.length || filteredPage >= filteredTotalPages) return;
+    setFilteredLoadingMore(true);
+    try {
+      const next = await getDiscoverByServices(region, services, genre, filteredPage + 1);
+      next.movies.forEach((m) => rememberMovie(m));
+      setFilteredCatalog((prev) => {
+        const seen = new Set((prev || []).map((m) => m.id));
+        return [...(prev || []), ...next.movies.filter((m) => !seen.has(m.id))];
+      });
+      setFilteredPage(next.page);
+      setFilteredTotalPages(next.totalPages);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not load more films.', 'error');
+    } finally {
+      setFilteredLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     const q = query.trim();
@@ -161,10 +224,10 @@ export function DiscoverPage() {
   }, [profile, partner, couple, user, engineCatalog]);
 
   const genreMovies = useMemo(() => {
-    const source = catalog.length ? catalog : Object.values(engineCatalog);
+    const source = filteredCatalog !== null ? filteredCatalog : (catalog.length ? catalog : Object.values(engineCatalog));
     const filtered = genre === 'All' ? source : source.filter((m) => m.genres.includes(genre));
     return [...filtered].sort((a, b) => b.popularity + b.voteAverage * 4 - (a.popularity + a.voteAverage * 4));
-  }, [catalog, genre, engineCatalog]);
+  }, [catalog, filteredCatalog, genre, engineCatalog]);
 
   function handleSurprise() {
     if (spinning) return;
@@ -271,6 +334,20 @@ export function DiscoverPage() {
             </MovieRow>
           )}
 
+          {/* On my services */}
+          {movieSource === 'live' && (
+            <section className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
+              <ServiceFilterBar
+                options={myServices.options}
+                selected={myServices.selected}
+                loading={myServices.loading}
+                onToggle={myServices.toggle}
+                onClear={myServices.clear}
+                regionLabel={regionLabel}
+              />
+            </section>
+          )}
+
           {/* Genre chips */}
           <section>
             <SectionHeader eyebrow="Browse" title={genre === 'All' ? 'Explore by genre' : genre} subtitle={genre === 'All' ? 'Pick a lane, or stay open and scroll what is popular.' : `${genreMovies.length} film${genreMovies.length === 1 ? '' : 's'} to explore.`} />
@@ -279,18 +356,41 @@ export function DiscoverPage() {
                 <button key={g} type="button" onClick={() => setGenre(g)} className={`chip chip-sm shrink-0 ${genre === g ? 'chip-active' : ''}`} aria-pressed={genre === g}>{g === 'Science Fiction' ? 'Sci-Fi' : g}</button>
               ))}
             </div>
-            {loading ? (
+                        {loading || filteredLoading ? (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
-                {Array.from({ length: 12 }).map((_, i) => <div key={i}><div className="skeleton aspect-[2/3] !rounded-2xl" /><div className="skeleton mt-3 h-4 w-4/5" /></div>)}
+                {Array.from({ length: 12 }).map((_, i) => <div key={i}><div className="skeleton aspect-[2/3] !rounded-2xl" /><div className="skeleton mt-3 h-4 w-4/5" /></div>)} 
               </div>
             ) : genreMovies.length === 0 ? (
-              <EmptyState icon={Film} title="Nothing in this lane yet" text="Try another genre or clear the filter." action={<button type="button" onClick={() => setGenre('All')} className="btn btn-secondary btn-sm">Show all genres</button>} />
+              filteredCatalog !== null ? (
+                <EmptyState
+                  icon={Film}
+                  title="No films on your services"
+                  text={filteredError || `No ${genre === 'All' ? '' : `${genre} `}films are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another genre, clear a service, or show every film.`}
+                  action={<button type="button" onClick={myServices.clear} className="btn btn-secondary btn-sm">Show all films</button>}
+                />
+              ) : (
+                <EmptyState icon={Film} title="Nothing in this lane yet" text="Try another genre or clear the filter." action={<button type="button" onClick={() => setGenre('All')} className="btn btn-secondary btn-sm">Show all genres</button>} />
+              )
             ) : (
               <>
+                {filteredCatalog !== null && (
+                  <p className="mb-4 text-[12px] font-semibold text-muted">
+                    Showing {genre === 'All' ? 'films' : genre} on {myServices.selected.join(' or ')} in {regionLabel}.
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
                   {genreMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}
                 </div>
-                {movieSource === 'live' && browsePage < browseTotalPages && (
+                {filteredCatalog !== null ? (
+                  filteredPage < filteredTotalPages && (
+                    <div className="mt-7 flex justify-center">
+                      <button type="button" onClick={() => void loadMoreFiltered()} disabled={filteredLoadingMore} className="btn btn-secondary">
+                        {filteredLoadingMore ? <Spinner className="h-4 w-4 text-brand" /> : null}
+                        {filteredLoadingMore ? 'Loading…' : 'Load more films'}
+                      </button>
+                    </div>
+                  )
+                ) : movieSource === 'live' && browsePage < browseTotalPages && (
                   <div className="mt-7 flex justify-center">
                     <button type="button" onClick={() => void loadMoreBrowse()} disabled={loadingMore} className="btn btn-secondary">
                       {loadingMore ? <Spinner className="h-4 w-4 text-brand" /> : null}

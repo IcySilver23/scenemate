@@ -3,18 +3,25 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Bookmark, Heart, Sparkles, Trash2, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard } from '../components/MovieCard';
+import { ServiceFilterBar } from '../components/ServiceFilterBar';
 import { Avatar, EmptyState, ErrorBanner, PageSkeleton } from '../components/Ui';
 import { useResolveMovies } from '../hooks/useResolveMovies';
+import { useMyServices } from '../hooks/useMyServices';
+import { REGIONS } from '../lib/constants';
 
 type Tab = 'mine' | 'shared';
+type WatchlistSort = 'added' | 'runtime' | 'release';
 
 export function WatchlistPage() {
-  const { profile, partner, couple, toggleWatchlist, notify } = useApp();
+  const { profile, user, partner, couple, region, movieSource, toggleWatchlist, notify } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: Tab = searchParams.get('tab') === 'shared' && couple ? 'shared' : 'mine';
   const setTab = (next: Tab) => setSearchParams(next === 'shared' ? { tab: 'shared' } : {}, { replace: true });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [sort, setSort] = useState<WatchlistSort>('added');
+  const myServices = useMyServices(user?.id, region, movieSource);
+  const regionLabel = REGIONS.find((r) => r.code === region)?.label || region;
 
   const mineIds = useMemo(() => [...(profile?.taste.watchlist || [])].reverse(), [profile?.taste.watchlist]);
   const sharedIds = useMemo(() => [...(couple?.sharedWatchlist || [])].reverse(), [couple?.sharedWatchlist]);
@@ -25,6 +32,30 @@ export function WatchlistPage() {
   const movies = ids.map((id) => engineCatalog[id]).filter(Boolean);
   // In demo mode every ID resolves immediately from the seed map; only show the skeleton when nothing is ready yet.
   const loading = resolving && movies.length === 0 && ids.length > 0;
+  const serviceFilterActive = myServices.selected.length > 0;
+  const visibleIds = useMemo(() => {
+    let list = [...ids];
+    if (serviceFilterActive) {
+      const wanted = new Set(myServices.selected.map((s) => s.toLowerCase()));
+      list = list.filter((id) => {
+        const movie = engineCatalog[id];
+        if (!movie) return false;
+        const names = (movie.providers?.[region] || movie.providers?.US || []).map((p) => p.name.toLowerCase());
+        return names.some((name) => wanted.has(name));
+      });
+    }
+    if (sort !== 'added') {
+      const key = (id: string) => {
+        const movie = engineCatalog[id];
+        if (!movie) return -Infinity;
+        if (sort === 'runtime') return movie.runtime > 0 ? -movie.runtime : -Infinity;
+        const date = movie.releaseDate ? new Date(movie.releaseDate).getTime() : NaN;
+        return Number.isFinite(date) ? date : movie.year;
+      };
+      list.sort((a, b) => key(b) - key(a));
+    }
+    return list;
+  }, [ids, engineCatalog, region, myServices.selected, serviceFilterActive, sort]);
 
   async function remove(movieId: string, shared: boolean) {
     if (busyId) return;
@@ -95,6 +126,39 @@ export function WatchlistPage() {
         </button>
       </div>
 
+      {ids.length > 0 && (
+        <div className="mt-5 space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
+          {movieSource === 'live' && (
+            <ServiceFilterBar
+              options={myServices.options}
+              selected={myServices.selected}
+              loading={myServices.loading}
+              onToggle={myServices.toggle}
+              onClear={myServices.clear}
+              regionLabel={regionLabel}
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="watchlist-sort" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Sort</label>
+            <select
+              id="watchlist-sort"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as WatchlistSort)}
+              className="field !w-auto !py-2 !px-3 text-[12px]"
+            >
+              <option value="added">Recently added</option>
+              <option value="runtime">Shortest runtime</option>
+              <option value="release">Newest release</option>
+            </select>
+            {serviceFilterActive && (
+              <span className="text-[11px] font-semibold text-faint">
+                {visibleIds.length} of {ids.length} film{ids.length === 1 ? '' : 's'} on your services
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {error && <div className="mt-5"><ErrorBanner message={error} /></div>}
       {failed.length > 0 && (
         <div className="mt-5"><ErrorBanner message={`${failed.length} saved film${failed.length === 1 ? '' : 's'} could not be loaded from the movie service.`} onRetry={retry} /></div>
@@ -112,6 +176,17 @@ export function WatchlistPage() {
           </div>
         ) : loading ? (
           <PageSkeleton cards={6} />
+        ) : ids.length > 0 && serviceFilterActive && visibleIds.length === 0 && resolving ? (
+          <p className="py-6 text-center text-[12px] text-faint">Checking streaming availability for your saved films…</p>
+        ) : ids.length > 0 && serviceFilterActive && visibleIds.length === 0 ? (
+          <div className="panel py-4">
+            <EmptyState
+              icon={Bookmark}
+              title="No saved films on your services"
+              text={`None of the films in this list are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another service, clear the filter, or check the other list.`}
+              action={<button type="button" onClick={myServices.clear} className="btn btn-secondary btn-sm">Show all saved films</button>}
+            />
+          </div>
         ) : ids.length === 0 ? (
           tab === 'mine' ? (
             <div className="panel py-4">
@@ -143,7 +218,7 @@ export function WatchlistPage() {
               <p className="mb-4 text-[12px] text-faint">Loading the rest of your saved films…</p>
             )}
             <div className="grid grid-cols-2 gap-x-3.5 gap-y-7 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-              {ids.map((id) => {
+              {visibleIds.map((id) => {
                 const movie = engineCatalog[id];
                 if (!movie) {
                   return failed.includes(id) ? (
