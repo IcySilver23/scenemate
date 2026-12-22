@@ -5,7 +5,7 @@ workers_dev = true
 
 [vars]
 # Use "*" for testing, or your GitHub Pages origin such as "https://your-name.github.io".
-ALLOWED_ORIGIN = "*"
+ALLOWED_ORIGIN = "https://IcySilver23.github.io"
 
 # Do not put TMDB_READ_ACCESS_TOKEN here. Add it as a Worker secret:
 #   npx wrangler secret put TMDB_READ_ACCESS_TOKEN
