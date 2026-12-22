@@ -1,0 +1,74 @@
+import type { AuthUser, Couple, MovieSession, SwipeRecord, TasteProfile, UserProfile } from '../types';
+
+export interface SignUpResult {
+  user: AuthUser | null;
+  needsConfirmation: boolean;
+}
+
+export interface DataBackend {
+  mode: 'demo' | 'cloud';
+  init(): Promise<AuthUser | null>;
+  onAuthChange(callback: (user: AuthUser | null) => void): () => void;
+  signUp(email: string, password: string, displayName: string): Promise<SignUpResult>;
+  signIn(email: string, password: string): Promise<AuthUser>;
+  signOut(): Promise<void>;
+  signInDemo?(): Promise<AuthUser>;
+  requestPasswordReset(email: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
+  updateEmail(email: string): Promise<{ needsConfirmation: boolean }>;
+  signOutAll(): Promise<void>;
+  deleteAccount(): Promise<void>;
+  /** Cloud only: fired when the user opens a password recovery link. */
+  onPasswordRecovery?(callback: () => void): () => void;
+
+  getProfile(userId: string): Promise<UserProfile>;
+  updateProfile(userId: string, patch: Partial<UserProfile>): Promise<UserProfile>;
+
+  getCoupleForUser(userId: string): Promise<Couple | null>;
+  updateCouple(coupleId: string, patch: Partial<Couple>): Promise<Couple>;
+  createInvite(userId: string): Promise<string>;
+  joinCoupleByCode(userId: string, code: string): Promise<Couple>;
+
+  listSessions(userId: string): Promise<MovieSession[]>;
+  getSession(id: string): Promise<MovieSession | null>;
+  getSessionByCode(code: string): Promise<MovieSession | null>;
+  createSession(session: MovieSession): Promise<MovieSession>;
+  updateSession(id: string, patch: Partial<MovieSession>): Promise<MovieSession>;
+  addSwipe(sessionId: string, swipe: SwipeRecord & { userId: string }): Promise<MovieSession | null>;
+  removeSwipe(sessionId: string, userId: string, movieId: string): Promise<MovieSession | null>;
+  /** Same-device nights: save the taste change for the partner whose turn it was. */
+  syncSameDeviceTaste(sessionId: string, userId: string, taste: TasteProfile): Promise<void>;
+
+  subscribeSession(sessionId: string, callback: () => void): () => void;
+  /** Called when couple, partner, or session lists may have changed. */
+  subscribeUser(userId: string, callback: () => void): () => void;
+}
+
+export function makeId(prefix = ''): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c && typeof c.randomUUID === 'function') return `${prefix}${c.randomUUID()}`;
+  return `${prefix}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function makeRoomCode(length = 6): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  const c = globalThis.crypto as Crypto | undefined;
+  const values = new Uint32Array(length);
+  if (c && typeof c.getRandomValues === 'function') c.getRandomValues(values);
+  for (let i = 0; i < length; i++) {
+    const n = values[i] || Math.floor(Math.random() * 1e9);
+    out += alphabet[n % alphabet.length];
+  }
+  return out;
+}
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function validateCredentials(email: string, password: string, displayName?: string): void {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Enter a valid email address.');
+  if (password.length < 6) throw new Error('Use a password with at least 6 characters.');
+  if (displayName !== undefined && displayName.trim().length < 2) throw new Error('Tell us your name (at least 2 characters).');
+}

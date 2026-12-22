@@ -1,0 +1,220 @@
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Bookmark, ChevronLeft, Compass, HeartHandshake, History, Home, LogIn, SearchX, Sparkles, UserRound, X, CheckCircle2, AlertCircle, Info,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { Logo, LogoMark } from './Logo';
+import { Avatar, Spinner } from './Ui';
+
+const NAV_ITEMS = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/discover', label: 'Discover', icon: Compass },
+  { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
+  { to: '/history', label: 'History', icon: History },
+  { to: '/couple', label: 'Couple', icon: HeartHandshake },
+  { to: '/profile', label: 'Profile', icon: UserRound },
+];
+
+const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
+
+export function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { booting, user } = useApp();
+  const location = useLocation();
+  if (booting) {
+    return (
+      <div className="app-shell flex min-h-[100dvh] flex-col items-center justify-center gap-4">
+        <LogoMark size={52} />
+        <Spinner className="h-5 w-5 text-brand" />
+      </div>
+    );
+  }
+  if (!user) {
+    try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}
+
+export function Toasts() {
+  const { notifications, dismissNotification } = useApp();
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[100] flex flex-col items-center gap-2 px-4 md:bottom-8 md:left-auto md:right-8 md:items-end md:px-0">
+      <AnimatePresence>
+        {notifications.map((n) => {
+          const Icon = n.tone === 'success' ? CheckCircle2 : n.tone === 'error' ? AlertCircle : Info;
+          return (
+            <motion.div
+              key={n.id}
+              initial={{ opacity: 0, y: 14, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.97 }}
+              className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-2xl border border-white/10 bg-[#191921]/95 px-4 py-3 text-sm text-cream shadow-2xl backdrop-blur-xl"
+              role="status"
+            >
+              <Icon size={17} className={`mt-0.5 shrink-0 ${n.tone === 'error' ? 'text-red-300' : n.tone === 'success' ? 'text-mint' : 'text-brand'}`} />
+              <span className="leading-snug">{n.message}</span>
+              <button type="button" onClick={() => dismissNotification(n.id)} className="ml-2 text-faint hover:text-cream" aria-label="Dismiss">
+                <X size={14} />
+              </button>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function SidebarContent() {
+  const { profile, partner, backendMode, movieSource } = useApp();
+  const location = useLocation();
+  return (
+    <div className="flex h-full flex-col">
+      <div className="px-5 pb-7 pt-6">
+        <Logo />
+      </div>
+      <nav className="flex flex-col gap-1 px-3" aria-label="Main navigation">
+        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => `side-link ${isActive ? 'side-link-active' : ''}`}>
+            <Icon size={18} strokeWidth={2} />
+            {label}
+            {to === '/couple' && partner && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-mint" aria-label="Partner connected" />}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="mt-7 px-4">
+        <NavLink to="/night/new" className="btn btn-primary btn-block">
+          <Sparkles size={16} /> Start a movie night
+        </NavLink>
+        <p className="mt-3 px-1 text-center text-[11px] leading-relaxed text-faint">
+          {movieSource === 'live' ? 'Live movies & providers from TMDB' : 'Real movie catalog · sample region providers'}
+        </p>
+      </div>
+      <div className="mt-auto px-4 pb-5">
+        <div className="rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3">
+          <NavLink to="/profile" className="flex items-center gap-3">
+            <Avatar name={profile?.displayName || 'Guest'} size="md" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-cream">{profile?.displayName}</span>
+              <span className="block truncate text-[11px] text-faint">
+                {partner ? `Watching with ${partner.displayName}` : 'No partner yet'}
+              </span>
+            </span>
+          </NavLink>
+          <div className="mt-3 flex items-center gap-1.5 px-0.5">
+            <span className={`badge ${backendMode === 'demo' ? 'badge-amber' : 'badge-mint'} !text-[10px]`}>
+              {backendMode === 'demo' ? 'Local demo' : 'Cloud sync'}
+            </span>
+            {partner && <span className="badge badge-mint !text-[10px]"><span className="h-1.5 w-1.5 rounded-full bg-mint" /> Partner linked</span>}
+          </div>
+        </div>
+        {location.pathname === '/couple' && !partner && (
+          <p className="mt-2 px-1 text-[11px] leading-relaxed text-faint">Connect your partner to unlock shared taste and synchronized nights.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function MainLayout() {
+  const { profile, partner } = useApp();
+  const location = useLocation();
+  return (
+    <div className="app-shell">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] border-r border-white/[0.06] bg-[#0a0a0e]/80 backdrop-blur-xl lg:block">
+        <SidebarContent />
+      </aside>
+
+      <header className="glass safe-top sticky top-0 z-40 flex items-center justify-between px-4 py-2.5 lg:hidden">
+        <NavLink to="/" className="inline-flex items-center gap-2" aria-label="SceneMate home">
+          <LogoMark size={30} />
+          <span className="font-display text-[1.25rem] font-semibold leading-none tracking-[-0.025em] text-cream">Scene<span className="text-brand">Mate</span></span>
+        </NavLink>
+        <div className="flex items-center gap-2.5">
+          {partner && (
+            <span className="hidden items-center gap-1.5 text-[11px] font-semibold text-muted sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-mint" /> {partner.displayName}
+            </span>
+          )}
+          <NavLink to="/profile" aria-label="Your profile">
+            <Avatar name={profile?.displayName || 'Guest'} size="sm" />
+          </NavLink>
+        </div>
+      </header>
+
+      <div className="lg:pl-[248px]">
+        <main className="min-h-[100dvh] pb-24 lg:pb-0">
+          <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}>
+            <Outlet />
+          </motion.div>
+        </main>
+      </div>
+
+      <nav className="glass safe-bottom fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around px-2 pt-1.5 lg:hidden" aria-label="Mobile navigation">
+        {MOBILE_NAV.map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) => `flex flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition-colors ${isActive ? 'text-brand' : 'text-faint hover:text-muted'}`}
+          >
+            {({ isActive }) => (
+              <>
+                <span className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand/15' : ''}`}>
+                  <Icon size={19} strokeWidth={isActive ? 2.3 : 1.9} />
+                </span>
+                {label}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+export function FocusLayout() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { partner } = useApp();
+  return (
+    <div className="app-shell min-h-[100dvh]">
+      <header className="glass safe-top sticky top-0 z-40 flex h-[56px] items-center justify-between px-4 md:px-7">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => navigate(-1)} className="btn btn-ghost btn-icon !h-9 !w-9" aria-label="Go back">
+            <ChevronLeft size={20} />
+          </button>
+          <Logo />
+        </div>
+        <div className="flex items-center gap-3">
+          {partner && location.pathname.includes('/night/') && (
+            <span className="hidden items-center gap-1.5 text-[11px] font-semibold text-muted sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-mint" /> {partner.displayName} linked
+            </span>
+          )}
+          <NavLink to="/" className="btn btn-ghost btn-sm hidden sm:inline-flex">Home</NavLink>
+        </div>
+      </header>
+      <Outlet />
+    </div>
+  );
+}
+
+export function NotFoundPage() {
+  return (
+    <div className="app-shell flex min-h-[100dvh] flex-col items-center justify-center px-6 text-center">
+      <SearchX size={36} className="text-brand" />
+      <h1 className="font-display mt-5 text-4xl font-medium tracking-[-0.03em]">This scene was cut.</h1>
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">The page you wanted does not exist. Head back home and pick a movie instead.</p>
+      <NavLink to="/" className="btn btn-primary mt-6"><Home size={16} /> Back to home</NavLink>
+    </div>
+  );
+}
+
+export function SignInPrompt() {
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <NavLink to="/" className="btn btn-primary"><LogIn size={16} /> Sign in to continue</NavLink>
+    </div>
+  );
+}

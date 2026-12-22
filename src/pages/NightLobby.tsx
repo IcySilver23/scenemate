@@ -1,0 +1,496 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import {
+  Check, Clock, Copy, HeartHandshake, Link2, Pencil, Play, Radio, Save, SlidersHorizontal, Smartphone, UserRound, Users, Wifi, WifiOff, X,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { useSession } from '../hooks/useSession';
+import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Modal, SectionHeader, Spinner } from '../components/Ui';
+import { parseMoodText, describeMood, formatRuntime } from '../lib/moodParser';
+import { CONTENT_LEVELS, GENRES, defaultFilters } from '../lib/constants';
+import { appUrl, timeAgo } from '../lib/format';
+import type { MovieSession, NightFilters, ParticipantState } from '../types';
+
+function isOnline(p: ParticipantState | undefined): boolean {
+  return Boolean(p && Date.now() - p.lastSeenAt < 40000);
+}
+
+function mergeMoodIntoFilters(filters: NightFilters, text: string): NightFilters {
+  const parsed = parseMoodText(text);
+  return {
+    ...filters,
+    maxRuntime: Math.min(filters.maxRuntime, parsed.maxRuntime ?? Infinity),
+    excludedGenres: [...new Set([...filters.excludedGenres, ...(parsed.excludedGenres || [])])],
+  };
+}
+
+export function NightLobbyPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { session, setSession, loading, error, refresh } = useSession(id);
+  const { user, profile, partner, updateSession, notify } = useApp();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [savingMood, setSavingMood] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefsDraft, setPrefsDraft] = useState<NightFilters>(() => defaultFilters());
+  const [actionError, setActionError] = useState('');
+  const [, setTick] = useState(0);
+  const initialized = useRef(false);
+  const startingRef = useRef(false);
+  const sessionRef = useRef<MovieSession | null>(null);
+  sessionRef.current = session;
+
+  // Initialize mood drafts from the session once.
+  useEffect(() => {
+    if (!session || initialized.current) return;
+    initialized.current = true;
+    const next: Record<string, string> = {};
+    for (const uid of session.memberIds) next[uid] = session.participants?.[uid]?.mood?.text || '';
+    setDrafts(next);
+    setPrefsDraft({ ...defaultFilters(), ...session.filters });
+  }, [session]);
+
+  // Heartbeat so the other person can see that you are in the room.
+  useEffect(() => {
+    if (!id || !user || !session) return;
+    const touch = () => {
+      const cur = sessionRef.current;
+      if (!cur || cur.status !== 'lobby') return;
+      const mine = cur.participants?.[user.id];
+      if (!mine) return;
+      if (Date.now() - mine.lastSeenAt < 10000) return;
+      const participants = { ...cur.participants, [user.id]: { ...mine, lastSeenAt: Date.now() } };
+      void updateSession(id, { participants }).then((saved) => { if (sessionRef.current?.id === saved.id) setSession(saved); }).catch(() => undefined);
+    };
+    touch();
+    const interval = window.setInterval(touch, 12000);
+    const tick = window.setInterval(() => setTick((t) => t + 1), 8000);
+    return () => { window.clearInterval(interval); window.clearInterval(tick); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, user, session?.id]);
+
+  // When everyone is ready in a two-device room, open the swipe page.
+  useEffect(() => {
+    if (!session || !id || session.status !== 'lobby' || session.mode !== 'couple') return;
+    const allReady = session.memberIds.every((uid) => session.participants?.[uid]?.ready);
+    if (allReady && !startingRef.current) {
+      startingRef.current = true;
+      void updateSession(id, { status: 'swiping' }).then(() => navigate(`/night/${id}/swipe`, { replace: true })).catch((e) => {
+        startingRef.current = false;
+        setActionError(e instanceof Error ? e.message : 'Could not start the session.');
+      });
+    }
+  }, [session, id, updateSession, navigate]);
+
+  const shareLink = useMemo(() => (id ? appUrl(`night/${id}/lobby`) : ''), [id]);
+
+  const copyText = useCallback(async (text: string, which: 'code' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(which);
+      window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setActionError('Clipboard is blocked in this browser. Select the code or link and copy it manually.');
+    }
+  }, []);
+
+  if (!user) return null;
+  if (loading && !session) return <LoadingBlock label="Opening the room…" />;
+  if (error || !session) {
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16">
+        <EmptyState
+          icon={Radio}
+          title="This room is not available"
+          text={error || 'The movie night may have ended, or you are not part of it.'}
+          action={<button type="button" onClick={() => void refresh()} className="btn btn-primary">Try again</button>}
+        />
+      </div>
+    );
+  }
+  if (!session.memberIds.includes(user.id)) {
+    return <Navigate to="/" replace />;
+  }
+  if (session.status === 'swiping') return <Navigate to={`/night/${session.id}/swipe`} replace />;
+  if (['ready', 'revealed', 'needs_choice', 'confirmed'].includes(session.status)) return <Navigate to={`/night/${session.id}/reveal`} replace />;
+
+  const isHost = session.hostId === user.id;
+  const isSolo = session.mode === 'solo';
+  const isSameDevice = session.mode === 'same_device';
+  const partnerId = session.memberIds.find((uid) => uid !== user.id);
+  const myParticipant = session.participants?.[user.id];
+  const partnerParticipant = partnerId ? session.participants?.[partnerId] : undefined;
+  const partnerProfile = partnerId ? (partner?.id === partnerId ? partner : null) : null;
+  const firstName = profile?.displayName.split(' ')[0] || 'You';
+  const partnerName = partnerProfile?.displayName.split(' ')[0] || 'your partner';
+  const myDraft = drafts[user.id] ?? '';
+  const parsedMyMood = parseMoodText(myDraft);
+  const bothReady = Boolean(myParticipant?.ready && partnerParticipant?.ready);
+  const myReady = Boolean(myParticipant?.ready);
+  const partnerOnline = isOnline(partnerParticipant);
+
+  async function saveMood(ready: boolean) {
+    if (!session || !user) return;
+    setActionError('');
+    setSavingMood(true);
+    try {
+      const parsed = parseMoodText(drafts[user.id] || '');
+      const mine: ParticipantState = {
+        ready,
+        mood: parsed,
+        lastSeenAt: Date.now(),
+      };
+      const participants = { ...session.participants, [user.id]: mine };
+      const filters = mergeMoodIntoFilters(session.filters, drafts[user.id] || '');
+      const saved = await updateSession(session.id, { participants, filters });
+      setSession(saved);
+      setPrefsDraft({ ...defaultFilters(), ...saved.filters });
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not save your mood.');
+    } finally {
+      setSavingMood(false);
+    }
+  }
+
+  async function startSameDevice() {
+    if (!session) return;
+    setActionError('');
+    setStarting(true);
+    try {
+      const participants: Record<string, ParticipantState> = {};
+      let filters = { ...session.filters };
+      for (const uid of session.memberIds) {
+        const parsed = parseMoodText(drafts[uid] || '');
+        participants[uid] = { ready: true, mood: parsed, lastSeenAt: Date.now() };
+        filters = mergeMoodIntoFilters(filters, drafts[uid] || '');
+      }
+      const saved = await updateSession(session.id, { participants, filters, status: 'swiping' });
+      setSession(saved);
+      navigate(`/night/${session.id}/swipe`);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not start the session.');
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function startSolo() {
+    if (!session) return;
+    setStarting(true);
+    setActionError('');
+    try {
+      const saved = await updateSession(session.id, { status: 'swiping' });
+      setSession(saved);
+      navigate(`/night/${session.id}/swipe`);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not start the session.');
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function savePrefs() {
+    if (!session) return;
+    if (prefsDraft.maxRuntime < 60) { setActionError('Keep at least 60 minutes available.'); return; }
+    setActionError('');
+    try {
+      const saved = await updateSession(session.id, { filters: prefsDraft });
+      setSession(saved);
+      setPrefsOpen(false);
+      notify('Tonight’s preferences are updated for both of you.', 'success');
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not update preferences.');
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[1080px] px-4 pb-16 pt-6 sm:px-6 sm:pt-9">
+      <div className="mb-7 max-w-[680px]">
+        <p className="eyebrow mb-2">Movie night lobby</p>
+        <h1 className="font-display text-balance text-[2.2rem] font-medium leading-[1.03] tracking-[-0.03em] text-cream sm:text-[2.8rem]">
+          {isSolo ? 'Your room is ready.' : bothReady ? 'Both of you are in.' : isSameDevice ? 'Settle in together.' : `Waiting for ${partnerName} to join.`}
+        </h1>
+        <p className="mt-3 text-[0.94rem] leading-relaxed text-muted">
+          {isSolo
+            ? 'Take a breath, then start swiping. Every choice updates the queue.'
+            : isSameDevice
+              ? 'Add a mood note for each of you if you like, then pass the phone back and forth while you swipe.'
+              : bothReady
+                ? 'Opening the swipe deck for both of you now.'
+                : 'Share the room code or link below. Once your partner opens the room and marks ready, swiping starts for both of you.'}
+        </p>
+      </div>
+
+      {actionError && <div className="mb-5"><ErrorBanner message={actionError} /></div>}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
+        <div className="space-y-4">
+          {!isSolo && (
+            <section className="panel relative overflow-hidden p-5 sm:p-6">
+              <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-brand/10 blur-[80px]" />
+              <p className="eyebrow mb-2 flex items-center gap-1.5"><Radio size={13} /> Private room</p>
+              {!isSameDevice ? (
+                <>
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-faint">Room code</p>
+                      <button type="button" onClick={() => void copyText(session.code, 'code')} className="group mt-1 flex items-center gap-3 text-left" aria-label="Copy room code">
+                        <span className="font-display text-[2.9rem] font-semibold leading-none tracking-[0.14em] text-cream">{session.code}</span>
+                        <span className="text-faint group-hover:text-cream">{copied === 'code' ? <Check size={20} className="text-mint" /> : <Copy size={20} />}</span>
+                      </button>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:min-w-[190px]">
+                      <button type="button" onClick={() => void copyText(shareLink, 'link')} className="btn btn-primary btn-sm">
+                        {copied === 'link' ? <Check size={14} /> : <Link2 size={14} />} {copied === 'link' ? 'Link copied' : 'Copy invite link'}
+                      </button>
+                      <button type="button" onClick={() => void copyText(session.code, 'code')} className="btn btn-secondary btn-sm">
+                        <Copy size={14} /> Copy code
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-4 text-[12px] leading-relaxed text-muted">
+                    {partnerName} can also open the room from Home. The link works after you are connected as partners. {!partnerProfile && 'Your partner profile is still loading.'}
+                  </p>
+                  <div className="mt-3 truncate rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2 text-[11px] text-faint">{shareLink}</div>
+                </>
+              ) : (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-plum/15 text-plum"><Smartphone size={20} /></span>
+                  <p className="text-[13px] leading-relaxed text-muted">Same-device night: {firstName} and {partnerName} share one screen. Each of you swipes your own stack, with a “Pass device” switch between turns.</p>
+                </div>
+              )}
+            </section>
+          )}
+
+          {isSolo && (
+            <section className="panel p-5 sm:p-6">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand"><UserRound size={20} /></span>
+                <div>
+                  <h2 className="font-display text-[1.5rem] font-medium tracking-[-0.02em] text-cream">Solo mode</h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-muted">The engine weighs your taste, tonight’s swipes, your mood and a dash of discovery. No partner is needed.</p>
+                </div>
+              </div>
+              <button type="button" onClick={startSolo} disabled={starting} className="btn btn-primary btn-lg mt-5 w-full sm:w-auto">
+                {starting ? <Spinner className="h-4 w-4" /> : <Play size={16} />} Start swiping
+              </button>
+            </section>
+          )}
+
+          {!isSolo && !isSameDevice && (
+            <section className="panel p-5 sm:p-6">
+              <SectionHeader eyebrow="Who’s here" title={isSameDevice ? 'On the couch' : 'In the room'} className="!mb-4" />
+              <div className="space-y-3">
+                {session.memberIds.map((uid) => {
+                  const isMe = uid === user.id;
+                  const p = session.participants?.[uid];
+                  const name = isMe ? profile?.displayName || 'You' : partnerProfile?.displayName || 'Your partner';
+                  const online = isMe || isOnline(p);
+                  return (
+                    <div key={uid} className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5">
+                      <Avatar name={name} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13.5px] font-bold text-cream">{name} {isMe && <span className="ml-1 text-[11px] font-semibold text-brand">you</span>}</p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-faint">
+                          {online ? <Wifi size={12} className="text-mint" /> : <WifiOff size={12} />}
+                          {isMe ? 'Here now' : online ? 'Online in this room' : p?.lastSeenAt ? `Last seen ${timeAgo(new Date(p.lastSeenAt).toISOString())}` : 'Not here yet'}
+                          {p?.mood?.text ? <> · “{p.mood.text.slice(0, 60)}{p.mood.text.length > 60 ? '…' : ''}”</> : null}
+                        </p>
+                      </div>
+                      {p?.ready ? <span className="badge badge-mint"><Check size={11} /> Ready</span> : <span className="badge !bg-white/[0.06] text-faint">Not ready</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          {!isSameDevice && (
+            <section className="panel p-5 sm:p-6">
+              <div className="mb-1 flex items-center justify-between gap-3">
+                <h2 className="font-display text-[1.45rem] font-medium tracking-[-0.02em] text-cream">Your mood note</h2>
+                {myReady && <span className="badge badge-mint"><Check size={11} /> You’re ready</span>}
+              </div>
+              <p className="mb-3.5 text-[12.5px] leading-relaxed text-muted">Optional. Tell us what you feel like tonight. We read themes and runtime limits from it.</p>
+              {myReady ? (
+                <>
+                  <div className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5">
+                    {myParticipant?.mood?.text ? (
+                      <>
+                        <p className="text-[13px] leading-relaxed text-cream/90">“{myParticipant.mood.text}”</p>
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {myParticipant.mood.tags.map((tag) => <span key={tag} className="badge badge-brand">{describeMood({ text: '', tags: [tag] })}</span>)}
+                          {myParticipant.mood.maxRuntime && <span className="badge badge-amber">Max {formatRuntime(myParticipant.mood.maxRuntime)}</span>}
+                        </div>
+                      </>
+                    ) : <p className="text-[12.5px] text-faint">No mood note. That is fine — swipes will guide the queue.</p>}
+                  </div>
+                  {!isSolo && (
+                    <button type="button" onClick={() => void saveMood(false)} disabled={savingMood} className="btn btn-ghost btn-sm mt-3 !px-2">
+                      <Pencil size={13} /> Edit my note (sets you back to not ready)
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <textarea className="field" value={myDraft} onChange={(e) => setDrafts((d) => ({ ...d, [user.id]: e.target.value.slice(0, 220) }))} placeholder="e.g. emotional and twisty, nothing longer than two hours" aria-label="Your mood note" />
+                  {parsedMyMood.text && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {parsedMyMood.tags.map((tag) => <span key={tag} className="badge badge-brand">{describeMood({ text: '', tags: [tag] })}</span>)}
+                      {parsedMyMood.maxRuntime && <span className="badge badge-amber">Max {formatRuntime(parsedMyMood.maxRuntime)}</span>}
+                    </div>
+                  )}
+                  <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                    {isSolo ? (
+                      <button type="button" onClick={startSolo} disabled={starting} className="btn btn-primary flex-1">
+                        {starting ? <Spinner className="h-4 w-4" /> : <Play size={16} />} Start swiping
+                      </button>
+                    ) : (
+                      <>
+                        <button type="button" onClick={() => void saveMood(true)} disabled={savingMood} className="btn btn-primary flex-1">
+                          {savingMood ? <Spinner className="h-4 w-4" /> : <Check size={16} />} I’m ready
+                        </button>
+                        <button type="button" onClick={() => void saveMood(false)} disabled={savingMood} className="btn btn-secondary">
+                          <Save size={15} /> Save note
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+              {isSolo && myReady && (
+                <button type="button" onClick={startSolo} disabled={starting} className="btn btn-primary mt-4 w-full">
+                  {starting ? <Spinner className="h-4 w-4" /> : <Play size={16} />} Start swiping
+                </button>
+              )}
+              {!isSolo && myReady && !partnerParticipant?.ready && (
+                <div className="mt-4 flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3 text-[12px] text-muted">
+                  <Spinner className="h-4 w-4 text-brand" /> Waiting for {partnerName} to mark ready. The room starts automatically.
+                </div>
+              )}
+            </section>
+          )}
+
+          {isSameDevice && partnerId && (
+            <section className="panel p-5 sm:p-6">
+              <h2 className="font-display mb-1 text-[1.45rem] font-medium tracking-[-0.02em] text-cream">Mood notes</h2>
+              <p className="mb-4 text-[12.5px] leading-relaxed text-muted">Both notes are optional. Each one adds themes and a runtime limit to tonight’s model.</p>
+              <div className="space-y-4">
+                {session.memberIds.map((uid) => {
+                  const isMe = uid === user.id;
+                  const name = isMe ? firstName : partnerName;
+                  const parsed = parseMoodText(drafts[uid] || '');
+                  return (
+                    <div key={uid}>
+                      <label htmlFor={`mood-${uid}`} className="mb-2 flex items-center gap-2 text-[12px] font-bold text-cream">
+                        <Avatar name={isMe ? profile?.displayName || 'You' : partnerProfile?.displayName || 'Partner'} size="sm" /> {name}’s mood
+                      </label>
+                      <textarea id={`mood-${uid}`} className="field !min-h-[76px]" value={drafts[uid] || ''} onChange={(e) => setDrafts((d) => ({ ...d, [uid]: e.target.value.slice(0, 220) }))} placeholder={isMe ? 'What do you feel like tonight?' : `What does ${name} feel like tonight?`} />
+                      {parsed.text && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {parsed.tags.map((tag) => <span key={tag} className="badge badge-brand">{describeMood({ text: '', tags: [tag] })}</span>)}
+                          {parsed.maxRuntime && <span className="badge badge-amber">Max {formatRuntime(parsed.maxRuntime)}</span>}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <button type="button" onClick={startSameDevice} disabled={starting} className="btn btn-primary btn-lg mt-5 w-full">
+                {starting ? <Spinner className="h-4 w-4" /> : <Play size={16} />} Start swiping together
+              </button>
+            </section>
+          )}
+
+          {!isSolo && (
+            <section className="panel p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="eyebrow mb-1.5">Tonight’s setup</p>
+                  <h2 className="font-display text-[1.3rem] font-medium tracking-[-0.02em] text-cream">Viewing preferences</h2>
+                </div>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-plum/15 text-plum"><SlidersHorizontal size={16} /></span>
+              </div>
+              <div className="mt-3.5 grid grid-cols-2 gap-x-3 gap-y-2.5 text-[12px]">
+                <PrefLine label="Max runtime" value={formatRuntime(session.filters.maxRuntime)} />
+                <PrefLine label="Content" value={CONTENT_LEVELS.find((c) => c.value === session.filters.content)?.label || 'Anything'} />
+                <PrefLine label="Services" value={session.filters.services.length ? session.filters.services.join(', ') : 'Any service'} />
+                <PrefLine label="Rewatches" value={session.filters.allowRewatches ? 'Allowed' : 'Skipped'} />
+                <PrefLine label="Lean toward" value={session.filters.preferredGenres.length ? session.filters.preferredGenres.join(', ') : 'Open'} />
+                <PrefLine label="Excluded" value={session.filters.excludedGenres.length ? session.filters.excludedGenres.join(', ') : 'Nothing'} />
+              </div>
+              <button type="button" onClick={() => { setPrefsDraft({ ...defaultFilters(), ...session.filters }); setPrefsOpen(true); }} className="btn btn-secondary btn-sm mt-4">
+                <Pencil size={13} /> Edit for both of us
+              </button>
+            </section>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12px] text-faint">
+        <Link to="/" className="link">Back to home</Link>
+        <span className="inline-flex items-center gap-1.5"><HeartHandshake size={13} /> {isSolo ? 'Solo session' : `${firstName}${partnerName ? ` & ${partnerName}` : ''} · ${session.mode === 'same_device' ? 'same device' : 'two devices'}`}</span>
+      </div>
+
+      <Modal open={prefsOpen} onClose={() => setPrefsOpen(false)} title="Tonight’s viewing preferences" eyebrow="Shared by both of you" wide>
+        <div className="space-y-5">
+          <div>
+            <div className="mb-2 flex items-center justify-between text-[12px]"><span className="font-bold uppercase tracking-[0.1em] text-muted">Maximum runtime</span><span className="font-bold text-brand">{formatRuntime(prefsDraft.maxRuntime)}</span></div>
+            <input type="range" min={75} max={240} step={5} value={prefsDraft.maxRuntime} onChange={(e) => setPrefsDraft((p) => ({ ...p, maxRuntime: Number(e.target.value) }))} className="w-full" />
+          </div>
+          <div>
+            <p className="mb-2 text-[12px] font-bold uppercase tracking-[0.1em] text-muted">Content comfort</p>
+            <div className="flex flex-wrap gap-2">
+              {CONTENT_LEVELS.map((level) => (
+                <button key={level.value} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, content: level.value }))} className={`chip chip-sm ${prefsDraft.content === level.value ? 'chip-active' : ''}`}>{level.label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5">
+            <div><p className="text-[13px] font-bold text-cream">Rewatches allowed</p><p className="mt-0.5 text-[11.5px] text-faint">Off skips films either of you has watched or rated.</p></div>
+            <button type="button" onClick={() => setPrefsDraft((p) => ({ ...p, allowRewatches: !p.allowRewatches }))} className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${prefsDraft.allowRewatches ? 'border-brand bg-brand' : 'border-white/15 bg-white/[0.06]'}`} aria-pressed={prefsDraft.allowRewatches} aria-label="Rewatches allowed">
+              <span className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white transition-all ${prefsDraft.allowRewatches ? 'left-[22px]' : 'left-[3px] opacity-60'}`} />
+            </button>
+          </div>
+          {prefsDraft.services.length > 0 && (
+            <div>
+              <p className="mb-2 text-[12px] font-bold uppercase tracking-[0.1em] text-muted">Streaming services</p>
+              <div className="flex flex-wrap gap-2">
+                {prefsDraft.services.map((s) => (
+                  <button key={s} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, services: p.services.filter((x) => x !== s) }))} className="chip chip-sm chip-active">{s} <X size={12} /></button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-faint">Tap a service to remove it. To add a different service, start a new night.</p>
+            </div>
+          )}
+          <div>
+            <p className="mb-2 text-[12px] font-bold uppercase tracking-[0.1em] text-muted">Exclude genres</p>
+            <div className="flex flex-wrap gap-2">
+              {GENRES.map((g) => {
+                const active = prefsDraft.excludedGenres.includes(g);
+                return <button key={g} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, excludedGenres: active ? p.excludedGenres.filter((x) => x !== g) : [...p.excludedGenres, g], preferredGenres: active ? p.preferredGenres : p.preferredGenres.filter((x) => x !== g) }))} className={`chip chip-sm ${active ? '!border-danger/50 !bg-danger/15 !text-red-200' : ''}`}>{g}</button>;
+              })}
+            </div>
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setPrefsOpen(false)} className="btn btn-ghost">Cancel</button>
+            <button type="button" onClick={savePrefs} className="btn btn-primary"><Save size={15} /> Save preferences</button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+function PrefLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-faint">{label}</p>
+      <p className="mt-0.5 leading-snug text-cream/85">{value}</p>
+    </div>
+  );
+}

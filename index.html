@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#08080b" />
+    <meta name="description" content="SceneMate — an intelligent movie matcher for couples. Swipe separately, decide together." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SceneMate" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <title>SceneMate — Movie nights, decided together</title>
+    <script>
+      // GitHub Pages fallback: 404.html sends deep links here as ?r=<route>.
+      (function () {
+        var l = window.location;
+        var route = new URLSearchParams(l.search).get('r');
+        if (!route || route.charAt(0) !== '/' || route.charAt(1) === '/') return;
+        var basePath = l.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '');
+        try { window.history.replaceState(null, '', basePath + route); } catch (e) { /* ignore */ }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

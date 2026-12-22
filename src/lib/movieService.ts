@@ -1,0 +1,424 @@
+import catalogJson from '../data/catalog.json';
+import type { Movie, NightFilters, Provider } from '../types';
+
+export type MovieSourceMode = 'live' | 'demo';
+
+interface CatalogFile {
+  generatedAt: string;
+  attribution: string;
+  movies: Movie[];
+}
+
+const catalogFile = catalogJson as CatalogFile;
+export const seedCatalogAttribution = catalogFile.attribution;
+
+const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
+const CACHE_PREFIX = 'scenemate.moviecache.v2.';
+const DETAIL_TTL = 1000 * 60 * 60 * 24;
+const PROVIDER_TTL = 1000 * 60 * 60 * 24 * 7;
+
+const GENRE_BY_ID: Record<number, string> = {
+  28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary',
+  18: 'Drama', 10751: 'Family', 14: 'Fantasy', 36: 'History', 27: 'Horror', 10402: 'Music',
+  9648: 'Mystery', 10749: 'Romance', 878: 'Science Fiction', 10770: 'TV Movie', 53: 'Thriller',
+  10752: 'War', 37: 'Western',
+};
+const GENRE_ID_BY_NAME: Record<string, number> = Object.fromEntries(Object.entries(GENRE_BY_ID).map(([id, name]) => [name, Number(id)]));
+
+let sourceMode: MovieSourceMode | null = null;
+let sourcePromise: Promise<MovieSourceMode> | null = null;
+
+/** TMDB proxy base. Defaults to the local dev proxy; set VITE_TMDB_PROXY_URL to the Cloudflare Worker URL in production. */
+const TMDB_PROXY_BASE = (import.meta.env.VITE_TMDB_PROXY_URL || '/api/tmdb').trim().replace(/\/+$/, '');
+
+export function tmdbProxyUrl(path: string): string {
+  return `${TMDB_PROXY_BASE}/${path.replace(/^\/+/, '')}`;
+}
+
+export function imageUrl(path: string | null | undefined, size = 'w500'): string {
+  if (!path) return '';
+  if (/^https?:\/\//.test(path)) return path;
+  return `${TMDB_IMAGE_BASE}/${size}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export function posterUrl(movie: Movie, size: 'w342' | 'w500' | 'w780' = 'w500'): string {
+  return imageUrl(movie.posterPath, size);
+}
+
+export function backdropUrl(movie: Movie, size: 'w780' | 'w1280' | 'original' = 'w1280'): string {
+  return imageUrl(movie.backdropPath, size);
+}
+
+export function providerLogoUrl(provider: Provider): string {
+  return provider.logoPath ? imageUrl(provider.logoPath, 'w92') : '';
+}
+
+export function getSeedMovies(): Movie[] {
+  return catalogFile.movies;
+}
+
+export function getSeedMovieMap(): Record<string, Movie> {
+  return Object.fromEntries(catalogFile.movies.map((m) => [m.id, m]));
+}
+
+export function instantSource(): MovieSourceMode {
+  return sourceMode || 'demo';
+}
+
+/** Detects whether the server-side TMDB proxy has a token. Falls back to the demo catalog. */
+export async function detectMovieSource(): Promise<MovieSourceMode> {
+  if (sourceMode) return sourceMode;
+  if (sourcePromise) return sourcePromise;
+  sourcePromise = (async () => {
+    try {
+      const res = await fetch(tmdbProxyUrl('configuration'), { headers: { Accept: 'application/json' } });
+      const type = res.headers.get('content-type') || '';
+      if (!res.ok || !type.includes('application/json')) return 'demo';
+      const json = await res.json() as { images?: { secure_base_url?: string } };
+      return json.images?.secure_base_url ? 'live' : 'demo';
+    } catch {
+      return 'demo';
+    }
+  })();
+  sourceMode = await sourcePromise;
+  return sourceMode;
+}
+
+/** Test hook. */
+export function setMovieSourceForTests(mode: MovieSourceMode | null): void {
+  sourceMode = mode;
+  sourcePromise = mode ? Promise.resolve(mode) : null;
+}
+
+function readCache<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { expires: number; value: T };
+    if (parsed.expires < Date.now()) {
+      localStorage.removeItem(CACHE_PREFIX + key);
+      return null;
+    }
+    return parsed.value;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache<T>(key: string, value: T, ttl: number): void {
+  try {
+    localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ expires: Date.now() + ttl, value }));
+  } catch {
+    // Storage may be full or blocked. The app still works without the cache.
+  }
+}
+
+async function tmdb<T = Record<string, unknown>>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  const url = new URL(tmdbProxyUrl(path), window.location.origin);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') url.searchParams.set(key, String(value));
+  }
+  const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+  const json = await res.json().catch(() => ({})) as T & { error?: string; status_message?: string };
+  if (!res.ok) throw new Error(json.status_message || json.error || `Movie service error (${res.status})`);
+  return json;
+}
+
+function normalizeProviderName(name: string): string {
+  return name.toLowerCase().replace(/amazon|plus|\+|channel|network|tv/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+function providersFromWatch(data: any, region: string): Provider[] {
+  const entry = data?.results?.[region] || data?.results?.US;
+  if (!entry) return [];
+  const groups = [entry.flatrate, entry.free, entry.ads, entry.rent, entry.buy].filter(Boolean).flat() as any[];
+  const seen = new Set<number>();
+  const out: Provider[] = [];
+  for (const p of groups) {
+    if (!p || seen.has(p.provider_id)) continue;
+    seen.add(p.provider_id);
+    out.push({ name: p.provider_name, logoPath: p.logo_path });
+  }
+  return out.slice(0, 8);
+}
+
+function mapDetails(d: any, region: string): Movie {
+  const date = d.release_date || '';
+  const crew = (d.credits?.crew || []) as any[];
+  const directors = [...new Set(crew.filter((c) => c.job === 'Director').map((c) => c.name))].slice(0, 3);
+  const writers = [...new Set(crew.filter((c) => ['Writer', 'Screenplay', 'Story'].includes(c.job)).map((c) => c.name))].slice(0, 4);
+  const videos = (d.videos?.results || []) as any[];
+  const trailer = videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) || videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') || videos.find((v) => v.site === 'YouTube');
+  const providers = providersFromWatch(d['watch/providers'], region);
+  const releaseDates = (d.release_dates?.results || []) as any[];
+  const regionRelease = releaseDates.find((r) => r.iso_3166_1 === region)?.release_dates?.[0];
+  const usRelease = releaseDates.find((r) => r.iso_3166_1 === 'US')?.release_dates?.[0];
+  return {
+    id: `tmdb-${d.id}`,
+    tmdbId: d.id,
+    title: d.title || d.original_title || 'Untitled',
+    originalTitle: d.original_title || d.title,
+    year: date ? Number(date.slice(0, 4)) : new Date().getFullYear(),
+    releaseDate: date,
+    runtime: d.runtime || 0,
+    genres: (d.genres || []).map((g: any) => g.name).filter(Boolean),
+    keywords: ((d.keywords?.keywords || []) as any[]).map((k) => k.name).slice(0, 30),
+    overview: d.overview || 'No synopsis is available yet.',
+    tagline: d.tagline || '',
+    voteAverage: Math.round((d.vote_average || 0) * 10) / 10,
+    voteCount: d.vote_count || 0,
+    popularity: Math.round((d.popularity || 0) * 10) / 10,
+    posterPath: d.poster_path || '',
+    backdropPath: d.backdrop_path || '',
+    originalLanguage: d.original_language || 'en',
+    spokenLanguages: (d.spoken_languages || []).map((l: any) => l.english_name || l.name),
+    director: directors[0] || '',
+    directors,
+    cast: ((d.credits?.cast || []) as any[]).slice(0, 10).map((c) => c.name),
+    writers,
+    contentRating: regionRelease?.certification || usRelease?.certification || null,
+    trailerKey: trailer?.key || '',
+    providers: providers.length ? { [region]: providers } : {},
+    source: 'tmdb',
+  };
+}
+
+function mapSummary(s: any): Movie {
+  const date = s.release_date || '';
+  return {
+    id: `tmdb-${s.id}`,
+    tmdbId: s.id,
+    title: s.title || s.original_title || 'Untitled',
+    originalTitle: s.original_title || s.title,
+    year: date ? Number(date.slice(0, 4)) : new Date().getFullYear(),
+    releaseDate: date,
+    runtime: 0,
+    genres: ((s.genre_ids || []) as number[]).map((id) => GENRE_BY_ID[id]).filter(Boolean),
+    keywords: [],
+    overview: s.overview || 'No synopsis is available yet.',
+    voteAverage: Math.round((s.vote_average || 0) * 10) / 10,
+    voteCount: s.vote_count || 0,
+    popularity: Math.round((s.popularity || 0) * 10) / 10,
+    posterPath: s.poster_path || '',
+    backdropPath: s.backdrop_path || '',
+    originalLanguage: s.original_language || 'en',
+    providerOverrides: undefined,
+    providers: {},
+    source: 'tmdb',
+  } as Movie;
+}
+
+/** Fetches full TMDB details and caches them for 24 hours. */
+export async function fetchLiveMovie(id: string, region: string): Promise<Movie> {
+  const numeric = Number(id.replace(/^tmdb-/, ''));
+  if (!Number.isFinite(numeric)) throw new Error('Unknown movie id.');
+  const cacheKey = `movie:${numeric}:${region}`;
+  const cached = readCache<Movie>(cacheKey);
+  if (cached) return cached;
+  const data = await tmdb<any>(`movie/${numeric}`, {
+    append_to_response: 'credits,keywords,videos,watch/providers,release_dates',
+  });
+  const movie = mapDetails(data, region);
+  writeCache(cacheKey, movie, DETAIL_TTL);
+  return movie;
+}
+
+export async function getBrowseCatalog(mode: MovieSourceMode, region: string): Promise<Movie[]> {
+  if (mode === 'demo') return getSeedMovies();
+  // Live browse uses summaries for speed. Full details load when a card is opened.
+  const cacheKey = `browse:${region}`;
+  const cached = readCache<Movie[]>(cacheKey);
+  if (cached) return cached;
+  const [popular, top, nowPlaying] = await Promise.all([
+    tmdb<any>('movie/popular', { page: 1, region }),
+    tmdb<any>('movie/top_rated', { page: 1, region }),
+    tmdb<any>('movie/now_playing', { page: 1, region }).catch(() => ({ results: [] })),
+  ]);
+  const seen = new Set<string>();
+  const list: Movie[] = [];
+  for (const row of [...(popular.results || []), ...(top.results || []), ...(nowPlaying.results || [])]) {
+    const m = mapSummary(row);
+    if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); list.push(m); }
+  }
+  writeCache(cacheKey, list, 1000 * 60 * 60 * 6);
+  return list;
+}
+
+export async function getLiveLists(region: string): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
+  const cacheKey = `lists:${region}`;
+  const cached = readCache<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }>(cacheKey);
+  if (cached) return cached;
+  const [trending, popular, topRated, upcoming] = await Promise.all([
+    tmdb<any>('trending/movie/week'),
+    tmdb<any>('movie/popular', { page: 1, region }),
+    tmdb<any>('movie/top_rated', { page: 1 }),
+    tmdb<any>('movie/upcoming', { page: 1, region }),
+  ]);
+  const convert = (rows: any[]) => (rows || []).map(mapSummary).filter((m: Movie) => m.posterPath);
+  const out = {
+    trending: convert(trending.results),
+    popular: convert(popular.results),
+    topRated: convert(topRated.results),
+    upcoming: convert(upcoming.results).filter((m) => new Date(m.releaseDate).getTime() > Date.now() - 1000 * 60 * 60 * 24),
+  };
+  writeCache(cacheKey, out, 1000 * 60 * 60 * 4);
+  return out;
+}
+
+export async function searchMovies(query: string, mode: MovieSourceMode, region: string): Promise<Movie[]> {
+  const q = query.trim();
+  if (!q) return [];
+  if (mode === 'demo') {
+    const needle = q.toLowerCase();
+    const terms = needle.split(/\s+/).filter(Boolean);
+    return getSeedMovies()
+      .map((m) => {
+        const title = m.title.toLowerCase();
+        let score = 0;
+        if (title === needle) score += 100;
+        if (title.startsWith(needle)) score += 40;
+        if (title.includes(needle)) score += 25;
+        if (m.originalTitle?.toLowerCase().includes(needle)) score += 15;
+        for (const term of terms) {
+          if (title.includes(term)) score += 8;
+          if (m.keywords.some((k) => k.toLowerCase().includes(term))) score += 3;
+          if (m.genres.some((g) => g.toLowerCase().includes(term))) score += 2;
+          if (m.director?.toLowerCase().includes(term) || m.cast?.some((c) => c.toLowerCase().includes(term))) score += 2;
+        }
+        if (score > 0) score += Math.min(5, m.popularity / 40) + m.voteAverage / 5;
+        return { m, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 30)
+      .map((x) => x.m);
+  }
+  const cacheKey = `search:${region}:${q.toLowerCase()}`;
+  const cached = readCache<Movie[]>(cacheKey);
+  if (cached) return cached;
+  const data = await tmdb<any>('search/movie', { query: q, include_adult: 'false', page: 1, region });
+  const out = ((data.results || []) as any[]).map(mapSummary).filter((m) => m.posterPath).slice(0, 24);
+  writeCache(cacheKey, out, 1000 * 60 * 60 * 12);
+  return out;
+}
+
+interface TmdbProviderRow { provider_id: number; provider_name: string; display_priority?: number }
+
+export async function getRegionProviderList(region: string): Promise<TmdbProviderRow[]> {
+  const cacheKey = `providers:${region}`;
+  const cached = readCache<TmdbProviderRow[]>(cacheKey);
+  if (cached) return cached;
+  const data = await tmdb<any>('watch/providers/movie', { watch_region: region });
+  const list = ((data.results || []) as TmdbProviderRow[]).sort((a, b) => (a.display_priority || 99) - (b.display_priority || 99));
+  writeCache(cacheKey, list, PROVIDER_TTL);
+  return list;
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let index = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) {
+      const i = index++;
+      results[i] = await worker(items[i]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+/** Builds a hydrated candidate pool for a live session. Hard filters are applied before fetching. */
+export async function getLiveCandidates(filters: NightFilters, region: string, surprise = false): Promise<Movie[]> {
+  const ids: number[] = [];
+  const baseParams: Record<string, string | number | undefined> = {
+    include_adult: 'false',
+    'vote_count.gte': 80,
+    'with_runtime.gte': 45,
+    'with_runtime.lte': filters.maxRuntime,
+    'primary_release_date.gte': `${filters.yearFrom}-01-01`,
+    'primary_release_date.lte': `${filters.yearTo}-12-31`,
+    watch_region: region,
+  };
+  if (filters.language !== 'any') {
+    baseParams.with_original_language = filters.language === 'other' ? 'xx' : filters.language;
+    if (filters.language === 'other') delete baseParams.with_original_language;
+  }
+  const excludedIds = filters.excludedGenres.map((g) => GENRE_ID_BY_NAME[g]).filter(Boolean);
+  // Content restrictions exclude strong genres before hydration; tone checks happen in the engine too.
+  if (filters.content === 'no_horror' && !filters.excludedGenres.includes('Horror')) excludedIds.push(GENRE_ID_BY_NAME.Horror);
+  if (filters.content === 'family') {
+    for (const g of ['Horror', 'Thriller', 'Crime', 'War']) if (!excludedIds.includes(GENRE_ID_BY_NAME[g])) excludedIds.push(GENRE_ID_BY_NAME[g]);
+  }
+  if (excludedIds.length) baseParams.without_genres = excludedIds.join(',');
+
+  if (filters.services.length) {
+    try {
+      const providers = await getRegionProviderList(region);
+      const selected = providers
+        .filter((p) => filters.services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
+        .map((p) => p.provider_id);
+      if (selected.length) {
+        baseParams.with_watch_providers = selected.join('|');
+        baseParams.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
+      }
+    } catch {
+      // The engine will apply provider names once details are hydrated.
+    }
+  }
+
+  try {
+    const pages = surprise ? [1, 2, 3] : [1, 2];
+    const responses = await Promise.all([
+      ...pages.map((page) => tmdb<any>('discover/movie', { ...baseParams, sort_by: surprise ? 'vote_average.desc' : 'popularity.desc', 'vote_count.gte': surprise ? 400 : 80, page })),
+      tmdb<any>('discover/movie', { ...baseParams, sort_by: 'vote_average.desc', 'vote_count.gte': 900, page: 1 }),
+    ]);
+    for (const response of responses) for (const row of response.results || []) ids.push(row.id);
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : 'Could not load movies from TMDB.');
+  }
+
+  const unique = [...new Set(ids)].slice(0, 64);
+  const regionCode = region;
+  const settled = await mapLimit(unique, 6, async (id) => {
+    try { return await fetchLiveMovie(`tmdb-${id}`, regionCode); } catch { return null; }
+  });
+  return settled.filter((m): m is Movie => Boolean(m && m.posterPath && m.backdropPath && m.runtime > 0 && m.genres.length));
+}
+
+export async function getMovieById(id: string, mode: MovieSourceMode, region: string): Promise<Movie> {
+  if (mode === 'demo') {
+    const found = catalogFile.movies.find((m) => m.id === id);
+    if (!found) throw new Error('This film is not in the demo catalog. Add a TMDB key to load live movie data.');
+    return found;
+  }
+  return fetchLiveMovie(id, region);
+}
+
+export function moviesProviderNames(movie: Movie, region: string): string[] {
+  return (movie.providers?.[region] || []).map((p) => p.name);
+}
+
+export async function getQuickPickMovies(mode: MovieSourceMode, region: string): Promise<Movie[]> {
+  if (mode === 'demo') {
+    return [...getSeedMovies()].sort((a, b) => b.popularity - a.popularity).slice(0, 18);
+  }
+  const cacheKey = `quickpick:${region}`;
+  const cached = readCache<Movie[]>(cacheKey);
+  if (cached) return cached;
+  try {
+    const data = await tmdb<any>('movie/popular', { page: 1, region });
+    const picks = ((data.results || []) as any[])
+      .filter((r) => r.poster_path && r.vote_count > 300)
+      .slice(0, 12)
+      .map((r) => {
+        const m = mapSummary(r);
+        // Popular titles can be enriched later; quick picks only need stable ids and artwork.
+        return m;
+      });
+    if (picks.length) {
+      writeCache(cacheKey, picks, 1000 * 60 * 60 * 12);
+      return picks;
+    }
+  } catch { /* fall through to the bundled real catalog */ }
+  return [...getSeedMovies()].sort((a, b) => b.popularity - a.popularity).slice(0, 18);
+}

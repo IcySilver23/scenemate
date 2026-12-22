@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { emptyTaste } from './constants';
+import {
+  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+} from './preferences';
+import type { SwipeRecord } from '../types';
+
+const at = 1700000000000;
+const base = emptyTaste();
+
+describe('preference updates from swipes', () => {
+  it('saves to the watchlist and logs swipe history without mutating the input', () => {
+    const swipe: SwipeRecord = { movieId: 'm1', userId: 'u1', decision: 'save', at, sessionId: 's1' };
+    const next = applySwipeToTaste(base, swipe);
+    expect(next.watchlist).toEqual(['m1']);
+    expect(next.swipeHistory).toHaveLength(1);
+    expect(base.watchlist).toEqual([]);
+    expect(base.swipeHistory).toEqual([]);
+  });
+
+  it('records permanent dislikes and removes them from the watchlist', () => {
+    const saved = applySwipeToTaste(base, { movieId: 'm1', userId: 'u1', decision: 'save', at });
+    const nevered = applySwipeToTaste(saved, { movieId: 'm1', userId: 'u1', decision: 'never', at: at + 1 });
+    expect(nevered.dislikedMovies).toContain('m1');
+    expect(nevered.watchlist).not.toContain('m1');
+  });
+
+  it('marks watched films, moves them out of the watchlist and treats "pass: seen" as watched', () => {
+    const saved = applySwipeToTaste(base, { movieId: 'm1', userId: 'u1', decision: 'save', at });
+    const watched = applySwipeToTaste(saved, { movieId: 'm1', userId: 'u1', decision: 'watched', at: at + 1 });
+    expect(watched.watched).toContain('m1');
+    expect(watched.watchlist).not.toContain('m1');
+
+    const seenPass = applySwipeToTaste(base, { movieId: 'm2', userId: 'u1', decision: 'pass', reason: 'seen', at });
+    expect(seenPass.watched).toContain('m2');
+    const moodPass = applySwipeToTaste(base, { movieId: 'm3', userId: 'u1', decision: 'pass', reason: 'wrong_mood', scope: 'session', at });
+    expect(moodPass.watched).not.toContain('m3');
+    expect(moodPass.dislikedMovies).not.toContain('m3');
+  });
+
+  it('undoes a swipe decision and its side effects', () => {
+    const neverSwipe: SwipeRecord = { movieId: 'm1', userId: 'u1', decision: 'never', at, sessionId: 's1' };
+    const afterNever = applySwipeToTaste(base, neverSwipe);
+    const undone = revertSwipeFromTaste(afterNever, neverSwipe);
+    expect(undone.dislikedMovies).not.toContain('m1');
+    expect(undone.swipeHistory).toHaveLength(0);
+
+    const saveSwipe: SwipeRecord = { movieId: 'm2', userId: 'u1', decision: 'save', at: at + 1, sessionId: 's1' };
+    const afterSave = applySwipeToTaste(base, saveSwipe);
+    expect(revertSwipeFromTaste(afterSave, saveSwipe).watchlist).not.toContain('m2');
+
+    const watchedSwipe: SwipeRecord = { movieId: 'm3', userId: 'u1', decision: 'watched', at: at + 2, sessionId: 's1' };
+    const afterWatched = applySwipeToTaste(base, watchedSwipe);
+    expect(revertSwipeFromTaste(afterWatched, watchedSwipe).watched).not.toContain('m3');
+  });
+
+  it('keeps a dislike when another swipe for the same film still stands', () => {
+    const neverSwipe: SwipeRecord = { movieId: 'm1', userId: 'u1', decision: 'never', at };
+    const passSwipe: SwipeRecord = { movieId: 'm1', userId: 'u1', decision: 'pass', at: at + 1 };
+    let taste = applySwipeToTaste(base, neverSwipe);
+    taste = applySwipeToTaste(taste, passSwipe);
+    // Undoing an unrelated earlier pass must not remove the still-active permanent dislike.
+    const undonePass = revertSwipeFromTaste(taste, passSwipe);
+    expect(undonePass.dislikedMovies).toContain('m1');
+  });
+});
+
+describe('ratings and explicit list actions', () => {
+  it('adds ratings to watched, removes from watchlist and maps low scores to dislikes', () => {
+    const saved = toggleWatchlistInTaste(base, 'm1');
+    const liked = rateMovieInTaste(saved, 'm1', 5);
+    expect(liked.rated.m1).toBe(5);
+    expect(liked.watched).toContain('m1');
+    expect(liked.watchlist).not.toContain('m1');
+    expect(liked.dislikedMovies).not.toContain('m1');
+
+    const disliked = rateMovieInTaste(liked, 'm1', 1);
+    expect(disliked.rated.m1).toBe(1);
+    expect(disliked.dislikedMovies).toContain('m1');
+
+    const changedMind = rateMovieInTaste(disliked, 'm1', 3);
+    expect(changedMind.dislikedMovies).not.toContain('m1');
+    expect(saved.watchlist).toEqual(['m1']);
+    expect(saved.rated).toEqual({});
+  });
+
+  it('clamps ratings to the 0.5–5 range', () => {
+    expect(rateMovieInTaste(base, 'm1', 9).rated.m1).toBe(5);
+    expect(rateMovieInTaste(base, 'm1', 0).rated.m1).toBe(0.5);
+  });
+
+  it('toggles favorites, watchlist and dislikes consistently', () => {
+    const faved = toggleFavoriteInTaste(base, 'm1');
+    expect(faved.favoriteMovies).toContain('m1');
+    expect(toggleFavoriteInTaste(faved, 'm1').favoriteMovies).not.toContain('m1');
+
+    const listed = toggleWatchlistInTaste(base, 'm1');
+    expect(listed.watchlist).toContain('m1');
+    expect(toggleWatchlistInTaste(listed, 'm1').watchlist).not.toContain('m1');
+
+    const disliked = toggleDislikeInTaste(faved, 'm1');
+    expect(disliked.dislikedMovies).toContain('m1');
+    expect(disliked.favoriteMovies).not.toContain('m1');
+    const restored = toggleDislikeInTaste(disliked, 'm1');
+    expect(restored.dislikedMovies).not.toContain('m1');
+  });
+});

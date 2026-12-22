@@ -1,0 +1,747 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type {
+  AppNotification, AuthUser, Couple, EngineWeights, JointWatch, Movie, MovieSession, NightFilters, ReasonScope, RejectReason,
+  SwipeRecord, TasteProfile, UserProfile, Decision, SessionResult,
+} from '../types';
+import { defaultFilters, normalizeTaste } from '../lib/constants';
+import { isCloudConfigured } from '../lib/supabase';
+import { createSupabaseBackend } from '../lib/supabaseBackend';
+import { createLocalBackend } from '../lib/localBackend';
+import type { DataBackend, SignUpResult } from '../lib/backend';
+import { detectMovieSource, getSeedMovieMap, type MovieSourceMode } from '../lib/movieService';
+import {
+  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+} from '../lib/preferences';
+import type { MovieMap } from '../lib/recommendation';
+
+interface SwipeInput {
+  movieId: string;
+  decision: Decision;
+  reason?: RejectReason;
+  scope?: ReasonScope;
+  at?: number;
+  /** Used by same-device mode when one partner swipes on behalf of the other. */
+  userId?: string;
+}
+
+export interface CreateSessionInput {
+  mode: MovieSession['mode'];
+  filters: NightFilters;
+  mood: { text: string; tags: string[]; maxRuntime?: number };
+  catalog?: Movie[];
+  weights?: Partial<EngineWeights>;
+  surprise?: boolean;
+}
+
+interface AppContextValue {
+  backendMode: 'demo' | 'cloud';
+  movieSource: MovieSourceMode;
+  movieSourceReady: boolean;
+  booting: boolean;
+  passwordRecovery: boolean;
+  user: AuthUser | null;
+  profile: UserProfile | null;
+  partner: UserProfile | null;
+  couple: Couple | null;
+  sessions: MovieSession[];
+  region: string;
+  engineCatalog: MovieMap;
+  notifications: AppNotification[];
+
+  notify(message: string, tone?: AppNotification['tone']): void;
+  dismissNotification(id: string): void;
+  signIn(email: string, password: string): Promise<{ user: AuthUser; profile: UserProfile }>;
+  signUp(email: string, password: string, displayName: string): Promise<SignUpResult>;
+  signOut(): Promise<void>;
+  requestPasswordReset(email: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
+  updateEmail(email: string): Promise<{ needsConfirmation: boolean }>;
+  signOutAll(): Promise<void>;
+  deleteAccount(): Promise<void>;
+  enterDemoCouple(): Promise<void>;
+  refresh(): Promise<void>;
+  updateProfile(patch: Partial<UserProfile>): Promise<void>;
+  saveTaste(taste: TasteProfile, onboardingComplete?: boolean): Promise<void>;
+  setRegion(region: string): Promise<void>;
+  rememberMovie(movie: Movie): void;
+
+  createInviteCode(): Promise<string>;
+  joinCouple(code: string): Promise<Couple>;
+  leaveCouple?(): Promise<void>;
+
+  createSession(input: CreateSessionInput): Promise<MovieSession>;
+  updateSession(id: string, patch: Partial<MovieSession>): Promise<MovieSession>;
+  findSessionByCode(code: string): Promise<MovieSession | null>;
+  getSession(id: string): Promise<MovieSession | null>;
+  subscribeSession(id: string, callback: () => void): () => void;
+  submitSwipe(sessionId: string, input: SwipeInput): Promise<MovieSession>;
+  undoLastSwipe(sessionId: string, swipe: SwipeRecord, actingUserId?: string): Promise<MovieSession>;
+  confirmSelection(sessionId: string, movieId?: string, actingUserId?: string): Promise<MovieSession>;
+  chooseMovie(sessionId: string, movieId: string): Promise<MovieSession>;
+  resetSessionToSwiping(sessionId: string): Promise<MovieSession>;
+  finalizeSession(sessionId: string, patch: { status: MovieSession['status']; result?: SessionResult; selectedMovieId?: string; alternatives?: string[]; shortlist?: string[]; confirmations?: string[] }): Promise<MovieSession>;
+
+  markWatched(movieId: string, sessionId?: string): Promise<void>;
+  rateMovie(movieId: string, rating: number): Promise<void>;
+  toggleWatchlist(movieId: string, shared?: boolean): Promise<void>;
+  toggleFavorite(movieId: string): Promise<void>;
+  toggleDislike(movieId: string): Promise<void>;
+  setWatched(movieId: string, watched?: boolean): Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+const seedMap = getSeedMovieMap();
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const backendRef = useRef<DataBackend | null>(null);
+  if (!backendRef.current) backendRef.current = isCloudConfigured ? createSupabaseBackend() : createLocalBackend();
+  const backend = backendRef.current;
+
+  const [movieSource, setMovieSource] = useState<MovieSourceMode>('demo');
+  const [movieSourceReady, setMovieSourceReady] = useState(false);
+  const [booting, setBooting] = useState(true);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [partner, setPartner] = useState<UserProfile | null>(null);
+  const [couple, setCouple] = useState<Couple | null>(null);
+  const [sessions, setSessions] = useState<MovieSession[]>([]);
+  const [knownMovies, setKnownMovies] = useState<Record<string, Movie>>({});
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+
+  const userRef = useRef<AuthUser | null>(null);
+  const profileRef = useRef<UserProfile | null>(null);
+  const partnerRef = useRef<UserProfile | null>(null);
+  const coupleRef = useRef<Couple | null>(null);
+  const writeChain = useRef<Promise<unknown>>(Promise.resolve());
+  const mutationVersion = useRef(0);
+
+  const notify = useCallback((message: string, tone: AppNotification['tone'] = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setNotifications((prev) => [...prev.slice(-3), { id, message, tone }]);
+    window.setTimeout(() => setNotifications((prev) => prev.filter((n) => n.id !== id)), 4600);
+  }, []);
+
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  }, []);
+
+  const setProfileBoth = useCallback((next: UserProfile | null) => {
+    profileRef.current = next;
+    setProfile(next);
+  }, []);
+
+  const setPartnerBoth = useCallback((next: UserProfile | null) => {
+    partnerRef.current = next;
+    setPartner(next);
+  }, []);
+
+  const setCoupleBoth = useCallback((next: Couple | null) => {
+    coupleRef.current = next;
+    setCouple(next);
+  }, []);
+
+  const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const next = writeChain.current.then(task, task);
+    writeChain.current = next.then(() => undefined, () => undefined);
+    return next;
+  }, []);
+
+  const clearAuthState = useCallback(() => {
+    userRef.current = null;
+    setPasswordRecovery(false);
+    setUser(null);
+    setProfileBoth(null);
+    setCoupleBoth(null);
+    setPartnerBoth(null);
+    setSessions([]);
+  }, [setCoupleBoth, setPartnerBoth, setProfileBoth]);
+
+  const refreshUserData = useCallback(async (userId: string) => {
+    try {
+      const versionAtStart = mutationVersion.current;
+      const [p, c, list] = await Promise.all([
+        backend.getProfile(userId),
+        backend.getCoupleForUser(userId),
+        backend.listSessions(userId),
+      ]);
+      if (userRef.current?.id !== userId) return;
+      // Do not let a slow poll overwrite a newer optimistic taste update.
+      writeChain.current = writeChain.current.then(async () => {
+        if (userRef.current?.id !== userId) return;
+        // A newer local edit happened while this refresh was in flight. Skip the stale snapshot.
+        if (mutationVersion.current !== versionAtStart) return;
+        setProfileBoth(p);
+        setCoupleBoth(c);
+        setPartnerBoth(null);
+        setSessions(list);
+        if (c && c.memberIds.length === 2) {
+          const otherId = c.memberIds.find((id) => id !== userId);
+          if (otherId) {
+            try {
+              const other = await backend.getProfile(otherId);
+              if (userRef.current?.id === userId) setPartnerBoth(other);
+            } catch {
+              if (userRef.current?.id === userId) setPartnerBoth(null);
+            }
+          }
+        }
+      });
+      await writeChain.current;
+    } catch (error) {
+      if (userRef.current?.id === userId) notify(error instanceof Error ? error.message : 'Could not refresh your data.', 'error');
+    }
+  }, [backend, notify, setCoupleBoth, setPartnerBoth, setProfileBoth]);
+
+  const adoptAuthUser = useCallback((next: AuthUser | null) => {
+    if (!next) {
+      clearAuthState();
+      return;
+    }
+    const changed = userRef.current?.id !== next.id;
+    userRef.current = next;
+    setUser(next);
+    if (changed) void refreshUserData(next.id);
+  }, [clearAuthState, refreshUserData]);
+
+  // Boot: detect movie source and restore the signed-in user.
+  useEffect(() => {
+    let alive = true;
+    const unsubscribeRecovery = backend.onPasswordRecovery?.(() => setPasswordRecovery(true));
+    (async () => {
+      const [source] = await Promise.all([
+        detectMovieSource(),
+        (async () => {
+          try {
+            const existing = await backend.init();
+            if (!alive) return;
+            if (existing) {
+              userRef.current = existing;
+              setUser(existing);
+              await refreshUserData(existing.id);
+            }
+          } catch (error) {
+            console.error('Auth restore failed', error);
+          }
+        })(),
+      ]);
+      if (!alive) return;
+      setMovieSource(source);
+      setMovieSourceReady(true);
+      setBooting(false);
+    })();
+    const unsubscribe = backend.onAuthChange((next) => adoptAuthUser(next));
+    return () => { alive = false; unsubscribe(); unsubscribeRecovery?.(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Refresh on focus and on a short interval so partner joins appear even without an open room.
+  useEffect(() => {
+    if (!user) return;
+    const onFocus = () => { if (document.visibilityState === 'visible' && userRef.current) void refreshUserData(userRef.current.id); };
+    const onVisible = () => { if (document.visibilityState === 'visible' && userRef.current) void refreshUserData(userRef.current.id); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    const interval = window.setInterval(onFocus, 15000);
+    let unsubscribeBackend: (() => void) | undefined;
+    if (backend.mode === 'demo') {
+      let timer: number | undefined;
+      unsubscribeBackend = backend.subscribeUser(user.id, () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => { if (userRef.current) void refreshUserData(userRef.current.id); }, 180);
+      });
+    }
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(interval);
+      unsubscribeBackend?.();
+    };
+  }, [user, backend, refreshUserData]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const auth = await backend.signIn(email, password);
+    const loaded = await backend.getProfile(auth.id);
+    return { user: auth, profile: loaded };
+  }, [backend]);
+
+  const signUp = useCallback(async (email: string, password: string, displayName: string) => {
+    return backend.signUp(email, password, displayName);
+  }, [backend]);
+
+  const signOut = useCallback(async () => {
+    await backend.signOut();
+    clearAuthState();
+  }, [backend, clearAuthState]);
+
+  const requestPasswordReset = useCallback(async (email: string) => {
+    await backend.requestPasswordReset(email);
+  }, [backend]);
+
+  const updatePassword = useCallback(async (password: string) => {
+    await backend.updatePassword(password);
+    setPasswordRecovery(false);
+  }, [backend]);
+
+  const updateEmail = useCallback(async (email: string) => {
+    const result = await backend.updateEmail(email);
+    if (!result.needsConfirmation) {
+      const cur = profileRef.current;
+      if (cur) setProfileBoth({ ...cur, email: email.trim().toLowerCase() });
+    }
+    return result;
+  }, [backend, setProfileBoth]);
+
+  const signOutAll = useCallback(async () => {
+    await backend.signOutAll();
+    clearAuthState();
+  }, [backend, clearAuthState]);
+
+  const deleteAccount = useCallback(async () => {
+    await backend.deleteAccount();
+    clearAuthState();
+  }, [backend, clearAuthState]);
+
+  const enterDemoCouple = useCallback(async () => {
+    if (!backend.signInDemo) throw new Error('Demo sign-in is only available in local demo mode.');
+    await backend.signInDemo();
+  }, [backend]);
+
+  const refresh = useCallback(async () => {
+    if (userRef.current) await refreshUserData(userRef.current.id);
+  }, [refreshUserData]);
+
+  const updateProfile = useCallback(async (patch: Partial<UserProfile>) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const clean: Partial<UserProfile> = { ...patch };
+    if (clean.displayName !== undefined) {
+      const name = clean.displayName.trim();
+      if (name.length < 2) throw new Error('Name must have at least 2 characters.');
+      clean.displayName = name;
+    }
+    const optimistic = { ...cur, ...clean };
+    mutationVersion.current += 1;
+    setProfileBoth(optimistic);
+    try {
+      await enqueue(() => backend.updateProfile(cur.id, clean));
+    } catch (error) {
+      await refreshUserData(cur.id);
+      throw error;
+    }
+  }, [backend, enqueue, refreshUserData, setProfileBoth]);
+
+  const saveTaste = useCallback(async (taste: TasteProfile, onboardingComplete?: boolean) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const patch: Partial<UserProfile> = { taste: normalizeTaste(taste) };
+    if (onboardingComplete !== undefined) patch.onboardingComplete = onboardingComplete;
+    await updateProfile(patch);
+  }, [updateProfile]);
+
+  const setRegion = useCallback(async (region: string) => {
+    const cur = profileRef.current;
+    if (!cur) return;
+    await updateProfile({ region });
+  }, [updateProfile]);
+
+  const rememberMovie = useCallback((movie: Movie) => {
+    setKnownMovies((prev) => (prev[movie.id] ? prev : { ...prev, [movie.id]: movie }));
+  }, []);
+
+  const createInviteCode = useCallback(async () => {
+    if (!userRef.current) throw new Error('Sign in first.');
+    return backend.createInvite(userRef.current.id);
+  }, [backend]);
+
+  const joinCouple = useCallback(async (code: string) => {
+    if (!userRef.current) throw new Error('Sign in first.');
+    const result = await backend.joinCoupleByCode(userRef.current.id, code);
+    await refreshUserData(userRef.current.id);
+    return result;
+  }, [backend, refreshUserData]);
+
+  const createSession = useCallback(async (input: CreateSessionInput) => {
+    const curUser = userRef.current;
+    const curProfile = profileRef.current;
+    if (!curUser || !curProfile) throw new Error('Sign in first.');
+    const curCouple = coupleRef.current;
+    const now = Date.now();
+    const memberIds = input.mode === 'solo' || !curCouple || curCouple.memberIds.length < 2
+      ? [curUser.id]
+      : curCouple.memberIds;
+    if (input.mode !== 'solo' && memberIds.length < 2) throw new Error('Connect your partner before starting a two-person movie night.');
+    const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    const participants: MovieSession['participants'] = {};
+    for (const id of memberIds) {
+      participants[id] = {
+        ready: id === curUser.id,
+        mood: id === curUser.id ? input.mood : { text: '', tags: [] },
+        lastSeenAt: now,
+      };
+    }
+    const filters: NightFilters = { ...defaultFilters(), ...input.filters };
+    if (input.mood.maxRuntime && input.mood.maxRuntime < filters.maxRuntime) filters.maxRuntime = input.mood.maxRuntime;
+    const session: MovieSession = {
+      id: `night-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      code,
+      hostId: curUser.id,
+      memberIds,
+      coupleId: input.mode === 'solo' ? null : curCouple?.id || null,
+      mode: input.mode,
+      status: 'lobby',
+      filters,
+      participants,
+      swipes: [],
+      catalog: input.catalog,
+      confirmations: [],
+      surprise: input.surprise,
+      weights: input.weights,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+    };
+    const saved = await backend.createSession(session);
+    setSessions((prev) => [saved, ...prev.filter((s) => s.id !== saved.id)]);
+    return saved;
+  }, [backend]);
+
+  const updateSession = useCallback(async (id: string, patch: Partial<MovieSession>) => {
+    const saved = await backend.updateSession(id, patch);
+    setSessions((prev) => {
+      const exists = prev.some((s) => s.id === id);
+      const next = exists ? prev.map((s) => (s.id === id ? saved : s)) : [saved, ...prev];
+      return next.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    });
+    return saved;
+  }, [backend]);
+
+  const findSessionByCode = useCallback(async (code: string) => backend.getSessionByCode(code), [backend]);
+  const getSession = useCallback(async (id: string) => backend.getSession(id), [backend]);
+  const subscribeSession = useCallback((id: string, callback: () => void) => backend.subscribeSession(id, callback), [backend]);
+
+  const submitSwipe = useCallback(async (sessionId: string, input: SwipeInput) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    const actingId = input.userId || curUser.id;
+    const isSelf = actingId === curUser.id;
+    const swipe: SwipeRecord = {
+      movieId: input.movieId,
+      decision: input.decision,
+      ...(input.reason ? { reason: input.reason } : {}),
+      ...(input.scope ? { scope: input.scope } : {}),
+      userId: actingId,
+      sessionId,
+      at: input.at ?? Date.now(),
+    };
+    const previousTaste = cur.taste;
+    let tasteWrite: Promise<unknown> = Promise.resolve();
+    if (isSelf) {
+      const nextTaste = applySwipeToTaste(previousTaste, swipe);
+      mutationVersion.current += 1;
+      setProfileBoth({ ...cur, taste: nextTaste });
+      tasteWrite = enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+    }
+    // Same-device nights run on one sign-in. A swipe made for the other person must still train their taste.
+    let partnerTasteBefore: TasteProfile | null = null;
+    if (!isSelf) {
+      const fresh = await backend.getSession(sessionId);
+      const p = partnerRef.current;
+      if (fresh?.mode === 'same_device' && p && p.id === actingId && fresh.memberIds.includes(actingId)) {
+        partnerTasteBefore = p.taste;
+        const nextPartnerTaste = applySwipeToTaste(p.taste, swipe);
+        mutationVersion.current += 1;
+        setPartnerBoth({ ...p, taste: nextPartnerTaste });
+        await enqueue(() => backend.syncSameDeviceTaste(sessionId, actingId, nextPartnerTaste)).catch(() => undefined);
+      }
+    }
+    try {
+      const session = await backend.addSwipe(sessionId, swipe as SwipeRecord & { userId: string });
+      if (!session) throw new Error('Movie night not found.');
+      await tasteWrite.catch(() => undefined);
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
+      return session;
+    } catch (error) {
+      if (isSelf) {
+        setProfileBoth({ ...(profileRef.current || cur), taste: previousTaste });
+        await enqueue(() => backend.updateProfile(cur.id, { taste: previousTaste })).catch(() => undefined);
+      }
+      if (partnerTasteBefore && partnerRef.current?.id === actingId) {
+        mutationVersion.current += 1;
+        setPartnerBoth({ ...partnerRef.current, taste: partnerTasteBefore });
+        await enqueue(() => backend.syncSameDeviceTaste(sessionId, actingId, partnerTasteBefore as TasteProfile)).catch(() => undefined);
+      }
+      throw error;
+    }
+  }, [backend, enqueue, setPartnerBoth, setProfileBoth]);
+
+  const undoLastSwipe = useCallback(async (sessionId: string, swipe: SwipeRecord, actingUserId?: string) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    const actingId = actingUserId || curUser.id;
+    const isSelf = actingId === curUser.id;
+    let tasteWrite: Promise<unknown> = Promise.resolve();
+    if (isSelf) {
+      const nextTaste = revertSwipeFromTaste(cur.taste, { ...swipe, userId: curUser.id, sessionId });
+      mutationVersion.current += 1;
+      setProfileBoth({ ...cur, taste: nextTaste });
+      tasteWrite = enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+    }
+    let partnerTasteBefore: TasteProfile | null = null;
+    if (!isSelf) {
+      const fresh = await backend.getSession(sessionId);
+      const p = partnerRef.current;
+      if (fresh?.mode === 'same_device' && p && p.id === actingId && fresh.memberIds.includes(actingId)) {
+        partnerTasteBefore = p.taste;
+        const nextPartnerTaste = revertSwipeFromTaste(p.taste, { ...swipe, userId: actingId, sessionId });
+        mutationVersion.current += 1;
+        setPartnerBoth({ ...p, taste: nextPartnerTaste });
+        await enqueue(() => backend.syncSameDeviceTaste(sessionId, actingId, nextPartnerTaste)).catch(() => undefined);
+      }
+    }
+    try {
+      const session = await backend.removeSwipe(sessionId, actingId, swipe.movieId);
+      await tasteWrite.catch(() => undefined);
+      if (!session) throw new Error('Movie night not found.');
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
+      return session;
+    } catch (error) {
+      if (partnerTasteBefore && partnerRef.current?.id === actingId) {
+        mutationVersion.current += 1;
+        setPartnerBoth({ ...partnerRef.current, taste: partnerTasteBefore });
+        await enqueue(() => backend.syncSameDeviceTaste(sessionId, actingId, partnerTasteBefore as TasteProfile)).catch(() => undefined);
+      }
+      throw error;
+    }
+  }, [backend, enqueue, setPartnerBoth, setProfileBoth]);
+
+  const confirmSelection = useCallback(async (sessionId: string, movieId?: string, actingUserId?: string) => {
+    const curUser = userRef.current;
+    if (!curUser) throw new Error('Sign in first.');
+    const fresh = await backend.getSession(sessionId);
+    if (!fresh) throw new Error('Movie night not found.');
+    const selected = movieId || fresh.selectedMovieId;
+    if (!selected) throw new Error('There is no selected movie to confirm yet.');
+    // Two-device rooms confirm for the signed-in user. Same-device rooms confirm on behalf of the person holding the phone.
+    const confirmer = fresh.mode === 'same_device' && actingUserId && fresh.memberIds.includes(actingUserId) ? actingUserId : curUser.id;
+    if (!fresh.memberIds.includes(confirmer)) throw new Error('You are not part of this movie night.');
+    const nextConfirmations = [...new Set([...(fresh.confirmations || []), confirmer])];
+    const required = fresh.memberIds.length ? fresh.memberIds : [fresh.hostId];
+    const allConfirmed = required.every((id) => nextConfirmations.includes(id));
+    const patch: Partial<MovieSession> = {
+      selectedMovieId: selected,
+      confirmations: nextConfirmations,
+      status: allConfirmed ? 'confirmed' : 'revealed',
+    };
+    if (selected !== fresh.selectedMovieId) patch.result = fresh.result ? { ...fresh.result, movieId: selected } : fresh.result;
+    const saved = await backend.updateSession(sessionId, patch);
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
+    return saved;
+  }, [backend]);
+
+  const chooseMovie = useCallback(async (sessionId: string, movieId: string) => {
+    const fresh = await backend.getSession(sessionId);
+    if (!fresh) throw new Error('Movie night not found.');
+    const patch: Partial<MovieSession> = {
+      selectedMovieId: movieId,
+      confirmations: [],
+      status: 'revealed',
+    };
+    if (fresh.result) patch.result = { ...fresh.result, movieId };
+    const saved = await backend.updateSession(sessionId, patch);
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
+    return saved;
+  }, [backend]);
+
+  const resetSessionToSwiping = useCallback(async (sessionId: string) => {
+    const fresh = await backend.getSession(sessionId);
+    const saved = await backend.updateSession(sessionId, {
+      status: 'swiping', confirmations: [], result: undefined, selectedMovieId: undefined, alternatives: undefined, shortlist: undefined,
+      reopenedAtSwipes: fresh?.swipes.length ?? 0,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
+    return saved;
+  }, [backend]);
+
+  const finalizeSession = useCallback(async (sessionId: string, patch: { status: MovieSession['status']; result?: SessionResult; selectedMovieId?: string; alternatives?: string[]; shortlist?: string[]; confirmations?: string[] }) => {
+    const fresh = await backend.getSession(sessionId);
+    if (!fresh) throw new Error('Movie night not found.');
+    // Once a session is confirmed, a late recompute must not reopen it.
+    if (fresh.status === 'confirmed' && patch.status !== 'confirmed') return fresh;
+    const saved = await backend.updateSession(sessionId, patch);
+    if (saved.status === 'confirmed') {
+      // No automatic taste updates here; ratings handle the feedback loop.
+    }
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
+    return saved;
+  }, [backend]);
+
+  const markWatched = useCallback(async (movieId: string, sessionId?: string) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    const watched = cur.taste.watched.includes(movieId) ? cur.taste.watched : [...cur.taste.watched, movieId];
+    const watchlist = cur.taste.watchlist.filter((id) => id !== movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: { ...cur.taste, watched, watchlist } });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: { ...cur.taste, watched, watchlist } }));
+    const c = coupleRef.current;
+    if (c) {
+      const existing = c.jointWatched.find((j) => j.movieId === movieId);
+      if (!existing) {
+        const entry: JointWatch = { movieId, watchedAt: new Date().toISOString(), ...(sessionId ? { sessionId } : {}) };
+        const updated: Couple = {
+          ...c,
+          jointWatched: [entry, ...c.jointWatched],
+          sharedWatchlist: c.sharedWatchlist.filter((id) => id !== movieId),
+        };
+        setCoupleBoth(updated);
+        await enqueue(() => backend.updateCouple(c.id, { jointWatched: updated.jointWatched, sharedWatchlist: updated.sharedWatchlist }));
+      }
+    }
+  }, [backend, enqueue, setCoupleBoth, setProfileBoth]);
+
+  const rateMovie = useCallback(async (movieId: string, rating: number) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    const nextTaste = rateMovieInTaste(cur.taste, movieId, rating);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+    const c = coupleRef.current;
+    if (c && c.memberIds.includes(curUser.id) && c.jointWatched.some((j) => j.movieId === movieId)) {
+      const jointWatched = c.jointWatched.map((entry) => {
+        if (entry.movieId !== movieId) return entry;
+        const isFirst = c.memberIds[0] === curUser.id;
+        return isFirst ? { ...entry, ratingA: rating } : { ...entry, ratingB: rating };
+      });
+      const updatedEntry = jointWatched.find((j) => j.movieId === movieId);
+      const bothLiked = Boolean(updatedEntry && updatedEntry.ratingA !== undefined && updatedEntry.ratingB !== undefined && updatedEntry.ratingA >= 4 && updatedEntry.ratingB >= 4);
+      const hasSuccess = c.successful.some((s) => s.movieId === movieId);
+      let successful = c.successful;
+      if (bothLiked && !hasSuccess) successful = [{ movieId, at: new Date().toISOString(), sessionId: updatedEntry?.sessionId }, ...successful];
+      if (!bothLiked && hasSuccess) successful = successful.filter((s) => s.movieId !== movieId);
+      const updated: Couple = { ...c, jointWatched, successful };
+      setCoupleBoth(updated);
+      await enqueue(() => backend.updateCouple(c.id, { jointWatched, successful }));
+    }
+  }, [backend, enqueue, setCoupleBoth, setProfileBoth]);
+
+  const toggleWatchlist = useCallback(async (movieId: string, shared = false) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    if (shared) {
+      const c = coupleRef.current;
+      if (!c) throw new Error('Connect a partner to use a shared watchlist.');
+      const sharedWatchlist = c.sharedWatchlist.includes(movieId)
+        ? c.sharedWatchlist.filter((id) => id !== movieId)
+        : [...c.sharedWatchlist, movieId];
+      const updated = { ...c, sharedWatchlist };
+      setCoupleBoth(updated);
+      await enqueue(() => backend.updateCouple(c.id, { sharedWatchlist }));
+      return;
+    }
+    const nextTaste = toggleWatchlistInTaste(cur.taste, movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setCoupleBoth, setProfileBoth]);
+
+  const toggleFavorite = useCallback(async (movieId: string) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const nextTaste = toggleFavoriteInTaste(cur.taste, movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
+  const toggleDislike = useCallback(async (movieId: string) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const nextTaste = toggleDislikeInTaste(cur.taste, movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
+  const setWatched = useCallback(async (movieId: string, watched = true) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const list = watched ? [...new Set([...cur.taste.watched, movieId])] : cur.taste.watched.filter((id) => id !== movieId);
+    const nextTaste = { ...cur.taste, watched: list, watchlist: watched ? cur.taste.watchlist.filter((id) => id !== movieId) : cur.taste.watchlist };
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
+  const engineCatalog = useMemo<MovieMap>(() => ({ ...seedMap, ...knownMovies }), [knownMovies]);
+
+  const value = useMemo<AppContextValue>(() => ({
+    backendMode: backend.mode,
+    movieSource,
+    movieSourceReady,
+    booting,
+    passwordRecovery,
+    user,
+    profile,
+    partner,
+    couple,
+    sessions,
+    region: profile?.region || 'US',
+    engineCatalog,
+    notifications,
+    notify,
+    dismissNotification,
+    signIn,
+    signUp,
+    signOut,
+    requestPasswordReset,
+    updatePassword,
+    updateEmail,
+    signOutAll,
+    deleteAccount,
+    enterDemoCouple,
+    refresh,
+    updateProfile,
+    saveTaste,
+    setRegion,
+    rememberMovie,
+    createInviteCode,
+    joinCouple,
+    createSession,
+    updateSession,
+    findSessionByCode,
+    getSession,
+    subscribeSession,
+    submitSwipe,
+    undoLastSwipe,
+    confirmSelection,
+    chooseMovie,
+    resetSessionToSwiping,
+    finalizeSession,
+    markWatched,
+    rateMovie,
+    toggleWatchlist,
+    toggleFavorite,
+    toggleDislike,
+    setWatched,
+  }), [
+    backend.mode, movieSource, movieSourceReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
+    notifications, notify, dismissNotification, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, enterDemoCouple, refresh, updateProfile,
+    saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, createSession, updateSession, findSessionByCode,
+    getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
+    rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,
+  ]);
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

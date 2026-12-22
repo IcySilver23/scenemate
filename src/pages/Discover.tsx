@@ -1,0 +1,299 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, X } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
+import { MoviePoster, Backdrop } from '../components/MoviePoster';
+import { EmptyState, ErrorBanner, Modal, SectionHeader, Spinner } from '../components/Ui';
+import type { Movie, MovieSession } from '../types';
+import { defaultFilters, GENRES } from '../lib/constants';
+import { rankMovies } from '../lib/recommendation';
+import { getLiveLists, getBrowseCatalog, searchMovies } from '../lib/movieService';
+import { formatRuntime, percentage } from '../lib/format';
+
+const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
+
+export function DiscoverPage() {
+  const { profile, partner, couple, user, engineCatalog, movieSource, region, rememberMovie, toggleWatchlist, notify } = useApp();
+  const demoFilmCount = Object.keys(engineCatalog).length;
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Movie[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [genre, setGenre] = useState('All');
+  const [catalog, setCatalog] = useState<Movie[]>([]);
+  const [trending, setTrending] = useState<Movie[]>([]);
+  const [topRated, setTopRated] = useState<Movie[]>([]);
+  const [upcoming, setUpcoming] = useState<Movie[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [surprise, setSurprise] = useState<Movie | null>(null);
+  const [spinning, setSpinning] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const loadBrowse = async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      if (movieSource === 'demo') {
+        const all = await getBrowseCatalog('demo', region);
+        setCatalog(all);
+        const recent = (m: Movie) => (m.year >= 2018 ? 1 : 0);
+        setTrending([...all].sort((a, b) => (b.popularity * 0.6 + recent(b) * 22 + b.voteAverage * 3) - (a.popularity * 0.6 + recent(a) * 22 + a.voteAverage * 3)).slice(0, 18));
+        setTopRated([...all].filter((m) => m.voteCount > 4000).sort((a, b) => b.voteAverage - a.voteAverage || b.popularity - a.popularity).slice(0, 18));
+        setUpcoming([]);
+      } else {
+        const [all, lists] = await Promise.all([getBrowseCatalog('live', region), getLiveLists(region)]);
+        setCatalog(all);
+        setTrending(lists.trending.slice(0, 18));
+        setTopRated(lists.topRated.slice(0, 18));
+        setUpcoming(lists.upcoming.slice(0, 18));
+        for (const m of [...all, ...lists.trending, ...lists.topRated, ...lists.upcoming]) rememberMovie(m);
+      }
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load movies.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadBrowse();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movieSource, region]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) { setSearchResults([]); setSearching(false); setSearchError(''); return; }
+    let alive = true;
+    setSearching(true);
+    setSearchError('');
+    const timer = window.setTimeout(async () => {
+      try {
+        const results = await searchMovies(q, movieSource, region);
+        if (!alive) return;
+        setSearchResults(results);
+        if (movieSource === 'live') results.forEach((m) => rememberMovie(m));
+      } catch (e) {
+        if (alive) { setSearchResults([]); setSearchError(e instanceof Error ? e.message : 'Search failed. Try again.'); }
+      } finally {
+        if (alive) setSearching(false);
+      }
+    }, 300);
+    return () => { alive = false; window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, movieSource, region]);
+
+  const personalized = useMemo(() => {
+    if (!profile || !user) return [];
+    const virtual: MovieSession = {
+      id: 'discover-for-you', code: 'DISC', hostId: user.id,
+      memberIds: partner ? [profile.id, partner.id] : [profile.id], coupleId: partner ? couple?.id || null : null,
+      mode: partner ? 'couple' : 'solo', status: 'swiping',
+      filters: { ...defaultFilters(), allowRewatches: false, exploration: 0.34 },
+      participants: {}, swipes: [], confirmations: [], createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(),
+    };
+    const movies = Object.values(engineCatalog).filter((m) => m.posterPath && m.runtime > 0 && m.genres.length > 0 && m.overview);
+    if (!movies.length) return [];
+    try {
+      const out = rankMovies({ movies, session: virtual, profileA: profile, profileB: partner || profile, couple, catalog: engineCatalog });
+      return out.ranked.slice(0, 20).map((c) => ({ candidate: c, movie: engineCatalog[c.movieId] })).filter((x) => x.movie);
+    } catch { return []; }
+  }, [profile, partner, couple, user, engineCatalog]);
+
+  const genreMovies = useMemo(() => {
+    const source = catalog.length ? catalog : Object.values(engineCatalog);
+    const filtered = genre === 'All' ? source : source.filter((m) => m.genres.includes(genre));
+    return [...filtered].sort((a, b) => b.popularity + b.voteAverage * 4 - (a.popularity + a.voteAverage * 4)).slice(0, 36);
+  }, [catalog, genre, engineCatalog]);
+
+  function handleSurprise() {
+    if (spinning) return;
+    setSpinning(true);
+    window.setTimeout(() => {
+      const pool = personalized.slice(0, Math.min(14, personalized.length)).map((x) => x.movie);
+      const fallback = catalog.length ? catalog : Object.values(engineCatalog);
+      const candidates = pool.length ? pool : fallback;
+      const pick = candidates[Math.floor(Math.random() * candidates.length)];
+      if (pick) setSurprise(pick);
+      setSpinning(false);
+    }, 650);
+  }
+
+  async function saveSurprise() {
+    if (!surprise || saving) return;
+    setSaving(true);
+    try {
+      await toggleWatchlist(surprise.id, false);
+      notify(`${surprise.title} added to your watchlist.`, 'success');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not save this film.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const hasQuery = query.trim().length > 0;
+  const surpriseFit = surprise ? personalized.find((x) => x.movie.id === surprise.id)?.candidate : null;
+
+  return (
+    <div className="page-wrap pb-8 pt-6 md:pt-10">
+      <div className="mb-7 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-[620px]">
+          <p className="eyebrow mb-2">Discover</p>
+          <h1 className="font-display text-balance text-[2.3rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[3rem]">Find something worth staying up for.</h1>
+          <p className="mt-2.5 text-[0.93rem] leading-relaxed text-muted">Search {movieSource === 'live' ? 'TMDB’s full catalog' : `${demoFilmCount} real films`}, browse by mood or genre, or let the engine surprise you.</p>
+        </div>
+        <button type="button" onClick={handleSurprise} disabled={spinning || loading} className="btn btn-secondary shrink-0">
+          {spinning ? <Spinner className="h-4 w-4 text-brand" /> : <Shuffle size={16} className="text-brand" />} {spinning ? 'Shuffling…' : 'Surprise me'}
+        </button>
+      </div>
+
+      {/* Search */}
+      <div className="relative mb-5">
+        <Search size={19} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
+        <input
+          ref={searchRef}
+          className="field !rounded-full !py-4 !pl-12 !pr-12 text-[0.95rem]"
+          placeholder={movieSource === 'live' ? 'Search TMDB: title, year, genre…' : 'Search films, genres, directors, actors…'}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search movies"
+        />
+        {query && (
+          <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-faint hover:text-cream" aria-label="Clear search">
+            <X size={17} />
+          </button>
+        )}
+      </div>
+
+      {loadError && <div className="mb-5"><ErrorBanner message={loadError} onRetry={() => void loadBrowse()} /></div>}
+
+      {hasQuery ? (
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-display text-[1.6rem] font-medium tracking-[-0.02em] text-cream">Results for “{query.trim()}”</h2>
+            {!searching && !searchError && <span className="text-[12px] text-faint">{searchResults.length} film{searchResults.length === 1 ? '' : 's'}</span>}
+          </div>
+          {searchError && <ErrorBanner message={searchError} />}
+          {searching ? (
+            <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted"><Spinner className="h-5 w-5 text-brand" /> Searching…</div>
+          ) : !searchError && searchResults.length === 0 ? (
+            <EmptyState icon={Film} title="No films found" text={`Nothing matched “${query.trim()}”. Try a shorter title, a genre like “romance”, or a director’s name.`} />
+          ) : (
+            <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
+              {searchResults.map((movie) => <MovieCard key={movie.id} movie={movie} />)}
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="space-y-10">
+          {/* For you */}
+          {personalized.length > 0 && (
+            <MovieRow
+              title={partner ? `For ${profile?.displayName.split(' ')[0]} & ${partner.displayName.split(' ')[0]}` : 'Picked for you'}
+              subtitle="Fresh fits from both taste profiles. They skip films you have already rated or watched."
+            >
+              {personalized.slice(0, 12).map(({ movie, candidate }, idx) => (
+                <RowItem key={movie.id}>
+                  <MovieCard movie={movie} badge={idx === 0 ? <span className="badge badge-brand !px-2 !py-1 !text-[10px]"><Sparkles size={10} /> Top fit</span> : undefined} />
+                </RowItem>
+              ))}
+            </MovieRow>
+          )}
+
+          {/* Genre chips */}
+          <section>
+            <SectionHeader eyebrow="Browse" title={genre === 'All' ? 'Explore by genre' : genre} subtitle={genre === 'All' ? 'Pick a lane, or stay open and scroll what is popular.' : `${genreMovies.length} film${genreMovies.length === 1 ? '' : 's'} to explore.`} />
+            <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+              {DISCOVER_GENRES.map((g) => (
+                <button key={g} type="button" onClick={() => setGenre(g)} className={`chip chip-sm shrink-0 ${genre === g ? 'chip-active' : ''}`} aria-pressed={genre === g}>{g === 'Science Fiction' ? 'Sci-Fi' : g}</button>
+              ))}
+            </div>
+            {loading ? (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+                {Array.from({ length: 12 }).map((_, i) => <div key={i}><div className="skeleton aspect-[2/3] !rounded-2xl" /><div className="skeleton mt-3 h-4 w-4/5" /></div>)}
+              </div>
+            ) : genreMovies.length === 0 ? (
+              <EmptyState icon={Film} title="Nothing in this lane yet" text="Try another genre or clear the filter." action={<button type="button" onClick={() => setGenre('All')} className="btn btn-secondary btn-sm">Show all genres</button>} />
+            ) : (
+              <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
+                {genreMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}
+              </div>
+            )}
+          </section>
+
+          {/* Trending */}
+          {trending.length > 0 && (
+            <MovieRow title="Trending this week" subtitle={movieSource === 'live' ? 'What TMDB users are watching right now.' : 'Popular films people are reaching for right now.'}>
+              {trending.slice(0, 14).map((movie) => <RowItem key={movie.id}><MovieCard movie={movie} badge={<span className="badge !bg-black/65 !px-2 !py-1 !text-[10px] backdrop-blur"><TrendingUp size={10} className="text-brand" /> Hot</span>} /></RowItem>)}
+            </MovieRow>
+          )}
+
+          {/* Top rated */}
+          {topRated.length > 0 && (
+            <MovieRow title="Audiences love these" subtitle="High ratings from a large audience. A safe place to start when you cannot decide.">
+              {topRated.slice(0, 14).map((movie) => <RowItem key={movie.id}><MovieCard movie={movie} badge={<span className="badge badge-amber !px-2 !py-1 !text-[10px]"><Star size={10} fill="currentColor" /> {movie.voteAverage.toFixed(1)}</span>} /></RowItem>)}
+            </MovieRow>
+          )}
+
+          {/* Upcoming */}
+          <section>
+            <SectionHeader eyebrow="Coming soon" title="Upcoming releases" subtitle={movieSource === 'live' ? 'Films heading to cinemas soon. Save one for a future date night.' : 'Live release dates come from TMDB. This local demo catalog only bundles films that are already out.'} />
+            {movieSource === 'live' && upcoming.length > 0 ? (
+              <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
+                {upcoming.map((movie) => <MovieCard key={movie.id} movie={movie} badge={<span className="badge badge-plum !px-2 !py-1 !text-[10px]"><Clock size={10} /> {movie.releaseDate || movie.year}</span>} />)}
+              </div>
+            ) : (
+              <div className="panel flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-plum/15 text-plum"><Clock size={18} /></span>
+                  <div>
+                    <p className="text-[13px] font-bold text-cream">{movieSource === 'live' ? 'No upcoming films came back right now.' : 'Want upcoming releases here?'}</p>
+                    <p className="mt-0.5 max-w-[560px] text-[12px] leading-relaxed text-muted">Add a TMDB read access token to <code className="text-brand">.env.local</code> (or your Vercel project) and SceneMate will show upcoming films with real release dates.</p>
+                  </div>
+                </div>
+                <Link to="/watchlist" className="btn btn-secondary btn-sm shrink-0">Open watchlist</Link>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Surprise modal */}
+      <Modal open={Boolean(surprise)} onClose={() => setSurprise(null)} eyebrow="Surprise me" title="Here is tonight’s wildcard." wide>
+        {surprise && (
+          <div>
+            <div className="relative mb-5 overflow-hidden rounded-2xl border border-white/10">
+              <div className="aspect-[16/8]">
+                <Backdrop movie={surprise} className="h-full w-full object-cover" />
+              </div>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#121218] via-[#121218]/25 to-transparent" />
+              <div className="absolute inset-x-4 bottom-4 flex items-end gap-4">
+                <div className="w-[86px] shrink-0 overflow-hidden rounded-xl border border-white/15 shadow-2xl sm:w-[108px]"><MoviePoster movie={surprise} /></div>
+                <div className="min-w-0 pb-1">
+                  <h3 className="font-display text-balance text-[1.8rem] font-medium leading-none tracking-[-0.025em] text-cream sm:text-[2.2rem]">{surprise.title}</h3>
+                  <p className="mt-2 text-[12px] font-semibold text-cream/65">{surprise.year} · {formatRuntime(surprise.runtime) || 'Feature'} · {surprise.genres.slice(0, 3).join(' / ')}</p>
+                </div>
+              </div>
+            </div>
+            <p className="text-[13.5px] leading-relaxed text-cream/80">{surprise.overview}</p>
+            {surpriseFit && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="badge badge-brand"><Sparkles size={11} /> Predicted fit {percentage(surpriseFit.tasteA)}{partner ? ` · ${profile?.displayName.split(' ')[0]} ${percentage(surpriseFit.tasteA)} / ${partner.displayName.split(' ')[0]} ${percentage(surpriseFit.tasteB)}` : ''}</span>
+                {surpriseFit.topSharedFeatures.slice(0, 2).map((f) => <span key={f} className="badge badge-plum">{f}</span>)}
+              </div>
+            )}
+            <div className="mt-5 flex flex-wrap gap-2.5">
+              <button type="button" onClick={() => { const m = surprise; setSurprise(null); navigate(`/movie/${m.id}`); }} className="btn btn-primary">View details</button>
+              <button type="button" onClick={() => void saveSurprise()} disabled={saving} className="btn btn-secondary">{saving ? <Spinner className="h-4 w-4" /> : null} Save to my watchlist</button>
+              <button type="button" onClick={handleSurprise} disabled={spinning} className="btn btn-ghost"><Shuffle size={15} /> Another one</button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

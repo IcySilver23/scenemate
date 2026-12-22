@@ -1,0 +1,168 @@
+# SceneMate Roadmap
+
+This is the build order for SceneMate after the first working version. Work from top to bottom unless a task is blocked. Each phase has a clear finish line.
+
+**Size guide:** S = a few hours, M = 1–2 days, L = 3–5 days.
+
+**Current baseline**
+- Local demo mode works with 433 real films and two demo accounts.
+- Eight required flows are built, including the same-device night (lobby, phone passing, undo, reveal, two confirmations).
+- Live TMDB code and Supabase cloud code exist, but neither has run against a real account or token yet.
+- No Letterboxd import, no watch links, no password reset, no automated browser tests.
+
+**All-free stack (target)**
+- **Hosting:** GitHub Pages. Free for public repositories. Static files only.
+- **Login, database and live sync:** Supabase Free plan.
+- **TMDB proxy:** Cloudflare Worker Free plan.
+- **Movie data:** TMDB free API token for non-commercial use.
+- **Not used:** Vercel, paid plans or a credit card. Total cost stays $0.
+
+---
+
+## Phase 0 — Go online for real, all free (P0)
+
+The online features are mostly written. This phase proves them with free services and fills small account gaps.
+
+**Code status (started):** the app-side pieces are now in the repo: `worker/tmdb-proxy.js` and `worker/wrangler.toml` for the Cloudflare Worker, `.github/workflows/deploy.yml` for GitHub Pages, `VITE_TMDB_PROXY_URL` and `VITE_BASE_PATH`, the generated `404.html` route fallback, password reset at `/reset-password`, and cloud account security in Profile (change password, change email, sign out of all devices, delete account with the `delete_my_account` RPC). Remaining work needs real accounts and tokens.
+
+- [ ] **Create a Supabase project on the Free plan and run `supabase/schema.sql`.** Check tables, row-level security, Realtime and all RPCs. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. (S)
+- [ ] **Protect against the Supabase pause risk.** Free projects pause after about 7 days with little database activity. You get a warning email first, and you can restore the project from the dashboard. Keep it awake by opening the dashboard or sending a few requests each day. Free projects also have no automatic backups, so add a simple data export later. (S)
+- [ ] **Test two-device nights with two real accounts on two browsers.** Join by invite code, mark ready, swipe in sync, reveal, confirm from both sides, disconnect and reconnect. Fix races or stale state. (M)
+- [ ] **Add a free Cloudflare Worker for the TMDB proxy.** Move the allowlisted proxy logic from `api/tmdb/[...path].js` into a Worker. Store `TMDB_READ_ACCESS_TOKEN` as a Worker secret. Add a `VITE_TMDB_PROXY_URL` setting so the app calls the Worker, and keep the local dev proxy for development. Cache TMDB responses in the Worker to stay inside the free daily request limit. (M)
+- [ ] **Test live TMDB mode through the Worker.** Check search, Discover rows, details, trailers, upcoming films and regional providers. (S)
+- [x] **Add password reset (code done; test once Supabase is live).** "Forgot password" on Landing, Supabase reset email, and a set-new-password page at `/reset-password`. Add the reset URL to Supabase redirect URLs. (S)
+- [ ] **Publish on GitHub Pages.** Make the repository public (free Pages needs this). Add a GitHub Actions workflow that builds the app and publishes `dist/`. Set the Vite `base` path for the repository URL. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_TMDB_PROXY_URL` as build variables. Add the GitHub Pages URL to Supabase redirect URLs. Fix client routes for Pages with hash routing or a 404 fallback, because Pages has no URL rewrites. (M)
+- [x] **Account basics (code done; test once Supabase is live).** Change email, change password, delete account and its data (SQL RPC included), sign out of all devices. (M)
+
+**Finish line:** Two people on different devices can create accounts, connect as a couple, complete a live movie night and both confirm it on the public GitHub Pages site. Login and sync use Supabase Free. Movie data comes through the free Cloudflare Worker proxy. Total cost is $0.
+
+**Free-tier limits to respect**
+- **Supabase Free:** 2 active projects, 500 MB database, 50,000 monthly users, 5 GB traffic, 200 live connections. Pauses after about 7 days of low activity. No automatic backups.
+- **Cloudflare Worker Free:** limited requests per day. Cache TMDB responses in the Worker and browser.
+- **GitHub Pages:** public repository, static files only, 1 GB site size, soft limit of 100 GB traffic per month. No server code and no secrets in the site files.
+- **TMDB:** free for non-commercial use. Check the terms if the app becomes commercial.
+
+---
+
+## Phase 1 — Add every movie (P0)
+
+Today only 433 films are bundled for demo mode. Live mode should make the whole TMDB catalog available.
+
+- [ ] **Make live TMDB the default when the Worker URL is set.** Keep the bundled catalog as the offline/demo fallback. (S)
+- [ ] **Expand the Worker proxy allowlist** for all needed TMDB reads: full search pages, discover with filters and sorting, collections, person credits, similar and recommended films, external IDs. (M)
+- [ ] **Load results in pages.** Add "Load more" or infinite scroll on Discover and search. Keep each request small. (M)
+- [ ] **Cache movie details and lists** in browser storage with a short time limit, cache posters/backdrops through the service worker, and cache common TMDB responses in the Worker. This keeps usage inside the free Worker daily limit. (M)
+- [ ] **Fix missing or thin metadata.** Backfill runtime, genres, overview, certification, director, cast and providers when a live result is opened. Hide or block films that cannot be scored honestly. (M)
+- [ ] **Add missing curated demo films** (for example *Poor Things* and *The Holdovers*) by refreshing the catalog script, or retire the fixed demo list once live mode is default. (S)
+- [ ] **Shrink the app download.** Split routes and the catalog into lazy-loaded chunks so the first load does not ship all 433 films and every page. (M)
+- [ ] **Test with odd cases.** Very old films, very new releases, documentaries, anime, non-English titles, films with no providers, films with no runtime. (S)
+
+**Finish line:** Any film in TMDB can be searched, opened, added to a watchlist, swiped, revealed, rated and seen in history. New releases appear without rebuilding the app. The demo fallback still works offline.
+
+---
+
+## Phase 2 — Letterboxd import (P1)
+
+Letterboxd has no official write API for this use. Use the data export that every user can download: **Settings → Data → Export your data**.
+
+- [ ] **Build the import screen.** Add "Import from Letterboxd" on Onboarding and Personal Profile. Explain how to download the export ZIP, then accept the ZIP by file picker or drag and drop. (M)
+- [ ] **Read the export in the browser.** Parse `ratings.csv`, `watched.csv`, `watchlist.csv`, `diary.csv` and `reviews.csv` from the ZIP. Do not upload the raw file to our server. (M)
+- [ ] **Match films to TMDB.** Match by title and year first. For ambiguous or close matches, show a short list and let the user pick. Show counts for matched, unmatched and skipped. (L)
+- [ ] **Preview before applying.** Show how many ratings, watched films and watchlist items will be added. Let the user choose **merge** (default) or **replace**. Never overwrite a newer local rating unless the user confirms. (M)
+- [ ] **Apply the data to the taste profile.** Convert 0.5–5 star ratings to 0.5–5 in our scale; 4.5–5 stars can suggest favorites. Add watched dates, diary entries and watchlist items. Imported ratings must feed the recommendation engine immediately. (M)
+- [ ] **Keep an undo snapshot.** Store the previous taste state for 24 hours so one click can revert an import. (S)
+- [ ] **Import for each partner separately.** Alex imports their export while signed in as Alex; Sam does the same on their account. A shared import is out of scope. (S)
+- [ ] **Add tests.** CSV parsing, ZIP reading, duplicate handling, rating conversion, merge vs replace, undo, and files with missing optional parts. (M)
+
+**Finish line:** A user can upload their Letterboxd export, check the matches, apply the import, see their ratings and watched films in SceneMate, and undo the import. Their next movie night uses the imported taste.
+
+**Limits to state in the UI:** Letterboxd exports do not include "liked" flags. Reviews and diary entries become history only, not ratings unless they also appear in `ratings.csv`. Files that are not valid Letterboxd exports are rejected with a clear message.
+
+---
+
+## Phase 3 — Watch online: real watch links (P1)
+
+Provider names are shown today, but they do not always take the user to the film. This phase makes "where to watch" useful.
+
+- [ ] **Return real provider links from TMDB.** Request watch/provider links (for example the TMDB or JustWatch watch page) and keep the region correct. (S)
+- [ ] **Make provider chips open the watch link** for the chosen film and region. Show "Not available in your region" clearly when there is no offer. (S)
+- [ ] **Add a "Where to watch" block on Reveal and Movie Details** with one main "Watch now" button and the other services listed below it. (S)
+- [ ] **Filter by "on my services"** in Discover and Watchlist. Sort the watchlist by shortest runtime or newest availability. (M)
+- [ ] **Refresh provider data** instead of showing stale offers, and label the update date. (S)
+
+**Finish line:** From Reveal, Movie Details or Watchlist, a user can tap the provider and open the correct film page on that service for their region.
+
+---
+
+## Phase 4 — Online play polish (P2)
+
+Two-device nights are the core online feature. This phase makes them feel finished over long distances.
+
+- [ ] **Presence and lobby states.** Show partner online/offline, ready state, and "waiting for partner" clearly. Recover smoothly after a page refresh. (M)
+- [ ] **Invite links that work for new users.** If an invited person is not signed in, send them to sign in/sign up and then into the room. (M)
+- [ ] **Scheduled movie nights.** Pick a date and time, show it in both time zones, and show the next scheduled night on Home. (M)
+- [ ] **Optional notifications.** Email or web push when a partner invites you, starts a night, or confirms a film. Add only after the basic flow is solid. (L)
+- [ ] **Shared watchlist and ratings in real time.** Partner changes appear without a refresh. (S)
+- [ ] **Privacy and data controls.** Export all my data, delete my account, explain what is stored in the browser and what is stored in the cloud. (M)
+- [ ] **Room cleanup.** Old lobbies and unfinished nights expire or can be deleted by the host. (S)
+
+**Finish line:** Two partners in different homes can plan a night, get invited, swipe live, reveal, confirm and see the shared history update on both devices without manual refreshes.
+
+---
+
+## Phase 5 — Better recommendations (P2)
+
+- [ ] **Build an evaluation set.** Collect real session logs (with consent) and measure top-pick like rate, both-like rate, mutual-match rate, undo rate and time to pick. Use it to tune weights and the fairness penalty. (L)
+- [ ] **Calibrate confidence.** Check that "strong pick" sessions are actually liked more often than "close call" sessions. Adjust thresholds using data, not intuition. (M)
+- [ ] **Use imported data as a signal.** Let Letterboxd watch dates and diary frequency improve recency, rewatch and discovery scoring. (S)
+- [ ] **Optional local semantic model.** Test a small sentence-embedding model on-device or in an optional service and compare with the current feature-hash embeddings. Keep it free of paid AI APIs. (L)
+- [ ] **More mood language.** Cover more ways people describe a mood, and test false positives. (M)
+- [ ] **Explain and control.** Show why a film was filtered out ("too long", "horror", "already watched") and let the user relax one rule from Reveal. Some of this exists; make it consistent everywhere. (S)
+
+**Finish line:** Engine changes are backed by numbers from real sessions. Users see fewer bad picks and understand why a film was chosen or skipped.
+
+---
+
+## Phase 6 — Launch quality (P2)
+
+- [ ] **Automated browser tests.** Cover sign-up, join couple, same-device night, two-device night, Letterboxd import, watchlist and rating. (L)
+- [ ] **Offline behavior.** Show a clear offline state, keep cached pages working, and queue swipes only if it is safe to do so. (M)
+- [ ] **Accessibility pass.** Keyboard use, screen-reader labels, focus order, contrast, larger text and reduced motion. (M)
+- [ ] **Performance pass.** Smaller initial bundle, lazy images, faster first paint on a mid-range phone. (M)
+- [ ] **Error reporting and limits.** Add error tracking, rate-limit the Cloudflare Worker proxy, and handle TMDB downtime gracefully. (S)
+- [ ] **Legal and trust pages.** Terms, privacy policy, TMDB attribution, cookie/storage notice, contact page. (S)
+- [ ] **Store-style install flow.** Clear install prompt, app screenshots and an offline start screen for the PWA. (S)
+
+**Finish line:** A new user can install the app, complete onboarding, import Letterboxd, connect a partner, make a pick and recover from common errors without help.
+
+---
+
+## Release milestones
+
+| Milestone | Includes | Goal |
+| --- | --- | --- |
+| **v0.2 Online** | Phase 0 | Real accounts and two-device nights on GitHub Pages with Supabase Free and the Worker proxy |
+| **v0.3 Full catalog** | Phase 1 | Every TMDB film works and the app loads fast |
+| **v0.4 Import and watch links** | Phases 2–3 | Letterboxd import and real "Watch now" links |
+| **v0.5 Online polish** | Phase 4 | Scheduled nights, notifications, privacy controls |
+| **v1.0 Launch** | Phases 5–6 | Data-tuned recommendations, tests, accessibility and launch pages |
+
+---
+
+## Start here: next five tasks
+
+1. Create a Supabase Free project and run `supabase/schema.sql`; test a two-device night with Sam's account in a second browser. Keep the project active to avoid the 7-day pause.
+2. Create a free Cloudflare Worker proxy, store `TMDB_READ_ACCESS_TOKEN` as a Worker secret, and confirm live TMDB search, details and providers work locally.
+3. Add password reset, then publish the app to GitHub Pages with a GitHub Actions workflow.
+4. Add pagination and lazy loading for live TMDB search and Discover.
+5. Prototype the Letterboxd ZIP upload and matching screen with one real export.
+
+---
+
+## Decisions to confirm
+
+- **"Add online"**: this roadmap treats it as both real cross-device sessions (Phase 0/4) and real watch links (Phase 3). If it means only one of these, drop the other for now.
+- **Letterboxd import**: file export only. Do not scrape public profiles, because that is fragile and not allowed by Letterboxd.
+- **All-free stack**: GitHub Pages for hosting, Supabase Free for login and sync, and a Cloudflare Worker Free for the TMDB proxy. Vercel is not required. The trade-offs are the Supabase 7-day pause risk, no Supabase backups, the Worker daily request limit, and public GitHub Pages hosting.
+- **Cloud requirement**: local demo mode stays as a no-setup trial, but real accounts and cross-device sync require Supabase.
+- **No paid AI APIs**: recommendation upgrades stay local or free. Any paid model would be a separate decision.

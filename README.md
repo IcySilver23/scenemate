@@ -1,0 +1,331 @@
+# SceneMate — Movie nights, decided together
+
+SceneMate is a mobile-first, installable PWA that helps two people stop scrolling and start watching. Each partner keeps a private, evolving taste profile; during a movie night they swipe independently while a hybrid recommendation engine adapts after every swipe, balances both people's tastes, and reveals one film they are both likely to love.
+
+It is built with **React 19, TypeScript, Vite, Tailwind CSS 4, Framer Motion**, and supports **local demo mode** (zero configuration), **live TMDB data**, and **Supabase cloud accounts + Realtime**.
+
+The target setup is entirely free: **GitHub Pages** for hosting, **Supabase Free** for login and sync, and a **Cloudflare Worker Free** for the TMDB proxy. Vercel is not required.
+
+See [`ROADMAP.md`](ROADMAP.md) for the planned next steps: going online for real, the full TMDB catalog, Letterboxd import, watch links, online play polish and launch work.
+
+---
+
+## Quick start (local demo mode)
+
+Requirements: Node.js 20+ and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`.
+
+No keys are needed. Without environment variables SceneMate runs in **local demo mode**:
+
+- A bundled catalog of **433 real films** (metadata from TMDB/IMDb via a Hugging Face mirror, artwork from `image.tmdb.org`).
+- Accounts, profiles, couples, sessions and swipes persist in `localStorage` and sync across tabs of the same browser via `BroadcastChannel`.
+- Streaming providers are **representative regional samples**, clearly labelled as such.
+- Two seeded demo accounts are ready:
+
+| Partner | Email | Password |
+| --- | --- | --- |
+| Alex | `demo.alex@scenemate.app` | `scenemate-demo` |
+| Sam | `demo.sam@scenemate.app` | `scenemate-demo` |
+
+Click **Explore a demo couple** on the landing page to enter as Alex, or sign in as Sam in a second tab to watch a session sync live. The demo couple starts with a completed taste history, a shared watchlist, joint ratings and a paused movie night (`DEMO23`) you can resume or inspect.
+
+> Local demo mode is for development and single-browser testing. It is not a security boundary and does not sync across separate devices. Use Supabase for real accounts and cross-device sessions.
+
+### Useful scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server with the server-side TMDB proxy (if a token is set) |
+| `npm run build` | Typecheck and build the production PWA into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run typecheck` | TypeScript check without emitting |
+| `npm test` | Vitest suite (recommendation engine, filters, completion, preferences, mood parser, local backend) |
+| `npm run catalog` | Rebuild `src/data/catalog.json` from the public movie metadata mirror |
+| `npm run icons` | Regenerate the PWA PNG icons with `sharp` |
+
+---
+
+## What is in the app
+
+**Main pages**
+
+- **Landing** — cinematic sign-in/create-account screen with a one-click demo couple and demo partner credentials.
+- **Onboarding** — four-step taste setup: search and rate films you love, pick genres, storytelling styles and moods, then refine eras, language, animation, horror tolerance, pacing and more. Can be finished later.
+- **Home** — active/paused sessions, a live best-pick hero for the two of you, couple status, shared watchlist and more personalised picks.
+- **Movie Night Setup** — choose two-device, same-device or solo mode; set runtime, services (region-aware), preferred/excluded genres, release years, language, content comfort, rewatches, Surprise Me mode, a natural-language mood note, and optional per-session engine weights.
+- **Movie Night Lobby** — private room code and shareable link, partner presence/ready status, mood notes, host preference editing, and session start.
+- **Swipe** — full-screen Tinder-style deck with real poster artwork, metadata, synopsis, rating, provider chips, trailer, and touch/mouse/keyboard/button actions: pass, maybe, like, super like, watched, never, save, undo. Optional rejection reasons with session-only vs permanent scope. Partner decisions stay private during the session.
+- **Movie Reveal** — cinematic curtain intro, large backdrop and poster, metadata, trailer, providers, reasoning, shared interests, individual fit scores, confidence breakdown, two alternatives, shortlist, "Let's watch it" confirmation, alternatives, continue swiping, save and mark watched, plus post-movie rating.
+- **Discover** — full-catalog search, personalised "For you" row, genre browsing, trending/top-rated rows (live TMDB lists in live mode), upcoming releases in live mode, and a functional Surprise Me wildcard.
+- **Movie Details** — hero backdrop, poster, tagline, synopsis, cast/crew, keywords, regional providers, trailer, content-based "More like this", predicted fit for each partner, rating and watchlist/favorite/dislike/watched actions.
+- **Watchlist** — personal and shared lists, add/remove, move between lists, quick indicator for loved films.
+- **History** — shared watched history with inline ratings for both partners, movie nights (past and in progress), all personal ratings with partner comparison, personal watched films, and aggregate stats.
+- **Couple Profile** — taste compatibility breakdown by category (genres, storytelling, ratings, people, eras/languages), shared interests, differences, bridge recommendations, both-loved hits, one-loved disagreements, shared watchlist and night statistics. Invite/join flow for connecting accounts.
+- **Personal Profile** — editable display name, region and full taste profile, favorite films, ratings distribution, disliked films, stats, and sign out.
+
+**Supporting behaviour**
+
+- Optimistic preference updates with persistence and undo.
+- Post-movie ratings update the long-term taste model, disliked list / favorites, and couple "successful picks", which feeds future rankings.
+- Trailer modal (embedded YouTube when a live TMDB trailer key exists; otherwise opens a YouTube search for the title — demo seed titles have no trailer keys).
+- Loading states, error banners with retry, empty states, toasts, keyboard shortcuts, and 404 handling.
+- PWA manifest, PNG icons, service worker precache, and TMDB image caching.
+
+---
+
+## Recommendation engine
+
+The engine lives in `src/lib/recommendation.ts` and works with **no paid AI API**.
+
+**Four models**
+
+1. **User A long-term model** (`buildUserModel`) — feature affinity from ratings (strongest), favorites, explicit likes/dislikes, embedding-adjacent swipe history, and stated preferences (genres, themes, emotions, pacing, length, decades, languages, animation/anime affinity, horror tolerance, experimental appetite, indie/mainstream affinity, favorite people). Also builds positive/negative embedding centroids and a cold-start confidence value.
+2. **User B long-term model** — same builder, separate profile.
+3. **Couple model** (`buildCoupleModel`) — shared ratings, joint watched history, both-loved successes, plus explicit consensus features from the individual models so bridging films are rewarded.
+4. **Session model** (`buildSessionModel`) — tonight's swipes with recency weighting, session like rate, explicit both-liked film detection, passed-by-both detection and a session-only affinity vector + centroids.
+
+**Features and embeddings** (`src/lib/features.ts`)
+
+Movies are represented as sparse, interpretable features (genres, themes such as psychological/nonlinear/twist/ambiguous/slow burn/relationships/existential/dark/comfort/surreal/worldbuilding/character-driven, tone signals, pacing, runtime bucket, era, language, animation/anime, indie/mainstream style, people) plus a deterministic signed feature-hashing embedding over metadata, keywords, overview, themes and people. Similarity uses cosine similarity; no network or model download is needed.
+
+**Scoring**
+
+```
+score =  session * W.session
+       + userA   * W.userA
+       + userB   * W.userB
+       + couple  * W.couple
+       + mood    * W.mood
+       + discovery * W.discovery
+       - fairnessPenalty
+       + consensusBoost
+```
+
+Default weights (sum to 1, adjustable per session in Night Setup):
+
+| Component | Default |
+| --- | --- |
+| Tonight's swipes | 30% |
+| User A's long-term preferences | 20% |
+| User B's long-term preferences | 20% |
+| Shared history | 15% |
+| Tonight's mood | 10% |
+| Discovery & variety | 5% |
+
+Solo mode zeroes the partner and couple terms and redistributes weights (session 30%, user 38%, mood 18%, discovery 14%).
+
+**Behavioural guarantees**
+
+- **Hard filters** (`passesHardFilters`): runtime, release years, excluded genres, language, content comfort (`no_horror`, `family`), region-aware streaming services, rewatch settings and context (watched films), plus permanent never/disliked films from either partner. Excluded films never enter the ranked queue.
+- **Negative learning**: pass/never swipes remove affinity and apply reason-specific penalties (too long, wrong mood, genre, too slow, too scary, premise, already seen); low ratings/dislikes teach both the user model and the hard exclusion set.
+- **Fairness**: a penalty grows when either partner's predicted fit falls below 0.48 and adds more when a film is explicitly disliked by either person, so one person's enthusiasm cannot hide the other's dislike. Explicit consensus (both liked/super-liked the same film tonight) gets a small boost.
+- **Diversity**: an MMR-style pass blends relevance with embedding similarity and genre/director diversity so the queue does not collapse into one genre or franchise.
+- **Cold start**: quality priors (TMDB rating with a Bayesian-style weight) and popularity matter more when profile evidence is thin; confidence scales with profile depth and swipes.
+- **Mood parsing** (`src/lib/moodParser.ts`): natural-language notes like *"We want something emotional and confusing with a good plot twist, but nothing longer than two hours"* become mood tags/features, a runtime cap and optional genre exclusions for that session only.
+- **Explanations**: every top candidate exposes shared features, a "bridge" sentence when tastes differ, individual fit components and reasons; nothing is a black box.
+
+**Intelligent completion** (`evaluateCompletion`, `confidenceFromRanking`)
+
+- Swipe target: about **10–25 per person** (solo: 8–15). Early finish is always available and can be cancelled.
+- Confidence is computed from six+ meaningful signals: profile depth, session evidence, mutual fit of the top pick, fairness of individual fits, margin over the runner-up, swipe consistency/like rate, candidate pool size and explicit mutual matches. A low-like-rate session is damped so a room of passes cannot be called a strong pick.
+- Finishes automatically when both partners reach the minimum (or an explicit mutual like fast-track) **and** confidence is strong; asks for a human choice at the cap or when no clear winner exists; reports when filters leave no eligible films and offers to relax a filter, keep swiping, or choose from the shortlist.
+- No random or fabricated confidence percentages are shown during swiping, so the number cannot sway decisions.
+
+**Post-movie feedback loop**
+
+Ratings of 4–5 add favorites/train positive taste; ratings of 1–2 add disliked films and exclude them; ratings update the user's model and, for joint watches, both partners' ratings and the couple's successful-recommendations list. Undo reverts both the session swipe and its taste effect.
+
+---
+
+## Movie data: demo vs live TMDB
+
+SceneMate detects the movie source at startup by calling `/api/tmdb/configuration`.
+
+- **Demo mode** (no proxy): bundled 433-film catalog, instant search and browsing, sample regional providers, no live trailer keys or upcoming releases.
+- **Live TMDB mode** (token set server-side): real search, popular/top-rated/now-playing/trending/upcoming lists, full movie details (runtime, cast, crew, keywords, trailer keys, content ratings) and **real region-aware watch providers** (JustWatch data via TMDB). Live results are cached in `localStorage`; movie details discovered in live mode are resolved by ID for watchlist/history views and remembered in memory. Live mode needs network access; errors fall back to clear error states rather than crashing.
+
+The TMDB read access token is **never sent to the browser**. Requests go through an allowlisted proxy:
+
+- **Local development:** `vite.config.ts` dev proxy for `/api/tmdb/*`.
+- **Free production target:** a **Cloudflare Worker Free** with the same allowlist. Store `TMDB_READ_ACCESS_TOKEN` as a Worker secret, enable CORS for the GitHub Pages origin, and set `VITE_TMDB_PROXY_URL` to the Worker URL at build time. The app reads `VITE_TMDB_PROXY_URL`; when it is empty, it calls the local `/api/tmdb` proxy.
+- `api/tmdb/[...path].js` holds the same proxy logic from an earlier setup. It is not required for the free path, and `vercel.json` is a legacy optional file.
+
+The proxy path list covers only: configuration, genre list, popular, top rated, upcoming, now playing, trending week, discover, search, movie details, per-movie watch providers and the region provider list.
+
+### Enabling live TMDB locally
+
+1. Create a TMDB API read access token at <https://www.themoviedb.org/settings/api>. The TMDB API is free for non-commercial use.
+2. Copy `.env.example` to `.env.local` and set `TMDB_READ_ACCESS_TOKEN=...`.
+3. Restart `npm run dev`. The sidebar badge should switch from "Demo catalog" to "Live TMDB".
+
+For the deployed site, put the token in the Cloudflare Worker secret instead. Never put it in a `VITE_` variable or in the repository. `VITE_TMDB_PROXY_URL` holds only the Worker address, not the token. See **Deploying free** below.
+
+Rebuild the demo catalog with `npm run catalog` (it fetches from the public Hugging Face dataset mirror and writes `src/data/catalog.json`). The catalog script first requests curated well-known titles, then popular, top-rated, international and per-decade titles, normalises metadata and assigns representative regional provider samples.
+
+**Attribution:** this product uses the TMDB API but is not endorsed or certified by TMDB. Movie metadata and artwork belong to TMDB; watch provider data belongs to TMDB/JustWatch when live.
+
+---
+
+## Cloud accounts & real-time sessions (Supabase)
+
+Demo mode works on one browser. For real separate-device accounts, shared couples and live synchronized swiping, use the **Supabase Free plan**. It costs $0 and needs no credit card.
+
+**Pause risk:** Supabase Free pauses a project after about 7 days with little database activity. You get a warning email first, and you can restore the project from the dashboard. A dashboard visit or a few requests each day is usually enough to keep it awake. Free projects have no automatic backups.
+
+### 1. Create a Supabase project on the Free plan
+
+Create a project at <https://supabase.com>, then open **Project Settings → API** for:
+
+- Project URL → `VITE_SUPABASE_URL`
+- `anon` public key → `VITE_SUPABASE_ANON_KEY`
+
+Add both to `.env.local` for local work, and as build variables in GitHub Actions for the live site. Never use the `service_role` key in this frontend.
+
+### 2. Run the database schema
+
+Open **SQL Editor** in Supabase and run [`supabase/schema.sql`](supabase/schema.sql). It is idempotent and creates:
+
+- `profiles`, `couples`, `couple_invites`, `sessions` tables and indexes.
+- Auto-profile creation trigger on `auth.users`.
+- **Row-level security**:
+  - profiles: readable by self and connected partner only; editable by self.
+  - couples: readable/updatable only by the two members; creation only as an own pending couple.
+  - invites: managed only by the inviter; redemption happens through a security-definer RPC.
+  - sessions: readable/insertable/updatable only by members listed in `member_ids`; no client deletes.
+- Security-definer RPCs:
+  - `join_couple_with_code(p_code)` — atomic invite redemption, removes the joiner's unused pending couple, marks the invite used, rejects own/used/expired codes.
+  - `session_add_swipe(p_session_id, p_swipe)` — atomic swipe upsert (replaces the same user+movie), validates membership and decision, prevents cross-user writes **except** in `same_device` rooms where a member may record for the other member.
+  - `session_remove_swipe(p_session_id, p_user_id, p_movie_id)` — undo with the same membership rules.
+  - `session_sync_partner_taste(p_session_id, p_user_id, p_taste)` — same-device nights only: saves the taste change for the partner whose turn it was, so each partner's own long-term profile still learns from their swipes.
+  - `delete_my_account()` — deletes the signed-in user's sessions, shared couple row and auth account. Related profiles, invites and couples cascade through foreign keys.
+- Realtime publication for `sessions` and full replica identity.
+
+If the realtime block does not run on your project, enable the `sessions` table under **Database → Publications → supabase_realtime**.
+
+### 3. Auth settings
+
+Under **Authentication → Providers**, keep Email enabled. For local development, either disable "Confirm email" or add `http://127.0.0.1:5173/**` to **Authentication → URL Configuration → Redirect URLs**. For the deployed site, add your GitHub Pages URL (for example `https://<user>.github.io/<repo>/**`) and the reset page (`https://<user>.github.io/<repo>/reset-password`) as Redirect URLs, and set the Pages URL as the Site URL. With email confirmation on, the landing page tells the user to confirm and sign in.
+
+Cloud accounts include password reset (email link to `/reset-password`), change password, change email, sign out of all devices, and account deletion. In local demo mode these options are hidden or explained as cloud-only, because there is no email service or account server.
+
+### 4. Restart the app
+
+Set the two `VITE_` values, restart `npm run dev`, and sign out of any local demo session. The app now uses Supabase for auth, profiles, couples, sessions and realtime subscriptions (`postgres_changes` on the user's session row). Polling/refresh on focus acts as a safety net.
+
+**How same-device and separate-device modes work**
+
+- **Two devices**: both partners open the room (same account on two devices, or the partner opens the room link/code after connecting); each swipes privately on their own device. Partner swipe decisions are never sent to the other client's deck logic until the reveal.
+- **Same device**: one phone is passed back and forth. The header shows whose turn it is and a "Pass device to …" button switches turns. Each person swipes their own stack; swipes are attributed to the acting partner in the session state and also update that partner's own long-term taste. Undo removes only the current person's last swipe and reverts their taste change. At the reveal, the phone is passed once more: the first partner confirms, then the second partner confirms on their turn, and the night becomes official only after both confirmations. This is why the swipe, undo and taste RPCs allow a member to act for the other member only in `same_device` rooms.
+- **Solo**: one member; partner/couple weights are dropped.
+- **Pause/reconnect**: leaving the swipe deck keeps the room and swipes in the session list; reopening it restores state. Realtime resubscribes on mount; the client also refreshes on focus.
+
+**Security notes**
+
+- This is a frontend-only app with Supabase anon key + RLS; no custom backend is required.
+- The TMDB read token stays a Cloudflare Worker secret in production. The Supabase `service_role` key is never used. Only `VITE_SUPABASE_URL`, the Supabase anon key and the Worker URL are visible to the browser.
+- The local demo backend stores password-like hashes in `localStorage` only for convenience and is not secure for real use.
+
+---
+
+## Deploying free: GitHub Pages + Supabase Free + Cloudflare Worker
+
+This is the required deployment path. You do not need Vercel, a paid plan or a credit card. Vercel files in the repo (`vercel.json` and `api/tmdb/[...path].js`) are leftovers from an earlier option and are not used here.
+
+**How GitHub Pages is supported:** the app reads `VITE_TMDB_PROXY_URL` for the Worker proxy and `VITE_BASE_PATH` for the repo path. On build it emits `404.html`, and `index.html` restores the route before the app starts. Refreshes and shared links such as `/night/<id>/lobby` and `/movie/<id>` therefore work on GitHub Pages without server rewrites. Without environment variables, the deployed app still runs in local demo mode.
+
+1. **Set up Supabase Free.** Create the project, run `supabase/schema.sql`, and add your GitHub Pages URL to Supabase Auth redirect URLs and the Site URL. See the Supabase section above.
+2. **Deploy the free Cloudflare Worker for TMDB.** The Worker source is in `worker/tmdb-proxy.js` with `worker/wrangler.toml`. It uses the same allowlist as the dev proxy, adds CORS headers, and caches TMDB responses at the edge. From the `worker` folder, run `npx wrangler deploy`, set the token with `npx wrangler secret put TMDB_READ_ACCESS_TOKEN`, and set `ALLOWED_ORIGIN` in `wrangler.toml` to your GitHub Pages URL (or `*` while testing). Copy the Worker URL for the next step and add it to the config only as `VITE_TMDB_PROXY_URL`, never the token.
+3. **Push the repo to GitHub as a public repository.** Free GitHub Pages needs a public repo.
+4. **Publish with GitHub Actions.** The workflow is already in `.github/workflows/deploy.yml`. It installs packages, runs `npm run build` and publishes `dist/` to GitHub Pages. Add repository variables under **Settings → Secrets and variables → Actions → Variables**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_TMDB_PROXY_URL` (the Worker URL). `VITE_BASE_PATH` is detected from the repo name, or set it to `/<repo-name>/` for a project site and `/` for a user site (`<user>.github.io`) or custom domain. Enable Pages with GitHub Actions as the source.
+5. **Open the site.** Visit `https://<user>.github.io/<repo>/`. Sign in with a real account, connect a partner, and test a two-device night. Check that a refresh on a page such as `#`-free `/repo/discover` or a shared room link opens correctly.
+
+**Free-tier limits to respect**
+
+- **Supabase Free:** 2 active projects, 500 MB database, 50,000 monthly users, 5 GB traffic, 200 live connections. Projects pause after about 7 days of low activity. No automatic backups.
+- **Cloudflare Worker Free:** limited requests per day. Cache TMDB responses to stay inside the limit.
+- **GitHub Pages:** public repo, static files only, 1 GB site size, soft limit of 100 GB traffic per month. Keep secrets out of the site files.
+- **TMDB:** free API token for non-commercial use. Check the TMDB terms if the app becomes commercial.
+
+---
+
+## Testing
+
+```bash
+npm test
+```
+
+The Vitest suite (41 tests across 4 files) covers:
+
+- **`src/lib/recommendation.test.ts`** — weight defaults/overrides/solo normalisation; runtime, year, genre, language, service/region, content and rewatch hard filters; disliked-film exclusion; ranking bounds and explanations; session-model adaptation after swipes; explicit consensus boost; fairness/lopsided penalties; cold start; solo mode; diversity; completion before evidence, at the cap (`needs_choice`), with strong confidence (`ready`), early mutual-like fast-track, and empty-eligible handling.
+- **`src/lib/preferences.test.ts`** — swipe-to-taste side effects (save/never/watched/seen), undo restoration, rating-to-dislike/favorite mapping, immutability and list toggles.
+- **`src/lib/moodParser.test.ts`** — natural-language runtime limits, tags, exclusions, example mood string and feature mapping.
+- **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync (same-device only), post-reveal lock and subscribers.
+
+Cloud-only account features (password reset email, change email/password, sign out of all devices, delete account RPC) and the Cloudflare Worker need a real Supabase project, TMDB token and Cloudflare account to test end to end.
+
+Checks run during development: `npm run typecheck`, `npm test`, `npm run build` (all passing), manual desktop + mobile walkthroughs of landing, home, discover, movie details, watchlist, history, couple, profile, setup, swipe and reveal, and an end-to-end desktop walkthrough of a same-device night (lobby, passing the phone between Alex and Sam, like/undo for each partner with taste checks, reveal, alternative choice, and both confirmations).
+
+What is **not** covered automatically: live TMDB calls and Supabase cloud/Realtime (no credentials were available in the build environment), real separate-device browser testing, and automated visual regression. Those paths follow the same interfaces as the tested local backend and proxy allowlist.
+
+---
+
+## Project structure
+
+```
+api/tmdb/[...path].js      Allowlisted TMDB proxy logic (port to Cloudflare Worker for free hosting)
+public/                    favicon + generated PWA icons
+scripts/fetch-catalog.mjs  Builds the real demo catalog from a public TMDB/IMDb mirror
+scripts/make-icons.mjs     Generates PWA PNG icons with sharp
+src/
+  App.tsx                  Routes and root gate (landing vs app shell, focus flows)
+  main.tsx                 Fonts, global CSS, AppProvider
+  index.css                Tailwind 4 theme tokens, components, sheets/modals, animations
+  types.ts                 Shared TypeScript models
+  components/              Logo, Layout (sidebar/mobile nav, focus header, toasts), MovieCard,
+                           MoviePoster/Backdrop, ProviderChips, RatingStars, MovieBits (trailer), Ui primitives
+  context/AppContext.tsx   Auth, profiles, couple, sessions, optimistic taste updates, watchlist/ratings
+  hooks/                   useSession (session data + realtime refresh), useResolveMovies
+  lib/
+    constants.ts           Genres, themes, emotions, languages, regions, default weights, labels
+    features.ts            Feature extraction, signed feature hashing embeddings, cosine similarity
+    moodParser.ts          Natural-language mood -> tags, runtime cap, genre exclusions
+    recommendation.ts      User/couple/session models, hard filters, scoring, fairness, diversity,
+                           confidence, completion, shortlist, explanations
+    preferences.ts         Swipe/rating/list updates to taste (immutable, undoable)
+    backend.ts             Data backend interface + shared helpers
+    localBackend.ts        Local demo backend (localStorage + BroadcastChannel)
+    supabase.ts            Supabase client (only when env vars are set)
+    supabaseBackend.ts     Cloud backend (auth, tables, RPCs, Realtime)
+    movieService.ts        Source detection, demo/live catalog, TMDB fetch/normalisation, caching
+    demoSeed.ts            Demo couple, taste histories, joint watches, paused session
+    format.ts              Formatting helpers
+  data/catalog.json        433 real movies with poster/backdrop paths and sample providers
+  pages/                   Landing, Onboarding, Home, NightSetup, NightLobby, Swipe, Reveal,
+                           Discover, MovieDetails, Watchlist, History, Couple, Profile, ResetPassword
+  test/setup.ts            Vitest setup
+worker/tmdb-proxy.js       Cloudflare Worker Free TMDB proxy (allowlist, CORS, edge cache)
+worker/wrangler.toml       Worker config (set ALLOWED_ORIGIN; token is a Worker secret)
+.github/workflows/deploy.yml  Builds and publishes dist/ to GitHub Pages
+supabase/schema.sql        Tables, RLS, RPCs, realtime publication
+.env.example               Environment template for local development
+vercel.json                Legacy optional config (not used on the free path)
+```
+
+---
+
+## Known limitations and notes
+
+- The bundled demo catalog stops at 2023 releases and has no trailer keys or real upcoming release dates; live TMDB mode removes those limits. A few curated 2023 titles missing from the public mirror are not in the demo catalog.
+- Demo-mode streaming providers are representative sample data per region and are labelled as such throughout the UI. Live TMDB mode supplies real regional provider data.
+- Separate-device realtime sync requires Supabase; local demo sync works across tabs of the same browser profile.
+- The free deployment uses GitHub Pages (static only), Supabase Free (pauses after about 7 days of low activity, no automatic backups) and a Cloudflare Worker Free (daily request limit). `VITE_TMDB_PROXY_URL`, `VITE_BASE_PATH`, the generated `404.html` fallback, the Worker source in `worker/`, the Pages workflow in `.github/workflows/deploy.yml`, password reset and cloud account security are implemented. They have not run against a live Supabase project, Cloudflare account or GitHub Pages site in this build environment.
+- The recommendations are computed in the browser for privacy and zero cost; very large live catalogs are capped per session (the demo catalog is small enough to rank fully).
+- The production JS bundle is around 1.5 MB uncompressed (~450 KB gzip) because the real 433-film catalog and embeddings code ship with the app; the PWA caches assets after first load.
+- No paid AI services are used. Semantic similarity comes from deterministic local feature-hash embeddings; an optional FastAPI/sentence-transformer service could be added behind the same `features.ts` interface without changing the engine logic.
+- Local demo accounts live only in this browser; clearing site data resets the demo.

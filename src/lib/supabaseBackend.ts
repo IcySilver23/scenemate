@@ -1,0 +1,356 @@
+import type { AuthUser, Couple, MovieSession, SwipeRecord, UserProfile } from '../types';
+import { normalizeTaste } from './constants';
+import { getSupabase } from './supabase';
+import { makeRoomCode, normalizeEmail, validateCredentials, type DataBackend, type SignUpResult } from './backend';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+function toAuthUser(user: any): AuthUser {
+  return {
+    id: user.id,
+    email: user.email || '',
+    displayName: user.user_metadata?.display_name || user.email?.split('@')[0] || 'Movie fan',
+  };
+}
+
+function rowToProfile(row: any): UserProfile {
+  return {
+    id: row.id,
+    email: row.email || '',
+    displayName: row.display_name || 'Movie fan',
+    createdAt: row.created_at,
+    onboardingComplete: Boolean(row.onboarding_complete),
+    region: row.region || 'US',
+    taste: normalizeTaste(row.taste),
+  };
+}
+
+function rowToCouple(row: any): Couple {
+  return {
+    id: row.id,
+    memberIds: [row.member_a, row.member_b].filter(Boolean),
+    createdAt: row.created_at,
+    sharedWatchlist: row.shared_watchlist || [],
+    jointWatched: row.joint_watched || [],
+    successful: row.successful || [],
+  };
+}
+
+function rowToSession(row: any): MovieSession {
+  return {
+    id: row.id,
+    code: row.code,
+    hostId: row.host_id,
+    memberIds: row.member_ids || [],
+    coupleId: row.couple_id || null,
+    mode: row.mode,
+    status: row.status,
+    filters: row.filters,
+    participants: row.participants || {},
+    swipes: row.swipes || [],
+    catalog: row.catalog || undefined,
+    selectedMovieId: row.selected_movie_id || undefined,
+    alternatives: row.alternatives || undefined,
+    shortlist: row.shortlist || undefined,
+    result: row.result || undefined,
+    confirmations: row.confirmations || [],
+    surprise: Boolean(row.surprise),
+    weights: row.weights || undefined,
+    reopenedAtSwipes: row.reopened_at_swipes ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function sessionToRow(session: MovieSession): Record<string, unknown> {
+  return {
+    id: session.id,
+    code: session.code,
+    host_id: session.hostId,
+    couple_id: session.coupleId || null,
+    member_ids: session.memberIds,
+    mode: session.mode,
+    status: session.status,
+    filters: session.filters,
+    participants: session.participants,
+    swipes: session.swipes,
+    catalog: session.catalog || null,
+    selected_movie_id: session.selectedMovieId || null,
+    alternatives: session.alternatives || [],
+    shortlist: session.shortlist || [],
+    result: session.result || null,
+    confirmations: session.confirmations,
+    surprise: Boolean(session.surprise),
+    weights: session.weights || null,
+    reopened_at_swipes: session.reopenedAtSwipes ?? null,
+    created_at: session.createdAt,
+    updated_at: session.updatedAt,
+  };
+}
+
+function patchToRow(patch: Partial<MovieSession>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  const map: Record<string, string> = {
+    hostId: 'host_id', coupleId: 'couple_id', memberIds: 'member_ids', status: 'status', filters: 'filters',
+    participants: 'participants', swipes: 'swipes', catalog: 'catalog', selectedMovieId: 'selected_movie_id',
+    alternatives: 'alternatives', shortlist: 'shortlist', result: 'result', confirmations: 'confirmations',
+    surprise: 'surprise', weights: 'weights', code: 'code', mode: 'mode', reopenedAtSwipes: 'reopened_at_swipes',
+  };
+  for (const key of Object.keys(patch) as (keyof MovieSession)[]) {
+    const column = map[key as string];
+    if (!column) continue;
+    const value = (patch as any)[key];
+    if (['catalog', 'selectedMovieId', 'result', 'weights', 'coupleId'].includes(key as string)) row[column] = value ?? null;
+    else row[column] = value;
+  }
+  return row;
+}
+
+export function createSupabaseBackend(): DataBackend {
+  const sb = () => getSupabase();
+
+  async function ensureProfile(user: any, fallbackName?: string): Promise<UserProfile> {
+    const existing = await sb().from('profiles').select('*').eq('id', user.id).maybeSingle();
+    if (existing.data) return rowToProfile(existing.data);
+    const displayName = fallbackName || user.user_metadata?.display_name || user.email?.split('@')[0] || 'Movie fan';
+    const inserted = await sb().from('profiles').upsert({
+      id: user.id,
+      email: user.email || '',
+      display_name: displayName,
+      onboarding_complete: false,
+      region: 'US',
+      taste: {},
+    }).select('*').single();
+    if (inserted.error) throw new Error(inserted.error.message);
+    return rowToProfile(inserted.data);
+  }
+
+  const backend: DataBackend = {
+    mode: 'cloud',
+
+    async init() {
+      const { data } = await sb().auth.getSession();
+      return data.session?.user ? toAuthUser(data.session.user) : null;
+    },
+
+    onAuthChange(callback) {
+      const { data } = sb().auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_OUT') callback(null);
+        else if (session?.user) callback(toAuthUser(session.user));
+      });
+      return () => data.subscription.unsubscribe();
+    },
+
+    async signUp(email: string, password: string, displayName: string): Promise<SignUpResult> {
+      validateCredentials(email, password, displayName);
+      const { data, error } = await sb().auth.signUp({
+        email: normalizeEmail(email),
+        password,
+        options: { data: { display_name: displayName.trim() } },
+      });
+      if (error) throw new Error(error.message);
+      if (!data.session || !data.user) return { user: null, needsConfirmation: true };
+      await ensureProfile(data.user, displayName.trim());
+      return { user: toAuthUser(data.user), needsConfirmation: false };
+    },
+
+    async signIn(email: string, password: string): Promise<AuthUser> {
+      if (!email.trim() || !password) throw new Error('Enter your email and password.');
+      const { data, error } = await sb().auth.signInWithPassword({ email: normalizeEmail(email), password });
+      if (error) throw new Error(error.message.includes('Invalid login') ? 'Email or password is not correct.' : error.message);
+      if (!data.user) throw new Error('Sign in failed. Try again.');
+      await ensureProfile(data.user);
+      return toAuthUser(data.user);
+    },
+
+    async signOut() {
+      const { error } = await sb().auth.signOut();
+      if (error) throw new Error(error.message);
+    },
+
+    onPasswordRecovery(callback) {
+      const { data } = sb().auth.onAuthStateChange((event) => {
+        if (event === 'PASSWORD_RECOVERY') callback();
+      });
+      return () => data.subscription.unsubscribe();
+    },
+
+    async requestPasswordReset(email) {
+      const clean = normalizeEmail(email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new Error('Enter a valid email address.');
+      const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}reset-password`;
+      const { error } = await sb().auth.resetPasswordForEmail(clean, { redirectTo });
+      if (error) throw new Error(error.message);
+    },
+
+    async updatePassword(password) {
+      if (password.length < 6) throw new Error('Use a password with at least 6 characters.');
+      const { error } = await sb().auth.updateUser({ password });
+      if (error) throw new Error(error.message);
+    },
+
+    async updateEmail(email) {
+      const clean = normalizeEmail(email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new Error('Enter a valid email address.');
+      const { data, error } = await sb().auth.updateUser({ email: clean });
+      if (error) throw new Error(error.message);
+      const needsConfirmation = Boolean(data.user && data.user.email !== clean);
+      if (!needsConfirmation && data.user) {
+        await sb().from('profiles').update({ email: clean, updated_at: new Date().toISOString() }).eq('id', data.user.id);
+      }
+      return { needsConfirmation };
+    },
+
+    async signOutAll() {
+      const { error } = await sb().auth.signOut({ scope: 'global' });
+      if (error) throw new Error(error.message);
+    },
+
+    async deleteAccount() {
+      const { error } = await sb().rpc('delete_my_account');
+      if (error) throw new Error(error.message);
+      await sb().auth.signOut();
+    },
+
+    async getProfile(userId) {
+      const { data, error } = await sb().from('profiles').select('*').eq('id', userId).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (data) return rowToProfile(data);
+      const { data: authData } = await sb().auth.getUser();
+      if (!authData.user) throw new Error('Profile not found. Sign in again.');
+      return ensureProfile(authData.user);
+    },
+
+    async updateProfile(userId, patch) {
+      const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (patch.displayName !== undefined) row.display_name = patch.displayName.trim();
+      if (patch.onboardingComplete !== undefined) row.onboarding_complete = patch.onboardingComplete;
+      if (patch.region !== undefined) row.region = patch.region;
+      if (patch.taste !== undefined) row.taste = normalizeTaste(patch.taste);
+      if (patch.email !== undefined) row.email = normalizeEmail(patch.email);
+      const { data, error } = await sb().from('profiles').update(row).eq('id', userId).select('*').single();
+      if (error) throw new Error(error.message);
+      return rowToProfile(data);
+    },
+
+    async getCoupleForUser(userId) {
+      const { data, error } = await sb().from('couples').select('*')
+        .or(`member_a.eq.${userId},member_b.eq.${userId}`).limit(1).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ? rowToCouple(data) : null;
+    },
+
+    async updateCouple(coupleId, patch) {
+      const row: Record<string, unknown> = {};
+      if (patch.sharedWatchlist !== undefined) row.shared_watchlist = patch.sharedWatchlist;
+      if (patch.jointWatched !== undefined) row.joint_watched = patch.jointWatched;
+      if (patch.successful !== undefined) row.successful = patch.successful;
+      const { data, error } = await sb().from('couples').update(row).eq('id', coupleId).select('*').single();
+      if (error) throw new Error(error.message);
+      return rowToCouple(data);
+    },
+
+    async createInvite(userId) {
+      let couple = await backend.getCoupleForUser(userId);
+      if (couple && couple.memberIds.length >= 2) throw new Error('You already have a partner connected.');
+      if (!couple) {
+        const { data, error } = await sb().from('couples').insert({ member_a: userId, created_by: userId }).select('*').single();
+        if (error) throw new Error(error.message);
+        couple = rowToCouple(data);
+      }
+      await sb().from('couple_invites').delete().eq('couple_id', couple.id).eq('inviter_id', userId);
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const code = makeRoomCode();
+        const { error } = await sb().from('couple_invites').insert({
+          code, couple_id: couple.id, inviter_id: userId,
+          expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        });
+        if (!error) return code;
+        if (!/duplicate|unique/i.test(error.message)) throw new Error(error.message);
+      }
+      throw new Error('Could not create an invite code. Try again.');
+    },
+
+    async joinCoupleByCode(_userId, code) {
+      const clean = code.trim().toUpperCase();
+      if (clean.length < 4) throw new Error('Enter the full invite code.');
+      const { error } = await sb().rpc('join_couple_with_code', { p_code: clean });
+      if (error) {
+        const message = error.message.includes('own invite') ? 'That is your own invite code. Ask your partner for theirs.'
+          : error.message.includes('already been used') ? 'This invite code has already been used.'
+          : error.message.includes('already have a partner') ? 'You already have a partner connected.'
+          : error.message.includes('not valid') || error.message.includes('expired') ? 'That invite code is not valid or has expired.'
+          : error.message;
+        throw new Error(message);
+      }
+      const couple = await backend.getCoupleForUser(_userId);
+      if (!couple) throw new Error('Could not load your couple profile.');
+      return couple;
+    },
+
+    async listSessions(_userId) {
+      const { data, error } = await sb().from('sessions').select('*').order('updated_at', { ascending: false }).limit(60);
+      if (error) throw new Error(error.message);
+      return (data || []).map(rowToSession);
+    },
+
+    async getSession(id) {
+      const { data, error } = await sb().from('sessions').select('*').eq('id', id).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ? rowToSession(data) : null;
+    },
+
+    async getSessionByCode(code) {
+      const clean = code.trim().toUpperCase();
+      if (!clean) return null;
+      const { data, error } = await sb().from('sessions').select('*').eq('code', clean).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ? rowToSession(data) : null;
+    },
+
+    async createSession(session) {
+      const { data, error } = await sb().from('sessions').insert(sessionToRow(session)).select('*').single();
+      if (error) throw new Error(error.message);
+      return rowToSession(data);
+    },
+
+    async updateSession(id, patch) {
+      const row = patchToRow(patch);
+      row.updated_at = patch.updatedAt || new Date().toISOString();
+      const { data, error } = await sb().from('sessions').update(row).eq('id', id).select('*').single();
+      if (error) throw new Error(error.message);
+      return rowToSession(data);
+    },
+
+    async addSwipe(sessionId, swipe: SwipeRecord & { userId: string }) {
+      const { error } = await sb().rpc('session_add_swipe', { p_session_id: sessionId, p_swipe: swipe });
+      if (error) throw new Error(error.message);
+      return backend.getSession(sessionId);
+    },
+
+    async removeSwipe(sessionId, userId, movieId) {
+      const { error } = await sb().rpc('session_remove_swipe', { p_session_id: sessionId, p_user_id: userId, p_movie_id: movieId });
+      if (error) throw new Error(error.message);
+      return backend.getSession(sessionId);
+    },
+
+    async syncSameDeviceTaste(sessionId, userId, taste) {
+      const { error } = await sb().rpc('session_sync_partner_taste', { p_session_id: sessionId, p_user_id: userId, p_taste: normalizeTaste(taste) });
+      if (error) throw new Error(error.message);
+    },
+
+    subscribeSession(sessionId, callback) {
+      const channel = sb().channel(`session-${sessionId}-${Math.random().toString(36).slice(2)}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, () => callback())
+        .subscribe();
+      return () => { void sb().removeChannel(channel); };
+    },
+
+    subscribeUser() {
+      // The app refreshes couple and session lists on focus and on a short interval.
+      return () => undefined;
+    },
+  };
+
+  return backend;
+}

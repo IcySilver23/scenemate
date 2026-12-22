@@ -1,0 +1,299 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { ArrowRight, Eye, EyeOff, HeartHandshake, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { Logo } from '../components/Logo';
+import { ErrorBanner, Spinner } from '../components/Ui';
+import { getSeedMovies, imageUrl } from '../lib/movieService';
+
+function takeRedirect(): string | null {
+  try {
+    const target = sessionStorage.getItem('scenemate.redirect');
+    sessionStorage.removeItem('scenemate.redirect');
+    return target;
+  } catch {
+    return null;
+  }
+}
+
+function HeroPosters() {
+  const movies = useMemo(() => {
+    const all = getSeedMovies();
+    const titles = ['Inception', 'Eternal Sunshine of the Spotless Mind', 'Parasite', 'Spirited Away', 'La La Land', 'Arrival'];
+    return titles.map((t) => all.find((m) => m.title === t)).filter(Boolean) as ReturnType<typeof getSeedMovies>;
+  }, []);
+  const [a, b, c] = movies;
+  if (!a || !b || !c) return null;
+  return (
+    <div className="relative mx-auto h-[430px] w-full max-w-[520px] select-none sm:h-[520px] lg:h-[590px]" aria-hidden="true">
+      <div className="absolute left-1/2 top-1/2 h-[360px] w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand/20 blur-[100px] sm:h-[440px] sm:w-[440px]" />
+      <div className="absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-[20%] -translate-y-[30%] rounded-full bg-plum/20 blur-[100px]" />
+
+      <motion.div
+        className="absolute left-[4%] top-[12%] w-[43%] max-w-[220px] overflow-hidden rounded-[1.6rem] border border-white/10 shadow-[0_30px_70px_-20px_rgba(0,0,0,.9)]"
+        initial={{ opacity: 0, y: 30, rotate: -12 }}
+        animate={{ opacity: 1, y: 0, rotate: -11 }}
+        transition={{ delay: 0.15, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
+      >
+        <img src={imageUrl(a.posterPath, 'w500')} alt="" className="aspect-[2/3] w-full object-cover" />
+      </motion.div>
+
+      <motion.div
+        className="absolute right-[3%] top-[20%] w-[42%] max-w-[214px] overflow-hidden rounded-[1.6rem] border border-white/10 opacity-90 shadow-[0_30px_70px_-20px_rgba(0,0,0,.9)]"
+        initial={{ opacity: 0, y: 30, rotate: 13 }}
+        animate={{ opacity: 0.92, y: 0, rotate: 12 }}
+        transition={{ delay: 0.3, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
+      >
+        <img src={imageUrl(b.posterPath, 'w500')} alt="" className="aspect-[2/3] w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-canvas/70 to-transparent" />
+      </motion.div>
+
+      <motion.div
+        className="absolute left-1/2 top-[6%] z-10 w-[50%] max-w-[256px] overflow-hidden rounded-[1.8rem] border border-white/15 shadow-[0_44px_90px_-22px_rgba(0,0,0,.95)]"
+        initial={{ opacity: 0, y: 40, x: '-50%', rotate: 2 }}
+        animate={{ opacity: 1, y: 0, x: '-50%', rotate: 2.5 }}
+        transition={{ delay: 0.05, duration: 0.9, ease: [0.2, 0.8, 0.2, 1] }}
+      >
+        <img src={imageUrl(c.backdropPath || c.posterPath, c.backdropPath ? 'w780' : 'w500')} alt="" className={`w-full object-cover ${c.backdropPath ? 'aspect-[3/4]' : 'aspect-[2/3]'}`} />
+        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/25 to-transparent" />
+        <div className="absolute inset-x-4 bottom-4">
+          <span className="badge badge-brand mb-2"><Sparkles size={11} /> Tonight’s pick</span>
+          <p className="font-display text-2xl font-medium leading-none tracking-[-0.02em] text-cream">{c.title}</p>
+          <p className="mt-1.5 text-[11px] font-medium text-cream/60">{c.year} · {c.genres.slice(0, 2).join(' · ')}</p>
+        </div>
+      </motion.div>
+
+      <motion.div
+        className="glass absolute bottom-[7%] left-[6%] z-20 flex items-center gap-3 rounded-2xl px-3.5 py-3 shadow-2xl sm:bottom-[10%]"
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.55, duration: 0.6 }}
+      >
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand/20 text-brand"><HeartHandshake size={17} /></span>
+        <div>
+          <p className="text-[11px] font-bold text-cream">A match for both of you</p>
+          <p className="text-[10px] text-muted">88% predicted fit · 142 min</p>
+        </div>
+      </motion.div>
+
+      <motion.div
+        className="glass absolute bottom-[22%] right-[1%] z-20 hidden items-center gap-2.5 rounded-2xl px-3.5 py-2.5 shadow-2xl sm:flex"
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.7, duration: 0.6 }}
+      >
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-plum/20 text-plum"><Wand2 size={15} /></span>
+        <div>
+          <p className="text-[11px] font-bold text-cream">Learning as you swipe</p>
+          <p className="text-[10px] text-muted">Every choice reshapes the queue</p>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+export function LandingPage() {
+  const { signIn, signUp, requestPasswordReset, enterDemoCouple, backendMode, notify } = useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signup');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState<'form' | 'demo' | null>(null);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError('');
+    setInfo('');
+    setBusy('form');
+    try {
+      if (mode === 'forgot') {
+        await requestPasswordReset(email);
+        setInfo('If an account exists for that email, a reset link is on its way. Check your inbox.');
+        setMode('signin');
+        return;
+      }
+      const redirect = takeRedirect();
+      if (mode === 'signup') {
+        const result = await signUp(email, password, name);
+        if (result.needsConfirmation) {
+          setInfo('Check your inbox to confirm your email, then sign in here.');
+          setMode('signin');
+        } else {
+          navigate('/onboarding', { replace: true });
+        }
+      } else {
+        const result = await signIn(email, password);
+        const target = redirect || (result.profile.onboardingComplete ? '/' : '/onboarding');
+        navigate(target, { replace: true });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDemo() {
+    setError('');
+    setBusy('demo');
+    try {
+      const redirect = takeRedirect();
+      await enterDemoCouple();
+      navigate(redirect || '/', { replace: true });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Demo mode is not available.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function switchMode(next: 'signin' | 'signup' | 'forgot') {
+    setMode(next);
+    setError('');
+    setInfo('');
+  }
+
+  // Keep the location read so a redirect param in the URL is respected even when sessionStorage is blocked.
+  const urlRedirect = new URLSearchParams(location.search).get('next');
+  if (urlRedirect) {
+    try { sessionStorage.setItem('scenemate.redirect', urlRedirect); } catch { /* ignore */ }
+  }
+
+  return (
+    <div className="app-shell relative overflow-hidden">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-48 top-[-180px] h-[520px] w-[520px] rounded-full bg-brand/[0.09] blur-[130px]" />
+        <div className="absolute right-[-160px] top-[20%] h-[460px] w-[460px] rounded-full bg-plum/[0.1] blur-[130px]" />
+      </div>
+
+      <div className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-[1320px] flex-col px-5 py-6 sm:px-8 lg:px-12">
+        <header className="flex items-center justify-between">
+          <Logo />
+          <span className="badge badge-amber hidden sm:inline-flex">{backendMode === 'demo' ? 'Local demo mode' : 'Cloud sync enabled'}</span>
+        </header>
+
+        <main className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-14 lg:py-8">
+          <div className="max-w-[590px]">
+            <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+              <p className="eyebrow mb-5">Movie nights, decided together</p>
+              <h1 className="font-display text-balance text-[2.9rem] font-medium leading-[0.98] tracking-[-0.038em] text-cream sm:text-[3.7rem] lg:text-[4.15rem]">
+                Stop scrolling.<br />
+                <span className="text-brand">Start watching</span> together.
+              </h1>
+              <p className="mt-6 max-w-[490px] text-[0.98rem] leading-relaxed text-muted sm:text-[1.04rem]">
+                SceneMate learns what each of you loves, adapts after every swipe, and finds the one film you will both say yes to. No endless debate. No compromise picks.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2.5 text-[12px] font-semibold text-cream/80">
+                <span className="inline-flex items-center gap-1.5"><Sparkles size={14} className="text-brand" /> Learns both tastes</span>
+                <span className="inline-flex items-center gap-1.5"><Wand2 size={14} className="text-plum" /> Adapts every swipe</span>
+                <span className="inline-flex items-center gap-1.5"><Play size={14} className="text-mint" /> Decides in 10–25 swipes</span>
+              </div>
+            </motion.div>
+
+            <motion.div className="mt-8 max-w-[440px]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.6 }}>
+              <div className="panel p-5 sm:p-6">
+                <div className="mb-5 grid grid-cols-2 rounded-full border border-white/[0.07] bg-black/25 p-1">
+                  <button type="button" onClick={() => switchMode('signup')} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signup' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
+                    Create account
+                  </button>
+                  <button type="button" onClick={() => switchMode('signin')} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signin' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
+                    Sign in
+                  </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-3.5">
+                  {mode === 'signup' && (
+                    <div>
+                      <label htmlFor="auth-name" className="field-label">Your name</label>
+                      <input id="auth-name" className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex" autoComplete="given-name" maxLength={40} required />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="auth-email" className="field-label">Email</label>
+                    <input id="auth-email" className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+                  </div>
+                  {mode === 'forgot' && (
+                    <p className="text-[12.5px] leading-relaxed text-muted">Enter your account email. We will send you a link to choose a new password.</p>
+                  )}
+                  {mode !== 'forgot' && (
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="auth-password" className="field-label">Password</label>
+                      {mode === 'signin' && backendMode === 'cloud' && (
+                        <button type="button" onClick={() => switchMode('forgot')} className="mb-1 text-[11px] font-semibold text-brand-soft hover:text-brand">Forgot password?</button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="auth-password"
+                        className="field !pr-12"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                        minLength={6}
+                        required
+                      />
+                      <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-faint hover:text-cream" aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                        {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                      </button>
+                    </div>
+                  </div>
+                  )}
+
+                  {error && <ErrorBanner message={error} />}
+                  {info && <div className="notice border-mint/25 bg-mint/10 text-mint">{info}</div>}
+
+                  <button type="submit" className="btn btn-primary btn-lg btn-block !mt-5" disabled={busy !== null}>
+                    {busy === 'form' ? <Spinner className="h-4 w-4" /> : mode === 'signup' ? <Sparkles size={17} /> : mode === 'forgot' ? <Mail size={17} /> : <ArrowRight size={17} />}
+                    {mode === 'signup' ? 'Create my account' : mode === 'forgot' ? 'Send reset link' : 'Sign in'}
+                  </button>
+                </form>
+
+                {mode === 'forgot' && (
+                  <button type="button" onClick={() => switchMode('signin')} className="mt-3 w-full text-center text-[12px] font-semibold text-muted hover:text-cream">Back to sign in</button>
+                )}
+
+                {backendMode === 'demo' && (
+                  <>
+                    <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
+                      <span className="divider flex-1" /> or look around first <span className="divider flex-1" />
+                    </div>
+                    <button type="button" onClick={handleDemo} className="btn btn-secondary btn-block" disabled={busy !== null}>
+                      {busy === 'demo' ? <Spinner className="h-4 w-4" /> : <HeartHandshake size={16} className="text-brand" />}
+                      Explore a demo couple
+                    </button>
+                    <p className="mt-3 text-center text-[11px] leading-relaxed text-faint">
+                      Demo partner sign-in for a second tab: <span className="text-muted">demo.sam@scenemate.app</span> · <span className="text-muted">scenemate-demo</span>
+                    </p>
+                  </>
+                )}
+                {backendMode === 'cloud' && (
+                  <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-faint">
+                    <Mail size={12} /> Your account, tastes and sessions sync through Supabase.
+                  </p>
+                )}
+              </div>
+            </motion.div>
+          </div>
+
+          <div className="hidden sm:block">
+            <HeroPosters />
+          </div>
+        </main>
+
+        <footer className="flex flex-col items-center justify-between gap-2 border-t border-white/[0.06] pt-5 text-[11px] leading-relaxed text-faint sm:flex-row">
+          <span>Real movie metadata and artwork from TMDB. SceneMate is not endorsed or certified by TMDB.</span>
+          <span>{backendMode === 'demo' ? 'Demo mode stores data only in this browser.' : 'Cloud mode · row-level security enabled'}</span>
+        </footer>
+      </div>
+    </div>
+  );
+}
