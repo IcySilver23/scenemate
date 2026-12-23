@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSession } from '../hooks/useSession';
+import { usePresenceHeartbeat } from '../hooks/usePresenceHeartbeat';
 import { MoviePoster, Backdrop } from '../components/MoviePoster';
 import { ProviderChips } from '../components/ProviderChips';
 import { TrailerModal } from '../components/MovieBits';
@@ -15,7 +16,8 @@ import { REJECT_REASONS, featureLabel } from '../lib/constants';
 import { buildSessionResult, evaluateCompletion, participantIds, remainingForUser, type RankOutput, type RankParams } from '../lib/recommendation';
 import { describeMood, formatRuntime } from '../lib/moodParser';
 import { getSeedMovies, imageUrl, posterUrl } from '../lib/movieService';
-import { formatShortDate, percentage, timeAgo } from '../lib/format';
+import { formatShortDate, percentage } from '../lib/format';
+import { isPresenceOnline, lastSeenText } from '../lib/presence';
 
 type SwipeDirection = 'left' | 'right' | 'up';
 
@@ -155,7 +157,7 @@ export function SwipePage() {
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
-    user, profile, partner, couple, engineCatalog, region, submitSwipe, undoLastSwipe, finalizeSession, updateSession, notify,
+    user, profile, partner, couple, engineCatalog, region, submitSwipe, undoLastSwipe, finalizeSession, getSession, updateSession, notify,
   } = useApp();
 
   const [submitting, setSubmitting] = useState(false);
@@ -167,13 +169,23 @@ export function SwipePage() {
   const [reasonScope, setReasonScope] = useState<ReasonScope>('session');
   const [trailerMovie, setTrailerMovie] = useState<Movie | null>(null);
   const [infoMovie, setInfoMovie] = useState<Movie | null>(null);
-  const [sameDeviceActor, setSameDeviceActor] = useState<string | null>(null);
+  const [sameDeviceActor, setSameDeviceActor] = useState<string | null>(() => {
+    try { return id ? sessionStorage.getItem(`scenemate.sameDeviceTurn.${id}`) : null; } catch { return null; }
+  });
   const [actionError, setActionError] = useState('');
-  const [, setTick] = useState(0);
   const submittingRef = useRef(false);
   const finalizingRef = useRef(false);
-  const sessionRef = useRef<MovieSession | null>(null);
-  sessionRef.current = session;
+
+  usePresenceHeartbeat({
+    sessionId: id,
+    userId: user?.id,
+    session,
+    active: session?.status === 'swiping',
+    blocked: () => submittingRef.current || finalizingRef.current,
+    getSession,
+    updateSession,
+    onSaved: (saved) => { if (!submittingRef.current) setSession(saved); },
+  });
 
   const isSolo = session?.mode === 'solo';
   const isSameDevice = session?.mode === 'same_device';
@@ -234,7 +246,12 @@ export function SwipePage() {
   const firstName = (uid: string) => (participantNames[uid] || 'They').split(' ')[0];
   const otherId = session?.memberIds.find((uid) => uid !== actor);
   const otherParticipant = otherId ? session?.participants?.[otherId] : undefined;
-  const partnerOnline = Boolean(otherParticipant && Date.now() - otherParticipant.lastSeenAt < 45000);
+  const partnerOnline = isPresenceOnline(otherParticipant);
+  const partnerPresence = lastSeenText(otherParticipant);
+  const passDevice = (nextActorId: string) => {
+    setSameDeviceActor(nextActorId);
+    try { if (id) sessionStorage.setItem(`scenemate.sameDeviceTurn.${id}`, nextActorId); } catch { /* ignore */ }
+  };
   const minSwipes = isSolo ? 8 : 10;
   const ids = session ? participantIds(session) : [];
   const totalCount = ids.reduce((sum, uid) => sum + (counts[uid] || 0), 0);
@@ -249,25 +266,6 @@ export function SwipePage() {
     if (session.status === 'lobby') navigate(`/night/${session.id}/lobby`, { replace: true });
     else if (['ready', 'revealed', 'needs_choice', 'confirmed'].includes(session.status)) navigate(`/night/${session.id}/reveal`, { replace: true });
   }, [session, navigate]);
-
-  // Presence heartbeat while the deck is open.
-  useEffect(() => {
-    if (!id || !user || !session) return;
-    const touch = () => {
-      const cur = sessionRef.current;
-      if (!cur || cur.status !== 'swiping' || submittingRef.current) return;
-      const mine = cur.participants?.[user.id];
-      if (!mine) return;
-      if (Date.now() - mine.lastSeenAt < 10000) return;
-      const participants = { ...cur.participants, [user.id]: { ...mine, lastSeenAt: Date.now() } };
-      void updateSession(id, { participants }).then((saved) => { if (sessionRef.current?.id === saved.id && !submittingRef.current) setSession(saved); }).catch(() => undefined);
-    };
-    touch();
-    const interval = window.setInterval(touch, 12000);
-    const tick = window.setInterval(() => setTick((t) => t + 1), 8000);
-    return () => { window.clearInterval(interval); window.clearInterval(tick); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, user, session?.id]);
 
   // Intelligent completion check after every swipe or profile update.
   useEffect(() => {
@@ -490,7 +488,9 @@ export function SwipePage() {
               ) : (
                 <>
                   <span className={`h-1.5 w-1.5 rounded-full ${partnerOnline ? 'bg-mint' : 'bg-amber'}`} />
-                  {partnerOnline ? `${displayNameFor(otherId)} is swiping too` : `Waiting for ${displayNameFor(otherId)}`}
+                  <span title={partnerOnline ? 'Online now' : partnerPresence}>
+                    {partnerOnline ? `${displayNameFor(otherId)} is online` : `${displayNameFor(otherId)} is offline`}
+                  </span>
                 </>
               )}
             </p>
@@ -572,7 +572,7 @@ export function SwipePage() {
                           : `${displayNameFor(otherId)} still has films to review. The result appears for both of you as soon as the room is ready.`}
                     </p>
                     {isSameDevice && otherHasCards && otherId && (
-                      <button type="button" onClick={() => setSameDeviceActor(otherId)} className="btn btn-primary mt-5"><RotateCcw size={15} /> Pass device to {displayNameFor(otherId)}</button>
+                      <button type="button" onClick={() => passDevice(otherId)} className="btn btn-primary mt-5"><RotateCcw size={15} /> Pass device to {displayNameFor(otherId)}</button>
                     )}
                     {!isSameDevice && !isSolo && (
                       <button type="button" onClick={() => void handleEarlyFinish()} disabled={submitting || finalizing} className="btn btn-primary mt-5"><Sparkles size={15} /> Decide now with current signal</button>
@@ -591,7 +591,7 @@ export function SwipePage() {
           {isSameDevice && otherId && (
             <button
               type="button"
-              onClick={() => setSameDeviceActor(otherId)}
+              onClick={() => passDevice(otherId)}
               className="mx-auto mb-2.5 flex items-center gap-2 rounded-full border border-plum/30 bg-plum/10 px-3.5 py-2 text-[11.5px] font-bold text-plum transition-colors hover:bg-plum/20"
             >
               <RotateCcw size={13} /> Pass device to {displayNameFor(otherId)}

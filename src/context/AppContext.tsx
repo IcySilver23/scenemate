@@ -414,7 +414,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       participants[id] = {
         ready: id === curUser.id,
         mood: id === curUser.id ? input.mood : { text: '', tags: [] },
-        lastSeenAt: now,
+        lastSeenAt: id === curUser.id ? now : 0,
       };
     }
     const filters: NightFilters = { ...defaultFilters(), ...input.filters };

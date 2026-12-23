@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowRight, Bookmark, Check, ChevronRight, Clock, ExternalLink, Eye, Heart, Home, Play, RefreshCw, RotateCcw, SlidersHorizontal, Sparkles, Star, Users,
+  ArrowRight, Bookmark, Check, ChevronRight, Clock, ExternalLink, Eye, Heart, Home, Play, RefreshCw, RotateCcw, SlidersHorizontal, Sparkles, Star, Users, Wifi, WifiOff,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSession } from '../hooks/useSession';
+import { usePresenceHeartbeat } from '../hooks/usePresenceHeartbeat';
 import { Logo, LogoMark } from '../components/Logo';
 import { MoviePoster, Backdrop } from '../components/MoviePoster';
 import { ProviderChips } from '../components/ProviderChips';
@@ -19,6 +20,7 @@ import {
 } from '../lib/recommendation';
 import { getMovieFeatures } from '../lib/features';
 import { formatRuntime, formatShortDate, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
+import { isPresenceOnline, lastSeenText } from '../lib/presence';
 import { moodFeatures, moodLabel } from '../lib/moodParser';
 import { getSeedMovies, refreshMovieProviders } from '../lib/movieService';
 
@@ -131,7 +133,7 @@ export function RevealPage() {
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
     user, profile, partner, couple, engineCatalog, region, movieSource, rememberMovie,
-    confirmSelection, chooseMovie, resetSessionToSwiping, updateSession, markWatched, rateMovie, toggleWatchlist, notify,
+    confirmSelection, chooseMovie, resetSessionToSwiping, getSession, updateSession, markWatched, rateMovie, toggleWatchlist, notify,
   } = useApp();
 
   const [confirming, setConfirming] = useState(false);
@@ -214,6 +216,20 @@ export function RevealPage() {
   const confirmActorName = confirmActorProfile?.displayName.split(' ')[0] || 'You';
   const confirmActorIsMe = confirmActorId === user?.id;
   const sameDeviceOtherName = session?.memberIds.filter((uid) => uid !== confirmActorId).map((uid) => resolveProfile(uid)?.displayName.split(' ')[0] || 'Partner')[0] || 'the other person';
+  const partnerParticipant = partnerId ? session?.participants?.[partnerId] : undefined;
+  const partnerOnline = isPresenceOnline(partnerParticipant);
+  const partnerConfirmed = Boolean(partnerId && (session?.confirmations || []).includes(partnerId));
+
+  usePresenceHeartbeat({
+    sessionId: id,
+    userId: user?.id,
+    session,
+    active: Boolean(session && ['ready', 'revealed', 'needs_choice'].includes(session.status)),
+    blocked: () => confirming,
+    getSession,
+    updateSession,
+    onSaved: setSession,
+  });
 
   // Curtain intro: play once per user and room.
   useEffect(() => {
@@ -662,6 +678,19 @@ export function RevealPage() {
               )}
               <button type="button" onClick={() => { setTrailerOpen(true); }} className="btn btn-secondary btn-lg"><Play size={16} /> Watch trailer</button>
             </div>
+            {isCoupleMode && partnerId && !allConfirmed && (
+              <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={`${partnerName} status`}>
+                <span className={`badge ${partnerOnline ? 'badge-mint' : '!bg-white/[0.06] text-faint'}`}>
+                  {partnerOnline ? <Wifi size={11} /> : <WifiOff size={11} />}
+                  {partnerOnline ? `${partnerName} is online` : `${partnerName} is offline`}
+                </span>
+                <span className={`badge ${partnerConfirmed ? 'badge-mint' : '!bg-white/[0.06] text-muted'}`}>
+                  {partnerConfirmed ? <Check size={11} /> : <Clock size={11} />}
+                  {partnerConfirmed ? `${partnerName} confirmed` : `${partnerName} has not confirmed yet`}
+                </span>
+                {!partnerOnline && <span className="text-[11px] text-faint">{lastSeenText(partnerParticipant)}</span>}
+              </div>
+            )}
             {iConfirmed && isCoupleMode && !allConfirmed && (
               <p className="mt-2.5 text-[12px] leading-relaxed text-muted">You’re in. {partnerName} needs to tap “Let’s watch it” on their device. This page updates automatically.</p>
             )}

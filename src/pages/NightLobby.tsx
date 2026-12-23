@@ -5,15 +5,13 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSession } from '../hooks/useSession';
+import { usePresenceHeartbeat } from '../hooks/usePresenceHeartbeat';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Modal, SectionHeader, Spinner } from '../components/Ui';
 import { parseMoodText, describeMood, formatRuntime } from '../lib/moodParser';
 import { CONTENT_LEVELS, GENRES, defaultFilters } from '../lib/constants';
-import { appUrl, timeAgo } from '../lib/format';
+import { appUrl } from '../lib/format';
+import { isPresenceOnline, lastSeenText, presenceDetail } from '../lib/presence';
 import type { MovieSession, NightFilters, ParticipantState } from '../types';
-
-function isOnline(p: ParticipantState | undefined): boolean {
-  return Boolean(p && Date.now() - p.lastSeenAt < 40000);
-}
 
 function mergeMoodIntoFilters(filters: NightFilters, text: string): NightFilters {
   const parsed = parseMoodText(text);
@@ -28,7 +26,7 @@ export function NightLobbyPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
-  const { user, profile, partner, updateSession, notify } = useApp();
+  const { user, profile, partner, getSession, updateSession, notify } = useApp();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingMood, setSavingMood] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -36,11 +34,18 @@ export function NightLobbyPage() {
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [prefsDraft, setPrefsDraft] = useState<NightFilters>(() => defaultFilters());
   const [actionError, setActionError] = useState('');
-  const [, setTick] = useState(0);
   const initialized = useRef(false);
   const startingRef = useRef(false);
-  const sessionRef = useRef<MovieSession | null>(null);
-  sessionRef.current = session;
+
+  usePresenceHeartbeat({
+    sessionId: id,
+    userId: user?.id,
+    session,
+    active: session?.status === 'lobby',
+    getSession,
+    updateSession,
+    onSaved: setSession,
+  });
 
   // Initialize mood drafts from the session once.
   useEffect(() => {
@@ -51,25 +56,6 @@ export function NightLobbyPage() {
     setDrafts(next);
     setPrefsDraft({ ...defaultFilters(), ...session.filters });
   }, [session]);
-
-  // Heartbeat so the other person can see that you are in the room.
-  useEffect(() => {
-    if (!id || !user || !session) return;
-    const touch = () => {
-      const cur = sessionRef.current;
-      if (!cur || cur.status !== 'lobby') return;
-      const mine = cur.participants?.[user.id];
-      if (!mine) return;
-      if (Date.now() - mine.lastSeenAt < 10000) return;
-      const participants = { ...cur.participants, [user.id]: { ...mine, lastSeenAt: Date.now() } };
-      void updateSession(id, { participants }).then((saved) => { if (sessionRef.current?.id === saved.id) setSession(saved); }).catch(() => undefined);
-    };
-    touch();
-    const interval = window.setInterval(touch, 12000);
-    const tick = window.setInterval(() => setTick((t) => t + 1), 8000);
-    return () => { window.clearInterval(interval); window.clearInterval(tick); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, user, session?.id]);
 
   // When everyone is ready in a two-device room, open the swipe page.
   useEffect(() => {
@@ -129,7 +115,37 @@ export function NightLobbyPage() {
   const parsedMyMood = parseMoodText(myDraft);
   const bothReady = Boolean(myParticipant?.ready && partnerParticipant?.ready);
   const myReady = Boolean(myParticipant?.ready);
-  const partnerOnline = isOnline(partnerParticipant);
+  const partnerOnline = isPresenceOnline(partnerParticipant);
+  const partnerReady = Boolean(partnerParticipant?.ready);
+  const partnerHasBeenHere = Boolean(partnerParticipant?.lastSeenAt);
+  const lobbyTitle = isSolo
+    ? 'Your room is ready.'
+    : isSameDevice
+      ? 'Settle in together.'
+      : bothReady
+        ? 'Both of you are in.'
+        : !partnerOnline
+          ? (partnerHasBeenHere ? `Waiting for ${partnerName} to come back.` : `Waiting for ${partnerName} to join.`)
+          : partnerReady && !myReady
+            ? `${partnerName} is ready. Your turn.`
+            : myReady && !partnerReady
+              ? `Waiting for ${partnerName} to get ready.`
+              : 'Waiting for both of you to get ready.';
+  const lobbyDescription = isSolo
+    ? 'Take a breath, then start swiping. Every choice updates the queue.'
+    : isSameDevice
+      ? 'Add a mood note for each of you if you like, then pass the phone back and forth while you swipe.'
+      : bothReady
+        ? 'Opening the swipe deck for both of you now.'
+        : !partnerOnline
+          ? partnerHasBeenHere
+            ? `${partnerName} is offline right now. The room is saved with everyone’s ready state. When ${partnerName} reopens this page, the room picks up where you left off.`
+            : `Share the room code or link below. Once ${partnerName} opens the room, you will see them come online.`
+          : partnerReady && !myReady
+            ? `${partnerName} is online and ready. Mark yourself ready below and the swipe deck opens for both of you.`
+            : myReady && !partnerReady
+              ? `${partnerName} is online. The room starts as soon as ${partnerName} marks ready.`
+              : 'You are both online. Mark yourself ready below and the room starts.';
 
   async function saveMood(ready: boolean) {
     if (!session || !user) return;
@@ -210,17 +226,22 @@ export function NightLobbyPage() {
       <div className="mb-7 max-w-[680px]">
         <p className="eyebrow mb-2">Movie night lobby</p>
         <h1 className="font-display text-balance text-[2.2rem] font-medium leading-[1.03] tracking-[-0.03em] text-cream sm:text-[2.8rem]">
-          {isSolo ? 'Your room is ready.' : bothReady ? 'Both of you are in.' : isSameDevice ? 'Settle in together.' : `Waiting for ${partnerName} to join.`}
+          {lobbyTitle}
         </h1>
-        <p className="mt-3 text-[0.94rem] leading-relaxed text-muted">
-          {isSolo
-            ? 'Take a breath, then start swiping. Every choice updates the queue.'
-            : isSameDevice
-              ? 'Add a mood note for each of you if you like, then pass the phone back and forth while you swipe.'
-              : bothReady
-                ? 'Opening the swipe deck for both of you now.'
-                : 'Share the room code or link below. Once your partner opens the room and marks ready, swiping starts for both of you.'}
-        </p>
+        <p className="mt-3 text-[0.94rem] leading-relaxed text-muted">{lobbyDescription}</p>
+        {!isSolo && !isSameDevice && (
+          <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={`${partnerName} status`}>
+            <span className={`badge ${partnerOnline ? 'badge-mint' : '!bg-white/[0.06] text-faint'}`}>
+              {partnerOnline ? <Wifi size={11} /> : <WifiOff size={11} />}
+              {partnerOnline ? `${partnerName} is online` : `${partnerName} is offline`}
+            </span>
+            <span className={`badge ${partnerReady ? 'badge-mint' : '!bg-white/[0.06] text-muted'}`}>
+              {partnerReady ? <Check size={11} /> : <Clock size={11} />}
+              {partnerReady ? `${partnerName} is ready` : `${partnerName} is not ready`}
+            </span>
+            {!partnerOnline && <span className="text-[11.5px] text-faint">{lastSeenText(partnerParticipant)}</span>}
+          </div>
+        )}
       </div>
 
       {actionError && <div className="mb-5"><ErrorBanner message={actionError} /></div>}
@@ -287,7 +308,7 @@ export function NightLobbyPage() {
                   const isMe = uid === user.id;
                   const p = session.participants?.[uid];
                   const name = isMe ? profile?.displayName || 'You' : partnerProfile?.displayName || 'Your partner';
-                  const online = isMe || isOnline(p);
+                  const online = isMe || isPresenceOnline(p);
                   return (
                     <div key={uid} className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5">
                       <Avatar name={name} size="md" />
@@ -295,7 +316,7 @@ export function NightLobbyPage() {
                         <p className="truncate text-[13.5px] font-bold text-cream">{name} {isMe && <span className="ml-1 text-[11px] font-semibold text-brand">you</span>}</p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-faint">
                           {online ? <Wifi size={12} className="text-mint" /> : <WifiOff size={12} />}
-                          {isMe ? 'Here now' : online ? 'Online in this room' : p?.lastSeenAt ? `Last seen ${timeAgo(new Date(p.lastSeenAt).toISOString())}` : 'Not here yet'}
+                          {isMe ? 'Here now' : presenceDetail(p)}
                           {p?.mood?.text ? <> · “{p.mood.text.slice(0, 60)}{p.mood.text.length > 60 ? '…' : ''}”</> : null}
                         </p>
                       </div>

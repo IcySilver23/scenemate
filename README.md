@@ -60,9 +60,9 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 - **Onboarding** — four-step taste setup: search and rate films you love, pick genres, storytelling styles and moods, then refine eras, language, animation, horror tolerance, pacing and more. Can be finished later.
 - **Home** — active/paused sessions, a live best-pick hero for the two of you, couple status, shared watchlist and more personalised picks.
 - **Movie Night Setup** — choose two-device, same-device or solo mode; set runtime, services (region-aware), preferred/excluded genres, release years, language, content comfort, rewatches, Surprise Me mode, a natural-language mood note, and optional per-session engine weights.
-- **Movie Night Lobby** — private room code and shareable link, partner presence/ready status, mood notes, host preference editing, and session start.
-- **Swipe** — full-screen Tinder-style deck with real poster artwork, metadata, synopsis, rating, provider chips, trailer, and touch/mouse/keyboard/button actions: pass, maybe, like, super like, watched, never, save, undo. Optional rejection reasons with session-only vs permanent scope. Partner decisions stay private during the session.
-- **Movie Reveal** — cinematic curtain intro, large backdrop and poster, metadata, trailer, providers, reasoning, shared interests, individual fit scores, confidence breakdown, two alternatives, shortlist, "Let's watch it" confirmation, alternatives, continue swiping, save and mark watched, plus post-movie rating.
+- **Movie Night Lobby** — private room code and shareable link, clear partner online/offline and ready/not-ready badges, last seen time, waiting-for-partner messages, mood notes, host preference editing, and session start. Ready state survives a refresh.
+- **Swipe** — full-screen Tinder-style deck with real poster artwork, metadata, synopsis, rating, provider chips, trailer, partner online/offline state, and touch/mouse/keyboard/button actions: pass, maybe, like, super like, watched, never, save, undo. Optional rejection reasons with session-only vs permanent scope. Partner decisions stay private during the session. The same-device turn survives a refresh.
+- **Movie Reveal** — cinematic curtain intro, large backdrop and poster, metadata, trailer, providers, partner online/offline and confirmation status, reasoning, shared interests, individual fit scores, confidence breakdown, two alternatives, shortlist, "Let's watch it" confirmation, alternatives, continue swiping, save and mark watched, plus post-movie rating. Confirmations survive a refresh.
 - **Discover** — full-catalog search, personalised "For you" row, genre browsing, trending/top-rated rows (live TMDB lists in live mode), upcoming releases in live mode, and a functional Surprise Me wildcard.
 - **Movie Details** — hero backdrop, poster, tagline, synopsis, cast/crew, keywords, regional providers, trailer, content-based "More like this", predicted fit for each partner, rating and watchlist/favorite/dislike/watched actions.
 - **Watchlist** — personal and shared lists, add/remove, move between lists, quick indicator for loved films.
@@ -72,6 +72,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 
 **Supporting behaviour**
 
+- Shared presence heartbeat (45-second online window, 12-second heartbeat, focus/visibility refresh) used by the lobby, Swipe and Reveal so partners see online/offline state without manual refreshes.
 - Optimistic preference updates with persistence and undo.
 - Post-movie ratings update the long-term taste model, disliked list / favorites, and couple "successful picks", which feeds future rankings.
 - Trailer modal (embedded YouTube when a live TMDB trailer key exists; otherwise opens a YouTube search for the title — demo seed titles have no trailer keys).
@@ -268,16 +269,17 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 
 - **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
 - **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
-- **Same-device night:** choose Same device, start from the lobby, swipe as Alex, pass the device to Sam, swipe, let SceneMate decide, skip the reveal curtain and complete both confirmations.
-- **Two-device night:** sign in as Alex on one page and Sam on a second page, start a two-device room, mark ready, swipe on both pages, reveal and confirm from both sides with live sync.
+- **Same-device night:** choose Same device, start from the lobby, swipe as Alex, pass the device to Sam, refresh and check Sam keeps the turn, swipe, let SceneMate decide, skip the reveal curtain and complete both confirmations.
+- **Two-device night:** sign in as Alex on one page and Sam on a second page, start a two-device room, check Sam shows offline/not ready and Alex shows online/ready, mark ready, swipe on both pages, reveal and confirm from both sides with live sync. Also refreshes Alex in the lobby, Swipe and Reveal and checks ready state, saved swipe, confirmation and partner presence remain.
 - **Letterboxd import:** upload a generated ZIP with ratings, watched films and watchlist entries on Profile, check the preview count, apply it, close the modal, and check the imported rating count and watchlist film.
 - **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
 
-The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
+The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
 
 - **`src/lib/recommendation.test.ts`** — weight defaults/overrides/solo normalisation; hard filters; disliked-film exclusion; ranking bounds and explanations; session-model adaptation; fairness; cold start; diversity; completion and empty-eligible handling.
 - **`src/lib/preferences.test.ts`** — swipe-to-taste side effects, undo restoration, rating-to-dislike/favorite mapping, immutability and list toggles.
 - **`src/lib/moodParser.test.ts`** — natural-language runtime limits, tags, exclusions and feature mapping.
+- **`src/lib/presence.test.ts`** — online/offline threshold, unseen partners and last-seen labels.
 - **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
 - **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
 

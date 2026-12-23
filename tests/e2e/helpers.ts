@@ -42,6 +42,12 @@ export async function signIn(page: Page, email: string, password: string): Promi
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
 }
 
+export async function setDemoSessionUser(page: Page, userId: string): Promise<void> {
+  // Local demo keeps one shared session key across tabs. Set it before a reload
+  // so the reloaded page keeps the same demo user as the other test page.
+  await page.evaluate((id) => { localStorage.setItem('scenemate.demo.session.v1', id); }, userId);
+}
+
 export async function swipeInterested(page: Page): Promise<void> {
   const button = page.getByRole('button', { name: 'Interested', exact: true });
   await expect(button).toBeEnabled();

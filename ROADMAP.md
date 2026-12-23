@@ -11,6 +11,7 @@ This is the build order for SceneMate after the first working version. Work from
 - Letterboxd import is built on Onboarding and Profile. It was checked in the browser in demo mode and in live TMDB mode (Profile, apply, undo, ambiguous picks). Matching has 21 unit tests.
 - Real watch links, provider refresh (12-hour cache), the "on my services" filter and watchlist sorting are built and deployed.
 - Automated browser tests now cover the main flows in local demo mode: `npm run test:e2e` runs six Playwright tests (sign-up, join couple, same-device night, two-device night, Letterboxd import, watchlist and rating). All six pass against a local Vite server. Live TMDB, Supabase cloud and two physical devices are still manual checks.
+- Phase 4 presence and refresh recovery are built: lobby, Swipe and Reveal show partner online/offline, ready/confirmation state and waiting messages with a shared presence heartbeat. Lobby ready state, saved swipes, reveal confirmations and the same-device turn survive a page refresh. Covered by browser tests and presence unit tests.
 
 **All-free stack (target)**
 - **Hosting:** GitHub Pages. Free for public repositories. Static files only.
@@ -104,7 +105,7 @@ Provider names are shown today, but they do not always take the user to the film
 
 Two-device nights are the core online feature. This phase makes them feel finished over long distances.
 
-- [ ] **Presence and lobby states.** Show partner online/offline, ready state, and "waiting for partner" clearly. Recover smoothly after a page refresh. (M)
+- [x] **Presence and lobby states.** Show partner online/offline, ready state, and "waiting for partner" clearly. Recover smoothly after a page refresh. (M) Done. Added `/src/lib/presence.ts`, `/src/hooks/usePresenceHeartbeat.ts` and `/src/lib/presence.test.ts`. Lobby shows partner online/offline, ready/not-ready, last seen and specific waiting messages. Swipe shows partner online/offline and keeps the same-device turn in session storage across a refresh. Reveal shows partner online/offline and confirmed/not-confirmed state and sends heartbeats. New rooms start with only the host as seen/ready. Playwright tests cover offline/online/ready/waiting states and refresh in the lobby, Swipe and Reveal.
 - [ ] **Invite links that work for new users.** If an invited person is not signed in, send them to sign in/sign up and then into the room. (M)
 - [ ] **Scheduled movie nights.** Pick a date and time, show it in both time zones, and show the next scheduled night on Home. (M)
 - [ ] **Optional notifications.** Email or web push when a partner invites you, starts a night, or confirms a film. Add only after the basic flow is solid. (L)
@@ -157,11 +158,11 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Start Phase 4 online polish: show partner online/offline and ready states, and recover smoothly after a page refresh.
-2. Make invite links work for new users so they can sign in or sign up and then enter the room.
-3. Add scheduled movie nights with date, time and time-zone display.
-4. Add room cleanup for old lobbies and unfinished nights.
-5. Add offline behavior: show a clear offline state and keep cached pages working.
+1. Make invite links work for new users so they can sign in or sign up and then enter the room.
+2. Add scheduled movie nights with date, time and time-zone display.
+3. Add room cleanup for old lobbies and unfinished nights.
+4. Add offline behavior: show a clear offline state and keep cached pages working.
+5. Add shared watchlist and ratings in real time so partner changes appear without a refresh.
 
 ---
 

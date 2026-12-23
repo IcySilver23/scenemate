@@ -3,6 +3,7 @@ import {
   dismissRevealCurtain,
   enterDemoCouple,
   finishOnboardingLater,
+  setDemoSessionUser,
   signIn,
   signOut,
   signUp,
@@ -74,6 +75,9 @@ test.describe('SceneMate browser flows', () => {
     await swipeInterested(page);
     await page.getByRole('button', { name: /Pass device to Sam/ }).click();
     await expect(page.getByText(/Sam.s turn/)).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(/\/swipe$/);
+    await expect(page.getByText(/Sam.s turn/)).toBeVisible();
     await swipeInterested(page);
 
     await page.getByRole('button', { name: /Decide now/ }).click();
@@ -101,16 +105,51 @@ test.describe('SceneMate browser flows', () => {
     await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
     await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
     const lobbyUrl = page.url();
+    const roomCode = (await page.getByRole('button', { name: 'Copy room code' }).innerText()).trim();
+
+    // Before Sam opens the room: Sam is offline and not ready; Alex is ready.
+    await expect(page.getByRole('heading', { level: 1, name: 'Waiting for Sam to join.' })).toBeVisible();
+    await expect(page.getByText('Sam is offline', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sam is not ready', { exact: true })).toBeVisible();
+    await expect(page.getByText('Not here yet', { exact: true })).toBeVisible();
+    await expect(page.getByText('You’re ready')).toBeVisible();
 
     await page2.goto(lobbyUrl);
+    await expect(page2.getByRole('heading', { level: 1, name: 'Alex is ready. Your turn.' })).toBeVisible();
+    await expect(page2.getByText('Alex is online', { exact: true })).toBeVisible();
+    await expect(page2.getByText('Alex is ready', { exact: true })).toBeVisible();
     await expect(page2.getByRole('button', { name: /I.m ready/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Waiting for Sam to get ready.' })).toBeVisible();
+    await expect(page.getByText('Sam is online', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sam is not ready', { exact: true })).toBeVisible();
+
+    // Refresh Alex's page in the lobby. Ready state, room code and presence must remain.
+    await setDemoSessionUser(page, 'demo-user-alex');
+    await page.reload();
+    await expect(page).toHaveURL(lobbyUrl);
+    await expect(page.getByRole('button', { name: 'Copy room code' })).toContainText(roomCode);
+    await expect(page.getByRole('heading', { level: 1, name: 'Waiting for Sam to get ready.' })).toBeVisible();
+    await expect(page.getByText('Sam is online', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sam is not ready', { exact: true })).toBeVisible();
+    await expect(page.getByText('You’re ready')).toBeVisible();
+
     await page2.getByRole('button', { name: /I.m ready/ }).click();
     await Promise.all([
       page.waitForURL(/\/swipe$/),
       page2.waitForURL(/\/swipe$/),
     ]);
+    await expect(page.getByText('Sam is online', { exact: true })).toBeVisible();
+    await expect(page2.getByText('Alex is online', { exact: true })).toBeVisible();
 
     await swipeInterested(page);
+    // Refresh Alex's page in the swipe deck. The saved swipe and ready state must remain.
+    await setDemoSessionUser(page, 'demo-user-alex');
+    await page.reload();
+    await expect(page).toHaveURL(/\/swipe$/);
+    await expect(page.getByRole('button', { name: 'Undo last swipe' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /Decide now/ })).toBeEnabled();
+    await expect(page.getByText('Sam is online', { exact: true })).toBeVisible();
+
     await swipeInterested(page2);
     await page.getByRole('button', { name: /Decide now/ }).click();
     await Promise.all([
@@ -120,8 +159,23 @@ test.describe('SceneMate browser flows', () => {
 
     await dismissRevealCurtain(page);
     await dismissRevealCurtain(page2);
+    await expect(page.getByText('Sam is online', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sam has not confirmed yet', { exact: true })).toBeVisible();
+    await expect(page2.getByText('Alex is online', { exact: true })).toBeVisible();
+    await expect(page2.getByText('Alex has not confirmed yet', { exact: true })).toBeVisible();
+
     await page.getByRole('button', { name: /Let.s watch it/ }).click();
     await expect(page.getByRole('button', { name: /Waiting for Sam to confirm/ })).toBeVisible();
+    await expect(page2.getByText('Alex confirmed', { exact: true })).toBeVisible();
+
+    // Refresh Alex's page after confirming. Alex stays confirmed and waits for Sam.
+    await setDemoSessionUser(page, 'demo-user-alex');
+    await page.reload();
+    await expect(page).toHaveURL(/\/reveal$/);
+    await expect(page.getByRole('button', { name: /Waiting for Sam to confirm/ })).toBeVisible();
+    await expect(page.getByText('Sam is online', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sam has not confirmed yet', { exact: true })).toBeVisible();
+
     await page2.getByRole('button', { name: /Let.s watch it/ }).click();
 
     for (const p of [page, page2]) {
