@@ -28,7 +28,7 @@ The online features are mostly written. This phase proves them with free service
 **Code status (started):** the app-side pieces are now in the repo: `worker/tmdb-proxy.js` and `worker/wrangler.toml` for the Cloudflare Worker, `.github/workflows/deploy.yml` for GitHub Pages, `VITE_TMDB_PROXY_URL` and `VITE_BASE_PATH`, the generated `404.html` route fallback, password reset at `/reset-password`, and cloud account security in Profile (change password, change email, sign out of all devices, delete account with the `delete_my_account` RPC). Remaining work needs real accounts and tokens.
 
 - [x] **Create a Supabase project on the Free plan and run `supabase/schema.sql`.** Check tables, row-level security, Realtime and all RPCs. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. (S)
-- [ ] **Protect against the Supabase pause risk.** Free projects pause after about 7 days with little database activity. You get a warning email first, and you can restore the project from the dashboard. Keep it awake by opening the dashboard or sending a few requests each day. Free projects also have no automatic backups, so add a simple data export later. (S)
+- [x] **Protect against the Supabase pause risk.** Free projects pause after about 7 days with little database activity. You get a warning email first, and you can restore the project from the dashboard. Keep it awake by opening the dashboard or sending a few requests each day. Free projects also have no automatic backups, so add a simple data export later. (S) Done. Added account data export in Profile (commit `cada4b5`) and the daily keep-alive workflow `.github/workflows/supabase-keepalive.yml`. Applied the `supabase/keepalive.sql` grant. Verified the manual workflow run passed (run `51207200811`) and the live database ping returned HTTP `200`.
 - [x] **Test two-device nights with two real accounts on two browsers.** Join by invite code, mark ready, swipe in sync, reveal, confirm from both sides, disconnect and reconnect. Fix races or stale state. (M) Done on the live site with two isolated Chrome profiles and two new Supabase accounts (commit `adeeca2` fixed session IDs to UUIDs after room creation failed with a Supabase UUID error). Passed: invite/join, ready, swipe sync, reveal, confirm from both sides and reload. Network disconnect used Chrome offline mode (browser-level, not router-level): the online swipe saved, the offline page did not update, and it caught up 587 ms after reconnect; the next swipe reached the partner in about 2.1 s. Strong-match reveal passed with two accounts that each rated 6 films: automatic reveal with no close-call banner. Note: two browsers on one computer, not two physical devices.
 - [x] **Add a free Cloudflare Worker for the TMDB proxy.** Move the allowlisted proxy logic from `api/tmdb/[...path].js` into a Worker. Store `TMDB_READ_ACCESS_TOKEN` as a Worker secret. Add a `VITE_TMDB_PROXY_URL` setting so the app calls the Worker, and keep the local dev proxy for development. Cache TMDB responses in the Worker to stay inside the free daily request limit. (M)
 - [x] **Test live TMDB mode through the Worker.** Check search, Discover rows, details, trailers, upcoming films and regional providers. (S)
@@ -157,11 +157,11 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Apply `supabase/keepalive.sql` in the Supabase SQL editor and run the “Keep Supabase active” workflow once to confirm the pause protection works.
-2. Finish Phase 1: review browser and Worker cache limits and add the missing curated demo films.
-3. Add automated browser tests for sign-up, joining a couple, same-device night, two-device night, Letterboxd import, watchlist and ratings.
-4. Run the remaining Phase 1 odd-case tests: very old and very new films, documentaries, anime, non-English titles, films with no providers and films with no runtime.
-5. Start Phase 4 online polish: show partner online/offline and ready states, and make invite links work for new users.
+1. Finish Phase 1: review browser and Worker cache limits and add the missing curated demo films.
+2. Add automated browser tests for sign-up, joining a couple, same-device night, two-device night, Letterboxd import, watchlist and ratings.
+3. Run the remaining Phase 1 odd-case tests: very old and very new films, documentaries, anime, non-English titles, films with no providers and films with no runtime.
+4. Start Phase 4 online polish: show partner online/offline and ready states, and recover smoothly after a page refresh.
+5. Make invite links work for new users so they can sign in or sign up and then enter the room.
 
 ---
 
