@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Ban, Bell, Bookmark, Check, Download, Eye, Film, Heart, KeyRound, LogOut, Mail, Pencil, Settings2, ShieldAlert, Sparkles, Star, Trash2, Users,
@@ -20,6 +20,7 @@ import {
   browserNotificationPermission, getNotificationPreference, requestBrowserNotificationPermission,
   setNotificationPreference, showBrowserNotification,
 } from '../lib/notifications';
+import { hasPushSubscription } from '../lib/push';
 
 interface FormState {
   displayName: string;
@@ -47,7 +48,7 @@ function toggle<T>(list: T[], value: T): T[] {
 export function ProfilePage() {
   const {
     profile, partner, couple, user, region, updateProfile, saveTaste, signOut, signOutAll, updatePassword, updateEmail, deleteAccount, exportMyData,
-    backendMode, notify, movieSource,
+    backendMode, notify, movieSource, enablePushNotifications, disablePushNotifications,
   } = useApp();
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
@@ -71,6 +72,17 @@ export function ProfilePage() {
   const [notificationPermission, setNotificationPermission] = useState(() => browserNotificationPermission());
   const [notificationBusy, setNotificationBusy] = useState(false);
   const [notificationError, setNotificationError] = useState('');
+  const [pushActive, setPushActive] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    if (backendMode !== 'cloud' || !notificationsOn) {
+      setPushActive(false);
+      return;
+    }
+    void hasPushSubscription().then((active) => { if (alive) setPushActive(active); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [backendMode, notificationsOn]);
 
   const taste = profile!.taste;
   const favoriteIds = useMemo(() => [...taste.favoriteMovies].reverse(), [taste.favoriteMovies]);
@@ -259,9 +271,18 @@ export function ProfilePage() {
     if (!user || notificationBusy) return;
     setNotificationError('');
     if (notificationsOn) {
-      setNotificationPreference(user.id, false);
-      setNotificationsOn(false);
-      notify('Browser notifications turned off.', 'info');
+      setNotificationBusy(true);
+      try {
+        setNotificationPreference(user.id, false);
+        setNotificationsOn(false);
+        setPushActive(false);
+        if (backendMode === 'cloud') {
+          try { await disablePushNotifications(); } catch { /* ignore cleanup errors */ }
+        }
+        notify('Browser notifications turned off.', 'info');
+      } finally {
+        setNotificationBusy(false);
+      }
       return;
     }
     setNotificationBusy(true);
@@ -276,6 +297,18 @@ export function ProfilePage() {
       }
       setNotificationPreference(user.id, true);
       setNotificationsOn(true);
+      if (backendMode === 'cloud') {
+        try {
+          const active = await enablePushNotifications();
+          setPushActive(active);
+          if (!active) setNotificationError('Background delivery is not available in this browser. Notifications will show while SceneMate is open.');
+        } catch (pushError) {
+          setPushActive(false);
+          setNotificationError(pushError instanceof Error
+            ? `Browser notifications are on, but background delivery failed: ${pushError.message}`
+            : 'Browser notifications are on, but background delivery could not start.');
+        }
+      }
       notify('Browser notifications are on.', 'success');
       showBrowserNotification(
         'SceneMate notifications are on',
@@ -532,7 +565,12 @@ export function ProfilePage() {
                     <span className="flex items-center gap-2">{notificationBusy ? <Spinner className="h-3.5 w-3.5" /> : <Bell size={14} />} Browser notifications</span>
                     <span className={notificationsOn ? 'text-mint' : 'text-faint'}>{notificationsOn ? 'On' : 'Off'}</span>
                   </button>
-                  <p className="text-[11px] leading-relaxed text-faint">Get a browser notification when your partner connects, starts a night, or confirms a film. These work while SceneMate is open or installed.</p>
+                  <p className="text-[11px] leading-relaxed text-faint">Get a notification when your partner connects, starts a night, or confirms a film. Browser notifications work while SceneMate is open. With cloud accounts, Web Push also delivers them when SceneMate is closed.</p>
+                  {backendMode === 'cloud' && notificationsOn && (
+                    <p className={`text-[11px] leading-relaxed ${pushActive ? 'text-mint' : 'text-amber'}`}>
+                      {pushActive ? 'Background delivery is on for this device.' : 'Background delivery is not active on this device. Turn notifications off and on again to retry.'}
+                    </p>
+                  )}
                   {notificationPermission === 'denied' && <p className="text-[11px] leading-relaxed text-amber">Notifications are blocked in your browser settings.</p>}
                   {notificationError && <p className="text-[11px] leading-relaxed text-red-300">{notificationError}</p>}
                 </>

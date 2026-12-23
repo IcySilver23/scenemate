@@ -98,6 +98,20 @@ create index if not exists sessions_updated_idx on public.sessions (updated_at d
 create index if not exists sessions_host_idx on public.sessions (host_id);
 create index if not exists sessions_couple_idx on public.sessions (couple_id);
 
+-- Browser push subscriptions for optional closed-app notifications.
+-- Each browser endpoint belongs to one signed-in user. Only the owner can manage rows.
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+
 -- ---------------------------------------------------------------------------
 -- Helper functions
 -- ---------------------------------------------------------------------------
@@ -187,6 +201,13 @@ alter table public.profiles enable row level security;
 alter table public.couples enable row level security;
 alter table public.couple_invites enable row level security;
 alter table public.sessions enable row level security;
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "push_subscriptions_own" on public.push_subscriptions;
+create policy "push_subscriptions_own"
+  on public.push_subscriptions for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
 
 -- profiles: read your own row and your connected partner's row; edit only your own.
 drop policy if exists "profiles_select_self_or_partner" on public.profiles;
@@ -658,6 +679,36 @@ $$;
 -- any) is removed, the invite is marked used, and the couple receives member_b.
 -- ---------------------------------------------------------------------------
 
+create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_endpoint text := trim(coalesce(p_endpoint, ''));
+begin
+  if v_uid is null then
+    raise exception 'Sign in required.';
+  end if;
+  if v_endpoint = '' or length(trim(coalesce(p_p256dh, ''))) = 0 or length(trim(coalesce(p_auth, ''))) = 0 then
+    raise exception 'Push subscription is not valid.';
+  end if;
+
+  -- One browser endpoint belongs to the user who last enabled notifications on it.
+  delete from public.push_subscriptions where endpoint = v_endpoint and user_id <> v_uid;
+
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, updated_at)
+  values (v_uid, v_endpoint, trim(p_p256dh), trim(p_auth), now())
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id,
+        p256dh = excluded.p256dh,
+        auth = excluded.auth,
+        updated_at = now();
+end;
+$$;
+
 create or replace function public.join_couple_with_code(p_code text)
 returns uuid
 language plpgsql
@@ -734,6 +785,11 @@ grant select on public.profiles to anon;
 grant select, insert, update on public.couples to authenticated;
 grant select, insert, update, delete on public.couple_invites to authenticated;
 grant select, insert, update on public.sessions to authenticated;
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+-- The send-push Edge Function uses the service role to validate events and read subscriptions.
+grant select on public.profiles, public.couples, public.sessions to service_role;
+grant select, delete on public.push_subscriptions to service_role;
 
 revoke all on function public.is_session_member(jsonb) from public, anon;
 revoke all on function public.is_couple_member(uuid) from public, anon;
@@ -745,6 +801,7 @@ revoke all on function public.join_session_by_invite(uuid) from public, anon;
 revoke all on function public.delete_session(uuid) from public, anon;
 revoke all on function public.delete_my_account() from public, anon;
 revoke all on function public.join_couple_with_code(text) from public, anon;
+revoke all on function public.save_push_subscription(text, text, text) from public, anon;
 
 grant execute on function public.is_session_member(jsonb) to authenticated;
 grant execute on function public.is_couple_member(uuid) to authenticated;
@@ -756,6 +813,7 @@ grant execute on function public.join_session_by_invite(uuid) to authenticated;
 grant execute on function public.delete_session(uuid) to authenticated;
 grant execute on function public.delete_my_account() to authenticated;
 grant execute on function public.join_couple_with_code(text) to authenticated;
+grant execute on function public.save_push_subscription(text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Realtime: broadcast session changes (swipes, status, reveal, confirmations),

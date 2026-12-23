@@ -1,7 +1,7 @@
 import type { AuthUser, Couple, MovieSession, SwipeRecord, UserProfile } from '../types';
 import { normalizeTaste } from './constants';
 import { getSupabase } from './supabase';
-import { makeRoomCode, normalizeEmail, validateCredentials, type DataBackend, type SignUpResult } from './backend';
+import { makeRoomCode, normalizeEmail, validateCredentials, type DataBackend, type PartnerPushPayload, type PushSubscriptionPayload, type SignUpResult } from './backend';
 import { isExpiredSession } from './roomCleanup';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -402,6 +402,25 @@ export function createSupabaseBackend(): DataBackend {
       channel.on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => callback());
       channel.subscribe();
       return () => { void sb().removeChannel(channel); };
+    },
+
+    async savePushSubscription(subscription: PushSubscriptionPayload) {
+      const { error } = await sb().rpc('save_push_subscription', {
+        p_endpoint: subscription.endpoint,
+        p_p256dh: subscription.keys.p256dh,
+        p_auth: subscription.keys.auth,
+      });
+      if (error) throw new Error(error.message);
+    },
+
+    async deletePushSubscription(endpoint: string) {
+      const { error } = await sb().from('push_subscriptions').delete().eq('endpoint', endpoint);
+      if (error) throw new Error(error.message);
+    },
+
+    async sendPartnerNotification(payload: PartnerPushPayload) {
+      const { error } = await sb().functions.invoke('send-push', { body: payload });
+      if (error) throw new Error(error.message);
     },
   };
 

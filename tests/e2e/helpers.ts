@@ -83,8 +83,9 @@ export async function dismissRevealCurtain(page: Page): Promise<void> {
   const confirm = page.getByRole('button', { name: /Let.s watch it/ });
   await expect(skip.or(confirm).first()).toBeVisible();
   if (await skip.isVisible().catch(() => false)) {
-    await skip.click();
-    await expect(page.getByRole('dialog', { name: /Revealing tonight/ })).toHaveCount(0);
+    // The short intro can close by itself while a busy worker is about to click.
+    await skip.click({ timeout: 2500 }).catch(() => undefined);
   }
+  await expect(page.getByRole('dialog', { name: /Revealing tonight/ })).toHaveCount(0);
   await expect(confirm).toBeVisible();
 }

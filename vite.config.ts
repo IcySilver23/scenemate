@@ -140,7 +140,9 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
+          globIgnores: ['push-sw.js'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          importScripts: ['push-sw.js'],
           // Precache the app shell, page chunks and seed catalog so a reload works offline.
           navigateFallback: `${base}index.html`,
           navigateFallbackDenylist: [/^\/api\//],

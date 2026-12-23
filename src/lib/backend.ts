@@ -10,6 +10,19 @@ export interface UserRealtimeScope {
   partnerId?: string | null;
 }
 
+export type PartnerPushEvent = 'invite' | 'room_invite' | 'room_join' | 'night_start' | 'confirmation';
+
+export interface PartnerPushPayload {
+  event: PartnerPushEvent;
+  sessionId?: string;
+  coupleId?: string;
+}
+
+export interface PushSubscriptionPayload {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
 export interface DataBackend {
   mode: 'demo' | 'cloud';
   init(): Promise<AuthUser | null>;
@@ -53,6 +66,12 @@ export interface DataBackend {
   subscribeSession(sessionId: string, callback: () => void): () => void;
   /** Called when couple, partner, or session lists may have changed. */
   subscribeUser(userId: string, callback: () => void, scope?: UserRealtimeScope): () => void;
+
+  /** Cloud only: save this browser's Web Push subscription for the signed-in user. */
+  savePushSubscription?(subscription: PushSubscriptionPayload): Promise<void>;
+  deletePushSubscription?(endpoint: string): Promise<void>;
+  /** Cloud only: ask the push function to notify the other movie-night or couple member. */
+  sendPartnerNotification?(payload: PartnerPushPayload): Promise<void>;
 }
 
 export function makeId(prefix = ''): string {

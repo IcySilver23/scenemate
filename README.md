@@ -74,7 +74,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 
 - Shared presence heartbeat (45-second online window, 12-second heartbeat, focus/visibility refresh) used by the lobby, Swipe and Reveal so partners see online/offline state without manual refreshes.
 - Shared watchlist and ratings update in real time: Supabase Realtime sends profile and couple row changes, and the app refreshes the partner's watchlist, ratings and shared history without a manual reload.
-- Optional browser notifications: turn them on in Profile to get a browser notification when a partner connects with your invite, invites you to or joins a room, starts a night, or confirms a film. They work while SceneMate is open or installed and need browser permission.
+- Optional notifications: turn them on in Profile to get a notification when a partner connects with your invite, invites you to or joins a room, starts a night, or confirms a film. Browser notifications work while SceneMate is open. With cloud accounts, Web Push also delivers notifications through the service worker when SceneMate is closed or in the background. The switch asks for browser permission and saves a push subscription for the signed-in user.
 - Offline state: a clear banner appears when the browser goes offline. Cached pages stay usable, background refreshes wait for a connection, and the last loaded cloud data is saved so cached pages can render after an offline reload. Solo and two-device cloud swipes made offline are queued locally and synced in order after reconnect; each queued swipe is checked against the fresh room first, and stale or unsafe swipes are dropped. Same-device swipes and swipes made for a partner need a connection and are not queued.
 - Optimistic preference updates with persistence and undo.
 - Post-movie ratings update the long-term taste model, disliked list / favorites, and couple "successful picks", which feeds future rankings.
@@ -196,7 +196,7 @@ Add both to `.env.local` for local work, and as build variables in GitHub Action
 
 Open **SQL Editor** in Supabase and run [`supabase/schema.sql`](supabase/schema.sql). It is idempotent and creates:
 
-- `profiles`, `couples`, `couple_invites`, `sessions` tables and indexes.
+- `profiles`, `couples`, `couple_invites`, `sessions` and `push_subscriptions` tables and indexes.
 - Auto-profile creation trigger on `auth.users`.
 - **Row-level security**:
   - profiles: readable by self and connected partner only; editable by self.
@@ -209,9 +209,23 @@ Open **SQL Editor** in Supabase and run [`supabase/schema.sql`](supabase/schema.
   - `session_remove_swipe(p_session_id, p_user_id, p_movie_id)` — undo with the same membership rules.
   - `session_sync_partner_taste(p_session_id, p_user_id, p_taste)` — same-device nights only: saves the taste change for the partner whose turn it was, so each partner's own long-term profile still learns from their swipes.
   - `delete_my_account()` — deletes the signed-in user's sessions, shared couple row and auth account. Related profiles, invites and couples cascade through foreign keys.
+  - `save_push_subscription(p_endpoint, p_p256dh, p_auth)` — saves this browser's Web Push subscription for the signed-in user. One browser endpoint belongs to the user who last enabled notifications on it.
 - Realtime publication for `sessions` and full replica identity.
 
 If the realtime block does not run on your project, enable the `sessions` table under **Database → Publications → supabase_realtime**.
+
+### Optional background Web Push notifications
+
+The repo includes the sender Edge Function at `supabase/functions/send-push/index.ts` and the service worker push handler at `public/push-sw.js`. The deployed project already has the `send-push` function and its secrets.
+
+To set up another project:
+
+1. Run `supabase/schema.sql`. It creates `push_subscriptions`, its row-level security and `save_push_subscription`, and grants the service role read access to `profiles`, `couples` and `sessions` plus select/delete on `push_subscriptions`.
+2. Generate VAPID keys once, for example with `npx web-push generate-vapid-keys --json`.
+3. Deploy the function with the Supabase CLI (`supabase functions deploy send-push`) or the Management API. Set function secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`. The function uses the service role only on the server to validate each action and read the partner's subscriptions. If your project's default service-role variable does not work inside Edge Functions, also set `PUSH_SERVICE_ROLE_KEY` to the project's legacy `service_role` key.
+4. Set the public key in the app build as `VITE_VAPID_PUBLIC_KEY`. The repo includes the public key for the deployed SceneMate function as the default, so this is only needed when you use new keys.
+
+When a user turns notifications on in Profile, the app asks for browser permission, subscribes through the browser Push API and saves the subscription in `push_subscriptions`. The app calls `send-push` when a user connects with an invite, creates a room for a connected partner, joins a room, starts a night or confirms a film. The function builds the message, checks that the caller is a member of the couple or room, and sends a VAPID-signed push to the other member's subscriptions. `public/push-sw.js` shows the notification and opens the right room when clicked. Demo mode keeps browser-only notifications because it has no server.
 
 ### 3. Auth settings
 
@@ -233,7 +247,7 @@ Set the two `VITE_` values, restart `npm run dev`, and sign out of any local dem
 **Security notes**
 
 - This is a frontend-only app with Supabase anon key + RLS; no custom backend is required.
-- The TMDB read token stays a Cloudflare Worker secret in production. The Supabase `service_role` key is never used. Only `VITE_SUPABASE_URL`, the Supabase anon key and the Worker URL are visible to the browser.
+- The TMDB read token stays a Cloudflare Worker secret in production. The Supabase `service_role` key is never sent to the browser; it is used only inside the `send-push` Edge Function to validate events and read subscriptions. Only `VITE_SUPABASE_URL`, the Supabase anon key, the public VAPID key and the Worker URL are visible to the browser.
 - The local demo backend stores password-like hashes in `localStorage` only for convenience and is not secure for real use.
 
 ---
@@ -301,10 +315,13 @@ The Vitest suite covers the recommendation engine, filters, completion, preferen
 - **`src/lib/supabaseBackend.realtime.test.ts`** — cloud user subscription listens to the signed-in profile, partner profile, couple row and session changes, skips duplicate partner IDs, and removes the channel on cleanup.
 - **`src/lib/notificationEvents.test.ts`** — event detection for partner invites, room invites and joins, night starts and confirmations, including ignoring own actions and the first baseline refresh.
 - **`src/lib/notifications.test.ts`** — per-user notification opt-in, browser permission request, showing only enabled and allowed notifications, and blocked permission handling.
+- **`src/lib/push.test.ts`** — Web Push support checks, subscribing with the VAPID key, saving the subscription for cloud users, reusing an existing subscription, skipping cloud storage in demo mode, and removing the browser and cloud subscription on disable.
 - **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
 - **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
 
-Cloud-only account features (password reset email, change email/password, sign out of all devices, delete account RPC) and live TMDB/Supabase Realtime calls need real credentials and a Supabase project to test end to end. Browser tests use local demo mode and two pages in one browser context to simulate two signed-in users.
+Cloud-only account features (password reset email, change email/password, sign out of all devices, delete account RPC), live TMDB and Supabase Realtime calls need real credentials and a Supabase project to test end to end. Browser tests use local demo mode and two pages in one browser context to simulate two signed-in users.
+
+Background Web Push was checked live with two temporary cloud accounts in separate real Chrome profiles. User A turned notifications on in Profile, the app saved one subscription, and the app page was closed. User B joined with the invite code through the Couple page. The `send-push` function returned `200` with `sent: 1`, and A's service worker displayed "Partner connected" while the app page was closed. The other push event types (`room_invite`, `room_join`, `night_start` and `confirmation`) were checked against the live function with no subscriptions and returned `200` with `sent: 0`. The temporary users were deleted.
 
 Checks run during development: `npm run typecheck`, `npm test`, `npm run test:e2e`, `npm run build`, plus manual desktop and mobile walkthroughs.
 
@@ -316,7 +333,7 @@ What is **not** covered automatically: live TMDB calls, Supabase cloud/Realtime,
 
 ```
 api/tmdb/[...path].js      Allowlisted TMDB proxy logic (port to Cloudflare Worker for free hosting)
-public/                    favicon + generated PWA icons
+public/                    favicon, generated PWA icons and push-sw.js push handler
 scripts/fetch-catalog.mjs  Builds the real demo catalog from a public TMDB/IMDb mirror
 scripts/make-icons.mjs     Generates PWA PNG icons with sharp
 src/
@@ -341,6 +358,9 @@ src/
     supabaseBackend.ts     Cloud backend (auth, tables, RPCs, Realtime)
     movieService.ts        Source detection, demo/live catalog, TMDB fetch/normalisation, caching
     demoSeed.ts            Demo couple, taste histories, joint watches, paused session
+    notificationEvents.ts  Detects partner invite, room, night-start and confirmation events
+    notifications.ts       Per-user browser notification opt-in and display
+    push.ts                Web Push subscription helpers and VAPID public key
     format.ts              Formatting helpers
   data/catalog.json        437 real movies with poster/backdrop paths and sample providers
   pages/                   Landing, Onboarding, Home, NightSetup, NightLobby, Swipe, Reveal,
@@ -351,7 +371,8 @@ playwright.config.ts       Browser test config (auto-starts local demo Vite serv
 worker/tmdb-proxy.js       Cloudflare Worker Free TMDB proxy (allowlist, CORS, edge cache)
 worker/wrangler.toml       Worker config (set ALLOWED_ORIGIN; token is a Worker secret)
 .github/workflows/deploy.yml  Builds and publishes dist/ to GitHub Pages
-supabase/schema.sql        Tables, RLS, RPCs, realtime publication
+supabase/schema.sql        Tables, RLS, RPCs, realtime publication and push subscriptions
+supabase/functions/send-push/index.ts  Edge Function that validates events and sends Web Push
 .env.example               Environment template for local development
 vercel.json                Legacy optional config (not used on the free path)
 ```
@@ -363,7 +384,7 @@ vercel.json                Legacy optional config (not used on the free path)
 - The bundled demo catalog stops at 2023 releases and has no trailer keys or real upcoming release dates; live TMDB mode removes those limits. A few curated 2023 titles missing from the public mirror are not in the demo catalog.
 - Demo-mode streaming providers are representative sample data per region and are labelled as such throughout the UI. Live TMDB mode supplies real regional provider data.
 - Separate-device realtime sync requires Supabase; local demo sync works across tabs of the same browser profile.
-- The free deployment uses GitHub Pages (static only), Supabase Free (pauses after about 7 days of low activity, no automatic backups) and a Cloudflare Worker Free (daily request limit). `VITE_TMDB_PROXY_URL`, `VITE_BASE_PATH`, the generated `404.html` fallback, the Worker source in `worker/`, the Pages workflow in `.github/workflows/deploy.yml`, password reset and cloud account security are implemented. They have not run against a live Supabase project, Cloudflare account or GitHub Pages site in this build environment.
+- The free deployment uses GitHub Pages (static only), Supabase Free (pauses after about 7 days of low activity, no automatic backups) and a Cloudflare Worker Free (daily request limit). Background Web Push needs cloud accounts and a deployed `send-push` Edge Function; local demo mode keeps browser notifications while SceneMate is open. Desktop Web Push also depends on the browser and operating-system push service. Email delivery is not included.
 - The recommendations are computed in the browser for privacy and zero cost; very large live catalogs are capped per session (the demo catalog is small enough to rank fully).
 - The production build is split: the main JS is about 730 KB uncompressed (~224 KB gzip), and the 437-film catalog loads separately (~744 KB uncompressed). The PWA caches assets after first load.
 - No paid AI services are used. Semantic similarity comes from deterministic local feature-hash embeddings; an optional FastAPI/sentence-transformer service could be added behind the same `features.ts` interface without changing the engine logic.
