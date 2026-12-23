@@ -7,7 +7,7 @@ import { defaultFilters, normalizeTaste } from '../lib/constants';
 import { isCloudConfigured } from '../lib/supabase';
 import { createSupabaseBackend } from '../lib/supabaseBackend';
 import { createLocalBackend } from '../lib/localBackend';
-import { makeSessionId, type DataBackend, type PartnerPushPayload, type SignUpResult } from '../lib/backend';
+import { isUuid, makeSessionId, type DataBackend, type PartnerPushPayload, type SignUpResult } from '../lib/backend';
 import { detectMovieSource, getSeedMovieMap, loadSeedCatalog, type MovieSourceMode } from '../lib/movieService';
 import {
   applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
@@ -260,7 +260,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setProfileBoth(snapshot.profile);
           setCoupleBoth(snapshot.couple);
           setPartnerBoth(snapshot.partner);
-          setSessions(snapshot.sessions);
+          // Drop legacy night-... room IDs that cannot exist in Supabase uuid columns.
+          setSessions(backend.mode === 'cloud' ? snapshot.sessions.filter((s) => isUuid(s.id)) : snapshot.sessions);
           return;
         }
       }
@@ -681,6 +682,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const findSessionByCode = useCallback(async (code: string) => backend.getSessionByCode(code), [backend]);
   const getSession = useCallback(async (id: string) => {
+    if (backend.mode === 'cloud' && !isUuid(id)) return null;
     const cached = () => {
       const curUser = userRef.current;
       return sessionsRef.current.find((s) => s.id === id)
@@ -719,7 +721,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       at: input.at ?? Date.now(),
     };
     if (backend.mode === 'cloud' && !isOnlineNow()) {
-      const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId) || null;
+      const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId && isUuid(s.id)) || null;
       if (!session) throw new Error('Movie night not found.');
       const check = canQueueOfflineSwipe({ session, actingUserId: actingId, signedInUserId: curUser.id, online: false, cloud: true });
       if (!check.ok) throw new Error(check.reason || 'Reconnect to save this swipe.');
@@ -794,7 +796,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const actingId = actingUserId || curUser.id;
     const isSelf = actingId === curUser.id;
     if (backend.mode === 'cloud' && !isOnlineNow()) {
-      const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId) || null;
+      const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId && isUuid(s.id)) || null;
       if (!session) throw new Error('Movie night not found.');
       const check = canQueueOfflineSwipe({ session, actingUserId: actingId, signedInUserId: curUser.id, online: false, cloud: true });
       if (!check.ok) throw new Error(check.reason || 'Reconnect to undo that swipe.');

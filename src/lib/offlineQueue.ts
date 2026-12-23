@@ -176,7 +176,7 @@ export async function flushOfflineSwipes(options: {
       if (saved) onSynced?.(saved);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (/not found|not part|expired|invalid|missing/i.test(message)) {
+      if (/not found|not part|not valid|not available|expired|invalid|missing/i.test(message)) {
         removeOfflineSwipe(userId, item.id, storage);
         dropped += 1;
         continue;

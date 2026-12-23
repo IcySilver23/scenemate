@@ -96,6 +96,13 @@ export function makeUuid(): string {
   });
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** True when a string is a hyphenated UUID accepted by Postgres uuid columns. */
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
 /** New movie-night sessions use a UUID because Supabase stores sessions.id as uuid. */
 export function makeSessionId(): string {
   return makeUuid();

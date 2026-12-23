@@ -1,10 +1,17 @@
 import type { AuthUser, Couple, MovieSession, SwipeRecord, UserProfile } from '../types';
 import { normalizeTaste } from './constants';
 import { getSupabase } from './supabase';
-import { makeRoomCode, normalizeEmail, validateCredentials, type DataBackend, type PartnerPushPayload, type PushSubscriptionPayload, type SignUpResult } from './backend';
+import { isUuid, makeRoomCode, makeUuid, normalizeEmail, validateCredentials, type DataBackend, type PartnerPushPayload, type PushSubscriptionPayload, type SignUpResult } from './backend';
 import { isExpiredSession } from './roomCleanup';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+
+const INVALID_SESSION_MESSAGE = 'This room link is not valid. Ask your partner to share a new room link.';
+
+function assertSessionId(sessionId: string): string {
+  if (!isUuid(sessionId)) throw new Error(INVALID_SESSION_MESSAGE);
+  return sessionId;
+}
 
 function toAuthUser(user: any): AuthUser {
   return {
@@ -301,10 +308,12 @@ export function createSupabaseBackend(): DataBackend {
     async listSessions(_userId) {
       const { data, error } = await sb().from('sessions').select('*').order('updated_at', { ascending: false }).limit(60);
       if (error) throw new Error(error.message);
-      return (data || []).map(rowToSession).filter((session) => !isExpiredSession(session));
+      return (data || []).map(rowToSession).filter((session) => isUuid(session.id) && !isExpiredSession(session));
     },
 
     async getSession(id) {
+      // Old local demo rooms used night-... IDs. They are not valid Supabase uuid values.
+      if (!isUuid(id)) return null;
       const { data, error } = await sb().from('sessions').select('*').eq('id', id).maybeSingle();
       if (error) throw new Error(error.message);
       if (!data) return null;
@@ -323,12 +332,15 @@ export function createSupabaseBackend(): DataBackend {
     },
 
     async createSession(session) {
-      const { data, error } = await sb().from('sessions').insert(sessionToRow(session)).select('*').single();
+      // Repair an old cached room ID instead of sending invalid text to a Postgres uuid column.
+      const safeSession = isUuid(session.id) ? session : { ...session, id: makeUuid() };
+      const { data, error } = await sb().from('sessions').insert(sessionToRow(safeSession)).select('*').single();
       if (error) throw new Error(error.message);
       return rowToSession(data);
     },
 
     async updateSession(id, patch) {
+      assertSessionId(id);
       const row = patchToRow(patch);
       row.updated_at = patch.updatedAt || new Date().toISOString();
       const { data, error } = await sb().from('sessions').update(row).eq('id', id).select('*').single();
@@ -337,6 +349,7 @@ export function createSupabaseBackend(): DataBackend {
     },
 
     async deleteSession(sessionId, _userId) {
+      assertSessionId(sessionId);
       const { error } = await sb().rpc('delete_session', { p_session_id: sessionId });
       if (error) {
         const message = error.message.includes('host') ? 'Only the host can delete this room.'
@@ -348,12 +361,14 @@ export function createSupabaseBackend(): DataBackend {
     },
 
     async touchPresence(sessionId, userId, seenAt) {
+      if (!isUuid(sessionId)) return null;
       const { error } = await sb().rpc('session_touch_presence', { p_session_id: sessionId, p_user_id: userId, p_seen_at: seenAt });
       if (error) throw new Error(error.message);
       return backend.getSession(sessionId);
     },
 
     async joinSessionByInvite(sessionId, _userId) {
+      assertSessionId(sessionId);
       const { error } = await sb().rpc('join_session_by_invite', { p_session_id: sessionId });
       if (error) {
         const message = error.message.includes('expired') ? 'This room has expired.' : error.message;
@@ -365,23 +380,27 @@ export function createSupabaseBackend(): DataBackend {
     },
 
     async addSwipe(sessionId, swipe: SwipeRecord & { userId: string }) {
+      assertSessionId(sessionId);
       const { error } = await sb().rpc('session_add_swipe', { p_session_id: sessionId, p_swipe: swipe });
       if (error) throw new Error(error.message);
       return backend.getSession(sessionId);
     },
 
     async removeSwipe(sessionId, userId, movieId) {
+      assertSessionId(sessionId);
       const { error } = await sb().rpc('session_remove_swipe', { p_session_id: sessionId, p_user_id: userId, p_movie_id: movieId });
       if (error) throw new Error(error.message);
       return backend.getSession(sessionId);
     },
 
     async syncSameDeviceTaste(sessionId, userId, taste) {
+      assertSessionId(sessionId);
       const { error } = await sb().rpc('session_sync_partner_taste', { p_session_id: sessionId, p_user_id: userId, p_taste: normalizeTaste(taste) });
       if (error) throw new Error(error.message);
     },
 
     subscribeSession(sessionId, callback) {
+      if (!isUuid(sessionId)) return () => undefined;
       const channel = sb().channel(`session-${sessionId}-${Math.random().toString(36).slice(2)}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, () => callback())
         .subscribe();
