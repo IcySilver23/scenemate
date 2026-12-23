@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ArrowRight, Bookmark, ChevronRight, Clock, HeartHandshake, Play, Radio, Sparkles, Star, UserPlus, Users,
+  ArrowRight, Bookmark, CalendarDays, ChevronRight, Clock, HeartHandshake, Play, Radio, Sparkles, Star, UserPlus, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
@@ -11,6 +11,7 @@ import { Avatar, EmptyState, SectionHeader } from '../components/Ui';
 import { defaultFilters, featureLabel } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
 import { formatRuntime, joinWithAnd, timeAgo } from '../lib/format';
+import { formatScheduledDate, nextScheduledSession, resolveTimeZone } from '../lib/schedule';
 import type { MovieSession } from '../types';
 
 const ACTIVE_STATUSES: MovieSession['status'][] = ['lobby', 'swiping', 'ready', 'revealed', 'needs_choice'];
@@ -65,6 +66,16 @@ export function HomePage() {
     [sessions],
   );
 
+  const nextScheduled = useMemo(() => nextScheduledSession(sessions), [sessions]);
+  const scheduledPartnerId = nextScheduled && user ? nextScheduled.memberIds.find((id) => id !== user.id) : undefined;
+  const scheduledMyZone = nextScheduled && user && nextScheduled.scheduledFor
+    ? resolveTimeZone(nextScheduled.scheduledTimeZones?.[user.id], profile?.timezone)
+    : '';
+  const scheduledPartnerZone = nextScheduled && nextScheduled.scheduledFor
+    ? resolveTimeZone(nextScheduled.scheduledTimeZones?.[scheduledPartnerId || ''], partner?.timezone, scheduledMyZone)
+    : '';
+  const scheduledPartnerLabel = partner ? `${partner.displayName.split(' ')[0]}'s time` : 'Partner time';
+
   const top = recommendations[0];
   const topMovie = top ? engineCatalog[top.movieId] : null;
   const more = recommendations.slice(1, 9).map((c) => ({ score: c, movie: engineCatalog[c.movieId] })).filter((x) => x.movie);
@@ -98,6 +109,26 @@ export function HomePage() {
           </div>
           {!myReady && <Link to="/onboarding" className="btn btn-primary btn-sm shrink-0">Build my taste profile <ArrowRight size={14} /></Link>}
         </div>
+      )}
+
+      {nextScheduled && nextScheduled.scheduledFor && (
+        <section className="mb-6 rounded-[1.5rem] border border-brand/25 bg-brand/[0.07] p-5 sm:p-6" aria-label="Next scheduled movie night">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand"><CalendarDays size={19} /></span>
+              <div className="min-w-0">
+                <p className="eyebrow mb-1 text-brand-soft">Next movie night</p>
+                <h2 className="font-display text-[1.55rem] font-medium leading-tight tracking-[-0.02em] text-cream">{formatScheduledDate(nextScheduled.scheduledFor, scheduledMyZone)}</h2>
+                <p className="mt-1 text-[12px] text-muted">Your time · {scheduledMyZone}</p>
+                {scheduledPartnerId && (
+                  <p className="mt-0.5 text-[12px] text-muted"><span className="font-semibold text-cream/85">{scheduledPartnerLabel}:</span> {formatScheduledDate(nextScheduled.scheduledFor, scheduledPartnerZone)} · {scheduledPartnerZone}</p>
+                )}
+                <p className="mt-1 text-[11px] text-faint">Room {nextScheduled.code}</p>
+              </div>
+            </div>
+            <Link to={sessionPath(nextScheduled)} className="btn btn-primary btn-sm shrink-0">Open room <ArrowRight size={14} /></Link>
+          </div>
+        </section>
       )}
 
       {activeSessions.length > 0 && (

@@ -10,7 +10,7 @@ This is the build order for SceneMate after the first working version. Work from
 - Live TMDB works through the deployed Cloudflare Worker (live mode is active when `VITE_TMDB_PROXY_URL` is set). The Supabase project and schema are live. The live two-device night passed in two isolated Chrome profiles on one computer (not two physical devices): invite/join, ready, swipe sync, disconnect/reconnect, strong-match reveal, confirm and reload. First live run found a Supabase UUID error for session IDs; fixed in commit `adeeca2`.
 - Letterboxd import is built on Onboarding and Profile. It was checked in the browser in demo mode and in live TMDB mode (Profile, apply, undo, ambiguous picks). Matching has 21 unit tests.
 - Real watch links, provider refresh (12-hour cache), the "on my services" filter and watchlist sorting are built and deployed.
-- Automated browser tests now cover the main flows in local demo mode: `npm run test:e2e` runs nine Playwright tests (sign-up, join couple, room invite link, new user room invite, partner invite link, same-device night, two-device night, Letterboxd import, watchlist and rating). All nine pass against a local Vite server. Live TMDB, Supabase cloud and two physical devices are still manual checks.
+- Automated browser tests now cover the main flows in local demo mode: `npm run test:e2e` runs eleven Playwright tests (sign-up, join couple, room invite link, new user room invite, partner invite link, same-device night, two-device night, scheduled night, scheduled early start, Letterboxd import, watchlist and rating). All eleven pass against a local Vite server. Live TMDB, Supabase cloud and two physical devices are still manual checks.
 - Phase 4 presence and refresh recovery are built: lobby, Swipe and Reveal show partner online/offline, ready/confirmation state and waiting messages with a shared presence heartbeat. Lobby ready state, saved swipes, reveal confirmations and the same-device turn survive a page refresh. Covered by browser tests and presence unit tests.
 
 **All-free stack (target)**
@@ -107,7 +107,7 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 - [x] **Presence and lobby states.** Show partner online/offline, ready state, and "waiting for partner" clearly. Recover smoothly after a page refresh. (M) Done. Added `/src/lib/presence.ts`, `/src/hooks/usePresenceHeartbeat.ts` and `/src/lib/presence.test.ts`. Lobby shows partner online/offline, ready/not-ready, last seen and specific waiting messages. Swipe shows partner online/offline and keeps the same-device turn in session storage across a refresh. Reveal shows partner online/offline and confirmed/not-confirmed state and sends heartbeats. New rooms start with only the host as seen/ready. Playwright tests cover offline/online/ready/waiting states and refresh in the lobby, Swipe and Reveal.
 - [x] **Invite links that work for new users.** If an invited person is not signed in, send them to sign in/sign up and then into the room. (M) Done. Added `/src/lib/authRedirect.ts` and `/src/lib/authRedirect.test.ts`. Root and protected routes save the intended path with query and hash, Landing shows which invite is waiting and keeps it through sign-up and email confirmation, and Onboarding returns to the invite after finishing or choosing Finish later. A signed-out room link sends the partner to sign in and then straight into the lobby. A new user can sign up from a room link: the host can create a two-device room before a partner is connected, and the lobby then calls the new `joinSessionByInvite` backend path to connect the new account to the host as partner and add them to the lobby in one step. The host sees the new partner appear online. A partner invite link still sends a new user through sign-up and onboarding to the couple form with the code prefilled. Supabase needs the new `join_session_by_invite` function from `supabase/schema.sql`.
-- [ ] **Scheduled movie nights.** Pick a date and time, show it in both time zones, and show the next scheduled night on Home. (M)
+- [x] **Scheduled movie nights.** Pick a date and time, show it in both time zones, and show the next scheduled night on Home. (M) Done. Added `/src/lib/schedule.ts` and `/src/lib/schedule.test.ts`. Movie Night Setup has an optional local date and time picker; the lobby shows the scheduled night in the current user's time zone and the partner's time zone (short zone label and IANA zone). Home shows the earliest future scheduled lobby with both time zones and an Open room button. Added profile timezone storage and session schedule fields in the local and Supabase backends, plus `supabase/schema.sql` columns. A future scheduled room does not auto-start when both partners are ready; the lobby waits for the scheduled time, and the host sees a Start early button. Browser tests cover scheduling a demo night, both times in Lobby and Home, blocked early auto-start and host early start.
 - [ ] **Optional notifications.** Email or web push when a partner invites you, starts a night, or confirms a film. Add only after the basic flow is solid. (L)
 - [ ] **Shared watchlist and ratings in real time.** Partner changes appear without a refresh. (S)
 - [ ] **Privacy and data controls.** Export all my data, delete my account, explain what is stored in the browser and what is stored in the cloud. (M)
@@ -158,11 +158,11 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Add scheduled movie nights with date, time and time-zone display.
-2. Add room cleanup for old lobbies and unfinished nights.
-3. Add offline behavior: show a clear offline state and keep cached pages working.
-4. Add shared watchlist and ratings in real time so partner changes appear without a refresh.
-5. Add optional notifications for invites, night starts and confirmations.
+1. Add room cleanup for old lobbies and unfinished nights.
+2. Add offline behavior: show a clear offline state and keep cached pages working.
+3. Add shared watchlist and ratings in real time so partner changes appear without a refresh.
+4. Add optional notifications for invites, night starts and confirmations.
+5. Apply the latest `supabase/schema.sql` changes to the live Supabase project.
 
 ---
 

@@ -81,6 +81,7 @@ export function buildDemoSeed(): DemoSeedResult {
     createdAt: new Date(now - 40 * day).toISOString(),
     onboardingComplete: true,
     region: 'US',
+    timezone: 'America/New_York',
     taste: tasteFrom({
       favoriteMovies: toIds(alexFavorites),
       favoriteGenres: ['Science Fiction', 'Thriller', 'Drama', 'Mystery', 'Action'],
@@ -112,6 +113,7 @@ export function buildDemoSeed(): DemoSeedResult {
     createdAt: new Date(now - 38 * day).toISOString(),
     onboardingComplete: true,
     region: 'US',
+    timezone: 'America/Los_Angeles',
     taste: tasteFrom({
       favoriteMovies: toIds(samFavorites),
       favoriteGenres: ['Romance', 'Drama', 'Animation', 'Comedy', 'Fantasy'],

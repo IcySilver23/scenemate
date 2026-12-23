@@ -109,6 +109,8 @@ export interface UserProfile {
   createdAt: string;
   onboardingComplete: boolean;
   region: string;
+  /** Browser IANA time zone, used to show scheduled nights in each partner's local time. */
+  timezone?: string;
   taste: TasteProfile;
 }
 
@@ -236,6 +238,11 @@ export interface MovieSession {
   reopenedAtSwipes?: number;
   /** Optional per-session overrides for the scoring weights. */
   weights?: Partial<EngineWeights>;
+  /** Optional planned date and time, stored as an ISO UTC timestamp. */
+  scheduledFor?: string;
+  scheduledBy?: string;
+  /** IANA time zone of each member when the night was scheduled. */
+  scheduledTimeZones?: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 }

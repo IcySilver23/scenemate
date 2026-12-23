@@ -15,6 +15,7 @@ import {
 import type { MovieMap } from '../lib/recommendation';
 import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
 import { withPresenceSeenAt } from '../lib/presence';
+import { browserTimeZone, normalizeTimeZone } from '../lib/schedule';
 
 interface SwipeInput {
   movieId: string;
@@ -33,6 +34,7 @@ export interface CreateSessionInput {
   catalog?: Movie[];
   weights?: Partial<EngineWeights>;
   surprise?: boolean;
+  scheduledFor?: string;
 }
 
 interface AppContextValue {
@@ -167,11 +169,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshUserData = useCallback(async (userId: string) => {
     try {
       const versionAtStart = mutationVersion.current;
-      const [p, c, list] = await Promise.all([
+      const [loadedProfile, c, list] = await Promise.all([
         backend.getProfile(userId),
         backend.getCoupleForUser(userId),
         backend.listSessions(userId),
       ]);
+      let p = loadedProfile;
+      if (!normalizeTimeZone(loadedProfile.timezone)) {
+        const zone = browserTimeZone();
+        try {
+          p = await backend.updateProfile(userId, { timezone: zone });
+        } catch {
+          p = { ...loadedProfile, timezone: zone };
+        }
+      }
       if (userRef.current?.id !== userId) return;
       // Do not let a slow poll overwrite a newer optimistic taste update.
       writeChain.current = writeChain.current.then(async () => {
@@ -446,6 +457,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmations: [],
       surprise: input.surprise,
       weights: input.weights,
+      ...(input.scheduledFor ? {
+        scheduledFor: input.scheduledFor,
+        scheduledBy: curUser.id,
+        scheduledTimeZones: Object.fromEntries(memberIds.flatMap((memberId) => {
+          const zone = memberId === curUser.id
+            ? normalizeTimeZone(curProfile.timezone) || browserTimeZone()
+            : partnerRef.current?.id === memberId
+              ? normalizeTimeZone(partnerRef.current.timezone)
+              : null;
+          return zone ? [[memberId, zone]] : [];
+        })),
+      } : {}),
       createdAt: new Date(now).toISOString(),
       updatedAt: new Date(now).toISOString(),
     };

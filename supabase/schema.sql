@@ -25,10 +25,13 @@ create table if not exists public.profiles (
   display_name text not null default 'Movie fan',
   onboarding_complete boolean not null default false,
   region text not null default 'US',
+  timezone text not null default 'UTC',
   taste jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists timezone text not null default 'UTC';
 
 create table if not exists public.couples (
   id uuid primary key default gen_random_uuid(),
@@ -80,9 +83,16 @@ create table if not exists public.sessions (
   surprise boolean not null default false,
   weights jsonb,
   reopened_at_swipes integer,
+  scheduled_for timestamptz,
+  scheduled_by uuid references public.profiles(id) on delete set null,
+  scheduled_time_zones jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.sessions add column if not exists scheduled_for timestamptz;
+alter table public.sessions add column if not exists scheduled_by uuid references public.profiles(id) on delete set null;
+alter table public.sessions add column if not exists scheduled_time_zones jsonb not null default '{}'::jsonb;
 
 create index if not exists sessions_updated_idx on public.sessions (updated_at desc);
 create index if not exists sessions_host_idx on public.sessions (host_id);

@@ -271,6 +271,65 @@ test.describe('SceneMate browser flows', () => {
     }
   });
 
+  test('schedule a movie night and show it in both time zones on Home', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    const expected = await page.evaluate(() => {
+      const iso = new Date('2030-05-04T20:00').toISOString();
+      const hour = (timeZone: string) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(iso));
+      return { ny: hour('America/New_York'), la: hour('America/Los_Angeles') };
+    });
+    expect(expected.ny).not.toBe(expected.la);
+    await page.locator('#night-schedule').fill('2030-05-04T20:00');
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const schedule = page.getByRole('region', { name: 'Scheduled movie night' });
+    await expect(schedule).toBeVisible();
+    await expect(schedule.getByText(/Your time · America\/New_York/)).toBeVisible();
+    await expect(schedule.getByText(/Sam's time:.*America\/Los_Angeles/)).toBeVisible();
+    await expect(schedule).toContainText(expected.ny);
+    await expect(schedule).toContainText(expected.la);
+
+    await page.goto('/');
+    const next = page.getByRole('region', { name: 'Next scheduled movie night' });
+    await expect(next).toBeVisible();
+    await expect(next.getByText('Next movie night')).toBeVisible();
+    await expect(next.getByText(/Your time · America\/New_York/)).toBeVisible();
+    await expect(next.getByText(/Sam's time:.*America\/Los_Angeles/)).toBeVisible();
+    await expect(next).toContainText(expected.ny);
+    await expect(next).toContainText(expected.la);
+  });
+
+  test('scheduled room waits for its time and lets the host start early', async ({ page, context }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    await page.locator('#night-schedule').fill('2030-06-01T20:00');
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const lobbyUrl = page.url();
+
+    const page2 = await context.newPage();
+    await signOut(page2);
+    await signIn(page2, 'demo.sam@scenemate.app', 'scenemate-demo');
+    await page2.goto(lobbyUrl);
+    await expect(page2.getByRole('button', { name: /I.m ready/ })).toBeVisible();
+    await page2.getByRole('button', { name: /I.m ready/ }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Both of you are ready.' })).toBeVisible();
+    await expect(page2.getByRole('heading', { level: 1, name: 'Both of you are ready.' })).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page).toHaveURL(/\/lobby$/);
+    await expect(page2).toHaveURL(/\/lobby$/);
+    await expect(page2.getByRole('button', { name: 'Start early' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Start early' }).click();
+    await Promise.all([
+      page.waitForURL(/\/swipe$/),
+      page2.waitForURL(/\/swipe$/),
+    ]);
+  });
+
   test('import ratings, watched films and watchlist from a Letterboxd ZIP', async ({ page }) => {
     const email = uniqueEmail('letterboxd');
     await signUp(page, 'Robin Import', email);

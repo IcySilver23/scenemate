@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
-  Check, Clock, Copy, HeartHandshake, Link2, Pencil, Play, Radio, Save, SlidersHorizontal, Smartphone, UserRound, Users, Wifi, WifiOff, X,
+  CalendarDays, Check, Clock, Copy, HeartHandshake, Link2, Pencil, Play, Radio, Save, SlidersHorizontal, Smartphone, UserRound, Users, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSession } from '../hooks/useSession';
@@ -11,6 +11,7 @@ import { parseMoodText, describeMood, formatRuntime } from '../lib/moodParser';
 import { CONTENT_LEVELS, GENRES, defaultFilters } from '../lib/constants';
 import { appUrl } from '../lib/format';
 import { isPresenceOnline, lastSeenText, presenceDetail, withPresenceSeenAt } from '../lib/presence';
+import { formatScheduledDate, isFutureSchedule, resolveTimeZone } from '../lib/schedule';
 import type { MovieSession, NightFilters, ParticipantState } from '../types';
 
 function mergeMoodIntoFilters(filters: NightFilters, text: string): NightFilters {
@@ -26,7 +27,7 @@ export function NightLobbyPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
-  const { user, profile, partner, touchPresence, updateSession, joinSessionByInvite, notify } = useApp();
+  const { user, profile, partner, touchPresence, updateSession, joinSessionByInvite, notify, refresh: refreshApp } = useApp();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingMood, setSavingMood] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -37,7 +38,9 @@ export function NightLobbyPage() {
   const [joiningInvite, setJoiningInvite] = useState(false);
   const [joinError, setJoinError] = useState('');
   const [joinRetry, setJoinRetry] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const joinAttemptRef = useRef<string | null>(null);
+  const partnerRefreshRef = useRef<string | null>(null);
   const initialized = useRef(false);
   const startingRef = useRef(false);
 
@@ -78,6 +81,33 @@ export function NightLobbyPage() {
     return () => { alive = false; };
   }, [user, id, session, loading, joinSessionByInvite, setSession, refresh, joinRetry]);
 
+  // A partner can join between user-data refreshes. Load the couple and partner right away.
+  useEffect(() => {
+    if (!user || !session || session.mode !== 'couple') return;
+    const partnerId = session.memberIds.find((uid) => uid !== user.id);
+    if (!partnerId) return;
+    if (partner?.id === partnerId) {
+      partnerRefreshRef.current = null;
+      return;
+    }
+    if (partnerRefreshRef.current === partnerId) return;
+    partnerRefreshRef.current = partnerId;
+    void refreshApp().finally(() => {
+      if (partnerRefreshRef.current === partnerId) partnerRefreshRef.current = null;
+    });
+  }, [user, session, partner, refreshApp]);
+
+  // Re-check a scheduled room when its start time arrives.
+  useEffect(() => {
+    if (!session?.scheduledFor) return;
+    const target = Date.parse(session.scheduledFor);
+    if (!Number.isFinite(target)) return;
+    const delay = target - Date.now();
+    if (delay <= 0) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), delay + 250);
+    return () => window.clearTimeout(timer);
+  }, [session?.scheduledFor]);
+
   // Initialize mood drafts from the session once.
   useEffect(() => {
     if (!session || initialized.current) return;
@@ -91,6 +121,8 @@ export function NightLobbyPage() {
   // When everyone is ready in a two-device room, open the swipe page.
   useEffect(() => {
     if (!session || !id || session.status !== 'lobby' || session.mode !== 'couple' || session.memberIds.length < 2) return;
+    // A scheduled room waits for its time unless the host starts it early.
+    if (isFutureSchedule(session.scheduledFor, now)) return;
     const allReady = session.memberIds.every((uid) => session.participants?.[uid]?.ready);
     if (allReady && !startingRef.current) {
       startingRef.current = true;
@@ -99,7 +131,7 @@ export function NightLobbyPage() {
         setActionError(e instanceof Error ? e.message : 'Could not start the session.');
       });
     }
-  }, [session, id, updateSession, navigate]);
+  }, [session, id, updateSession, navigate, now]);
 
   const shareLink = useMemo(() => (id ? appUrl(`night/${id}/lobby`) : ''), [id]);
 
@@ -153,6 +185,9 @@ export function NightLobbyPage() {
   const partnerProfile = partnerId ? (partner?.id === partnerId ? partner : null) : null;
   const firstName = profile?.displayName.split(' ')[0] || 'You';
   const partnerName = partnerProfile?.displayName.split(' ')[0] || 'your partner';
+  const myZone = resolveTimeZone(session.scheduledTimeZones?.[user.id], profile?.timezone);
+  const partnerZone = partnerId ? resolveTimeZone(session.scheduledTimeZones?.[partnerId], partnerProfile?.timezone, myZone) : null;
+  const partnerTimeLabel = partnerProfile ? `${partnerName}'s time` : 'Partner time';
   const myDraft = drafts[user.id] ?? '';
   const parsedMyMood = parseMoodText(myDraft);
   const bothReady = Boolean(myParticipant?.ready && partnerParticipant?.ready);
@@ -160,12 +195,13 @@ export function NightLobbyPage() {
   const partnerOnline = isPresenceOnline(partnerParticipant);
   const partnerReady = Boolean(partnerParticipant?.ready);
   const partnerHasBeenHere = Boolean(partnerParticipant?.lastSeenAt);
+  const scheduledFuture = isFutureSchedule(session.scheduledFor, now);
   const lobbyTitle = isSolo
     ? 'Your room is ready.'
     : isSameDevice
       ? 'Settle in together.'
       : bothReady
-        ? 'Both of you are in.'
+        ? (scheduledFuture ? 'Both of you are ready.' : 'Both of you are in.')
         : !partnerOnline
           ? (partnerHasBeenHere ? `Waiting for ${partnerName} to come back.` : `Waiting for ${partnerName} to join.`)
           : partnerReady && !myReady
@@ -178,7 +214,7 @@ export function NightLobbyPage() {
     : isSameDevice
       ? 'Add a mood note for each of you if you like, then pass the phone back and forth while you swipe.'
       : bothReady
-        ? 'Opening the swipe deck for both of you now.'
+        ? (scheduledFuture ? 'This room is scheduled for later. It opens automatically at the scheduled time, or the host can start early.' : 'Opening the swipe deck for both of you now.')
         : !partnerOnline
           ? partnerHasBeenHere
             ? `${partnerName} is offline right now. The room is saved with everyone’s ready state. When ${partnerName} reopens this page, the room picks up where you left off.`
@@ -249,6 +285,21 @@ export function NightLobbyPage() {
     }
   }
 
+  async function startEarly() {
+    if (!session || !isHost || !scheduledFuture) return;
+    setStarting(true);
+    setActionError('');
+    try {
+      const saved = await updateSession(session.id, { status: 'swiping' });
+      setSession(saved);
+      navigate(`/night/${session.id}/swipe`);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not start the session early.');
+    } finally {
+      setStarting(false);
+    }
+  }
+
   async function savePrefs() {
     if (!session) return;
     if (prefsDraft.maxRuntime < 60) { setActionError('Keep at least 60 minutes available.'); return; }
@@ -285,6 +336,31 @@ export function NightLobbyPage() {
           </div>
         )}
       </div>
+
+      {session.scheduledFor && (
+        <section className="mb-5 rounded-2xl border border-brand/25 bg-brand/[0.07] p-4 sm:p-5" aria-label="Scheduled movie night">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand"><CalendarDays size={18} /></span>
+            <div className="min-w-0">
+              <p className="eyebrow mb-1 text-brand-soft">Scheduled movie night</p>
+              <p className="font-display text-[1.35rem] font-medium leading-tight tracking-[-0.02em] text-cream"><span className="sr-only">Your time: </span>{formatScheduledDate(session.scheduledFor, myZone)}</p>
+              <p className="mt-1 text-[12px] text-muted">Your time · {myZone}</p>
+              {partnerId && partnerZone && (
+                <p className="mt-0.5 text-[12px] text-muted"><span className="font-semibold text-cream/85">{partnerTimeLabel}:</span> {formatScheduledDate(session.scheduledFor, partnerZone)} · {partnerZone}</p>
+              )}
+              {!partnerId && <p className="mt-0.5 text-[12px] text-faint">Your partner will see this in their own time zone after joining.</p>}
+              {scheduledFuture && isHost && (
+                <div className="mt-3">
+                  <button type="button" onClick={() => void startEarly()} disabled={starting} className="btn btn-primary btn-sm">
+                    {starting ? <Spinner className="h-4 w-4" /> : <Play size={14} />} Start early
+                  </button>
+                  <p className="mt-1.5 text-[11px] text-faint">Only the host can open the room before the scheduled time.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {actionError && <div className="mb-5"><ErrorBanner message={actionError} /></div>}
 
@@ -434,7 +510,12 @@ export function NightLobbyPage() {
               )}
               {!isSolo && myReady && !partnerParticipant?.ready && (
                 <div className="mt-4 flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3 text-[12px] text-muted">
-                  <Spinner className="h-4 w-4 text-brand" /> Waiting for {partnerName} to mark ready. The room starts automatically.
+                  <Spinner className="h-4 w-4 text-brand" /> Waiting for {partnerName} to mark ready. {scheduledFuture ? 'The room opens at the scheduled time.' : 'The room starts automatically.'}
+                </div>
+              )}
+              {!isSolo && myReady && partnerParticipant?.ready && scheduledFuture && (
+                <div className="mt-4 flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3 text-[12px] text-muted">
+                  <CalendarDays size={15} className="shrink-0 text-brand" /> Both of you are ready. The room opens at the scheduled time, or the host can start early.
                 </div>
               )}
             </section>

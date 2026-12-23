@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight, Check, ChevronDown, Clock, Film, Globe2, HeartHandshake, SlidersHorizontal, Smartphone, Sparkles, UserRound, Users, Wand2, RotateCcw,
+  ArrowRight, CalendarDays, Check, ChevronDown, Clock, Film, Globe2, HeartHandshake, SlidersHorizontal, Smartphone, Sparkles, UserRound, Users, Wand2, RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   CONTENT_LEVELS, DEFAULT_WEIGHTS, GENRES, LANGUAGES, REGIONS, WEIGHT_LABELS, defaultFilters,
 } from '../lib/constants';
 import { formatRuntime, describeMood, parseMoodText } from '../lib/moodParser';
+import { browserTimeZone, formatScheduledDate } from '../lib/schedule';
 import { getLiveCandidates, getRegionProviderList, getSeedMovies } from '../lib/movieService';
 import type { ContentLevel, EngineWeights, NightFilters, Provider, SessionMode } from '../types';
 import { ErrorBanner, Spinner } from '../components/Ui';
@@ -55,6 +56,7 @@ export function NightSetupPage() {
   const [mode, setMode] = useState<SessionMode>(partner ? (initialSurprise ? 'solo' : 'couple') : 'solo');
   const [filters, setFilters] = useState<NightFilters>(() => ({ ...defaultFilters(), exploration: initialSurprise ? 0.48 : undefined }));
   const [moodText, setMoodText] = useState('');
+  const [scheduledLocal, setScheduledLocal] = useState('');
   const [surprise, setSurprise] = useState(initialSurprise);
   const [services, setServices] = useState<string[]>([]);
   const [providersLoading, setProvidersLoading] = useState(true);
@@ -157,6 +159,19 @@ export function NightSetupPage() {
       setError('Connect your partner first to use Same device. Choose Two devices to send a room link, or start a solo night.');
       return;
     }
+    let scheduledFor: string | undefined;
+    if (mode !== 'solo' && scheduledLocal) {
+      const when = new Date(scheduledLocal);
+      if (Number.isNaN(when.getTime())) {
+        setError('Pick a valid date and time for the scheduled night.');
+        return;
+      }
+      if (when.getTime() <= Date.now() + 60_000) {
+        setError('Pick a date and time at least a minute in the future.');
+        return;
+      }
+      scheduledFor = when.toISOString();
+    }
     setBusy(true);
     setBusyLabel(movieSource === 'live' ? 'Curating tonight’s films from TMDB…' : 'Setting up your room…');
     try {
@@ -187,6 +202,7 @@ export function NightSetupPage() {
         catalog,
         weights: customWeights,
         surprise,
+        scheduledFor,
       });
       if (mode === 'solo') {
         session = await updateSession(session.id, { status: 'swiping' });
@@ -248,6 +264,36 @@ export function NightSetupPage() {
               </p>
             )}
           </section>
+
+          {/* Schedule */}
+          {mode !== 'solo' && (
+            <section className="panel p-5">
+              <div className="mb-1 flex items-center gap-2">
+                <h2 className="font-display text-[1.35rem] font-medium tracking-[-0.02em] text-cream">Schedule for later</h2>
+                <span className="badge badge-plum">Optional</span>
+              </div>
+              <p className="mb-3.5 text-[12.5px] leading-relaxed text-muted">Pick a local date and time, or leave this empty to open the room now. Each of you will see the night in your own time zone.</p>
+              <label htmlFor="night-schedule" className="field-label">Date and time</label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  id="night-schedule"
+                  type="datetime-local"
+                  className="field max-w-[270px]"
+                  value={scheduledLocal}
+                  onChange={(e) => setScheduledLocal(e.target.value)}
+                  aria-label="Scheduled date and time"
+                />
+                {scheduledLocal && (
+                  <button type="button" onClick={() => setScheduledLocal('')} className="btn btn-ghost btn-sm">Clear</button>
+                )}
+              </div>
+              {scheduledLocal && !Number.isNaN(new Date(scheduledLocal).getTime()) && (
+                <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-faint">
+                  <CalendarDays size={12} /> Your time: {formatScheduledDate(new Date(scheduledLocal).toISOString(), browserTimeZone())}
+                </p>
+              )}
+            </section>
+          )}
 
           {/* Mood */}
           <section className="panel p-5">
@@ -478,6 +524,9 @@ export function NightSetupPage() {
             <div className="space-y-3 p-5 text-[12.5px]">
               <SummaryRow icon={<Film size={14} />} label="Mode" value={MODE_INFO.find((m) => m.id === mode)?.title || ''} />
               <SummaryRow icon={<Clock size={14} />} label="Runtime cap" value={formatRuntime(effectiveMaxRuntime)} />
+              {mode !== 'solo' && scheduledLocal && !Number.isNaN(new Date(scheduledLocal).getTime()) && (
+                <SummaryRow icon={<CalendarDays size={14} />} label="Scheduled" value={formatScheduledDate(new Date(scheduledLocal).toISOString(), browserTimeZone())} />
+              )}
               <SummaryRow icon={<Sparkles size={14} />} label="Mood" value={parsedMood.tags.length ? parsedMood.tags.slice(0, 3).map((t) => describeMood({ text: '', tags: [t] })).join(' · ') : 'Open'} />
               <SummaryRow icon={<Wand2 size={14} />} label="Discovery" value={surprise ? 'Surprise me' : weightsTouched ? 'Custom weights' : 'Balanced'} />
               <SummaryRow icon={<Globe2 size={14} />} label="Services" value={filters.services.length ? filters.services.join(', ') : 'Any service'} />
