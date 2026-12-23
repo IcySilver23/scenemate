@@ -330,6 +330,21 @@ test.describe('SceneMate browser flows', () => {
     ]);
   });
 
+  test('host deletes an unfinished room from the lobby', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+
+    await page.getByRole('button', { name: 'Delete room' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete this room?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete room' }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText('Waiting in the lobby')).toHaveCount(0);
+  });
+
   test('import ratings, watched films and watchlist from a Letterboxd ZIP', async ({ page }) => {
     const email = uniqueEmail('letterboxd');
     await signUp(page, 'Robin Import', email);

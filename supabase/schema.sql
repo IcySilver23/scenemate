@@ -525,6 +525,11 @@ begin
   if v_session.status <> 'lobby' then
     raise exception 'This room is no longer open for a new partner.';
   end if;
+  if v_session.scheduled_for is null or v_session.scheduled_for <= now() then
+    if greatest(v_session.updated_at, coalesce(v_session.scheduled_for, v_session.updated_at)) < now() - interval '7 days' then
+      raise exception 'This room has expired.';
+    end if;
+  end if;
 
   select count(*) into v_member_count
   from jsonb_array_elements_text(coalesce(v_session.member_ids, '[]'::jsonb));
@@ -578,6 +583,40 @@ begin
       ),
       updated_at = now()
   where id = p_session_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- RPC: delete_session
+-- Host deletes a lobby or unfinished night. Confirmed nights stay in history.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.delete_session(p_session_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_session public.sessions%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in required.';
+  end if;
+
+  select * into v_session from public.sessions where id = p_session_id for update;
+  if not found then
+    raise exception 'Movie night not found.';
+  end if;
+  if v_session.host_id <> v_uid then
+    raise exception 'Only the host can delete this room.';
+  end if;
+  if v_session.status = 'confirmed' then
+    raise exception 'Completed movie nights stay in your history.';
+  end if;
+
+  delete from public.sessions where id = p_session_id;
 end;
 $$;
 
@@ -703,6 +742,7 @@ revoke all on function public.session_remove_swipe(uuid, uuid, text) from public
 revoke all on function public.session_sync_partner_taste(uuid, uuid, jsonb) from public, anon;
 revoke all on function public.session_touch_presence(uuid, uuid, bigint) from public, anon;
 revoke all on function public.join_session_by_invite(uuid) from public, anon;
+revoke all on function public.delete_session(uuid) from public, anon;
 revoke all on function public.delete_my_account() from public, anon;
 revoke all on function public.join_couple_with_code(text) from public, anon;
 
@@ -713,6 +753,7 @@ grant execute on function public.session_remove_swipe(uuid, uuid, text) to authe
 grant execute on function public.session_sync_partner_taste(uuid, uuid, jsonb) to authenticated;
 grant execute on function public.session_touch_presence(uuid, uuid, bigint) to authenticated;
 grant execute on function public.join_session_by_invite(uuid) to authenticated;
+grant execute on function public.delete_session(uuid) to authenticated;
 grant execute on function public.delete_my_account() to authenticated;
 grant execute on function public.join_couple_with_code(text) to authenticated;
 

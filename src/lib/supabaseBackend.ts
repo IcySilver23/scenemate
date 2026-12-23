@@ -2,6 +2,7 @@ import type { AuthUser, Couple, MovieSession, SwipeRecord, UserProfile } from '.
 import { normalizeTaste } from './constants';
 import { getSupabase } from './supabase';
 import { makeRoomCode, normalizeEmail, validateCredentials, type DataBackend, type SignUpResult } from './backend';
+import { isExpiredSession } from './roomCleanup';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -300,13 +301,15 @@ export function createSupabaseBackend(): DataBackend {
     async listSessions(_userId) {
       const { data, error } = await sb().from('sessions').select('*').order('updated_at', { ascending: false }).limit(60);
       if (error) throw new Error(error.message);
-      return (data || []).map(rowToSession);
+      return (data || []).map(rowToSession).filter((session) => !isExpiredSession(session));
     },
 
     async getSession(id) {
       const { data, error } = await sb().from('sessions').select('*').eq('id', id).maybeSingle();
       if (error) throw new Error(error.message);
-      return data ? rowToSession(data) : null;
+      if (!data) return null;
+      const session = rowToSession(data);
+      return isExpiredSession(session) ? null : session;
     },
 
     async getSessionByCode(code) {
@@ -314,7 +317,9 @@ export function createSupabaseBackend(): DataBackend {
       if (!clean) return null;
       const { data, error } = await sb().from('sessions').select('*').eq('code', clean).maybeSingle();
       if (error) throw new Error(error.message);
-      return data ? rowToSession(data) : null;
+      if (!data) return null;
+      const session = rowToSession(data);
+      return isExpiredSession(session) ? null : session;
     },
 
     async createSession(session) {
@@ -331,6 +336,17 @@ export function createSupabaseBackend(): DataBackend {
       return rowToSession(data);
     },
 
+    async deleteSession(sessionId, _userId) {
+      const { error } = await sb().rpc('delete_session', { p_session_id: sessionId });
+      if (error) {
+        const message = error.message.includes('host') ? 'Only the host can delete this room.'
+          : error.message.includes('confirmed') ? 'Completed movie nights stay in your history.'
+          : error.message.includes('expired') ? 'This room has expired.'
+          : error.message;
+        throw new Error(message);
+      }
+    },
+
     async touchPresence(sessionId, userId, seenAt) {
       const { error } = await sb().rpc('session_touch_presence', { p_session_id: sessionId, p_user_id: userId, p_seen_at: seenAt });
       if (error) throw new Error(error.message);
@@ -339,7 +355,10 @@ export function createSupabaseBackend(): DataBackend {
 
     async joinSessionByInvite(sessionId, _userId) {
       const { error } = await sb().rpc('join_session_by_invite', { p_session_id: sessionId });
-      if (error) throw new Error(error.message);
+      if (error) {
+        const message = error.message.includes('expired') ? 'This room has expired.' : error.message;
+        throw new Error(message);
+      }
       const session = await backend.getSession(sessionId);
       if (!session) throw new Error('Could not load this movie night after joining.');
       return session;

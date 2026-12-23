@@ -1,6 +1,7 @@
 import type { AuthUser, Couple, MovieSession, SwipeRecord, UserProfile } from '../types';
 import { normalizeTaste } from './constants';
 import { makeId, makeRoomCode, normalizeEmail, validateCredentials, type DataBackend, type SignUpResult } from './backend';
+import { isExpiredSession } from './roomCleanup';
 import { buildDemoSeed, DEMO_ACCOUNTS, DEMO_COUPLE_ID, DEMO_PASSWORD, DEMO_SEED_VERSION } from './demoSeed';
 
 const DB_KEY = 'scenemate.demo.db.v1';
@@ -363,14 +364,15 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     async listSessions(userId) {
       const db = readDb();
       return Object.values(db.sessions)
-        .filter((s) => s.memberIds.includes(userId) || s.hostId === userId)
+        .filter((s) => (s.memberIds.includes(userId) || s.hostId === userId) && !isExpiredSession(s))
         .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
         .map((s) => clone(s));
     },
 
     async getSession(id) {
       const db = readDb();
-      return db.sessions[id] ? clone(db.sessions[id]) : null;
+      const session = db.sessions[id];
+      return session && !isExpiredSession(session) ? clone(session) : null;
     },
 
     async getSessionByCode(code) {
@@ -378,7 +380,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       if (!clean) return null;
       const db = readDb();
       const session = Object.values(db.sessions).find((s) => s.code === clean);
-      return session ? clone(session) : null;
+      return session && !isExpiredSession(session) ? clone(session) : null;
     },
 
     async createSession(session) {
@@ -394,11 +396,21 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     async updateSession(id, patch) {
       const db = readDb();
       const existing = db.sessions[id];
-      if (!existing) throw new Error('Movie night not found.');
+      if (!existing || isExpiredSession(existing)) throw new Error('Movie night not found.');
       const next: MovieSession = clone({ ...existing, ...patch, id, updatedAt: new Date().toISOString() });
       db.sessions[id] = next;
       writeDb(db);
       return clone(next);
+    },
+
+    async deleteSession(sessionId, userId) {
+      const db = readDb();
+      const session = db.sessions[sessionId];
+      if (!session) throw new Error('Movie night not found.');
+      if (session.hostId !== userId) throw new Error('Only the host can delete this room.');
+      if (session.status === 'confirmed') throw new Error('Completed movie nights stay in your history.');
+      delete db.sessions[sessionId];
+      writeDb(db);
     },
 
     async touchPresence(sessionId, userId, seenAt) {
@@ -423,6 +435,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       getAccountOrThrow(db, userId);
       const session = db.sessions[sessionId];
       if (!session) throw new Error('Movie night not found.');
+      if (isExpiredSession(session)) throw new Error('This room has expired.');
       if (session.memberIds.includes(userId)) return clone(session);
       if (session.mode !== 'couple') throw new Error('This room cannot take a new partner.');
       if (session.status !== 'lobby') throw new Error('This room is no longer open for a new partner.');

@@ -78,6 +78,7 @@ interface AppContextValue {
 
   createSession(input: CreateSessionInput): Promise<MovieSession>;
   updateSession(id: string, patch: Partial<MovieSession>): Promise<MovieSession>;
+  deleteSession(id: string): Promise<void>;
   touchPresence(id: string, userId: string, seenAt: number): Promise<MovieSession | null>;
   findSessionByCode(code: string): Promise<MovieSession | null>;
   getSession(id: string): Promise<MovieSession | null>;
@@ -487,6 +488,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return saved;
   }, [backend]);
 
+  const deleteSession = useCallback(async (id: string) => {
+    const curUser = userRef.current;
+    if (!curUser) throw new Error('Sign in first.');
+    await backend.deleteSession(id, curUser.id);
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+  }, [backend]);
+
   const touchPresence = useCallback(async (id: string, userId: string, seenAt: number) => {
     const saved = await backend.touchPresence(id, userId, seenAt);
     if (saved) {
@@ -796,6 +804,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     joinSessionByInvite,
     createSession,
     updateSession,
+    deleteSession,
     touchPresence,
     findSessionByCode,
     getSession,
@@ -815,7 +824,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }), [
     backend.mode, movieSource, movieSourceReady, seedCatalogReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
     notifications, notify, dismissNotification, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
-    saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, touchPresence, findSessionByCode,
+    saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
     rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,
   ]);

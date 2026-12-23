@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
-  CalendarDays, Check, Clock, Copy, HeartHandshake, Link2, Pencil, Play, Radio, Save, SlidersHorizontal, Smartphone, UserRound, Users, Wifi, WifiOff, X,
+  CalendarDays, Check, Clock, Copy, HeartHandshake, Link2, Pencil, Play, Radio, Save, SlidersHorizontal, Smartphone, Trash2, UserRound, Users, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSession } from '../hooks/useSession';
 import { usePresenceHeartbeat } from '../hooks/usePresenceHeartbeat';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Modal, SectionHeader, Spinner } from '../components/Ui';
+import { DeleteRoomDialog } from '../components/DeleteRoomDialog';
 import { parseMoodText, describeMood, formatRuntime } from '../lib/moodParser';
 import { CONTENT_LEVELS, GENRES, defaultFilters } from '../lib/constants';
 import { appUrl } from '../lib/format';
@@ -39,6 +40,7 @@ export function NightLobbyPage() {
   const [joinError, setJoinError] = useState('');
   const [joinRetry, setJoinRetry] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const joinAttemptRef = useRef<string | null>(null);
   const partnerRefreshRef = useRef<string | null>(null);
   const initialized = useRef(false);
@@ -156,17 +158,32 @@ export function NightLobbyPage() {
   if (!user) return null;
   if (loading && !session) return <LoadingBlock label="Opening the room…" />;
   if (!session) {
-    if (joiningInvite || !joinError) return <LoadingBlock label="Joining the room…" />;
-    return (
-      <div className="mx-auto max-w-[720px] px-4 py-16">
-        <EmptyState
-          icon={Radio}
-          title="Could not join this room"
-          text={joinError}
-          action={<button type="button" onClick={() => setJoinRetry((n) => n + 1)} className="btn btn-primary">Try again</button>}
-        />
-      </div>
-    );
+    if (joiningInvite) return <LoadingBlock label="Joining the room…" />;
+    if (joinError) {
+      return (
+        <div className="mx-auto max-w-[720px] px-4 py-16">
+          <EmptyState
+            icon={Radio}
+            title="Could not join this room"
+            text={joinError}
+            action={<button type="button" onClick={() => setJoinRetry((n) => n + 1)} className="btn btn-primary">Try again</button>}
+          />
+        </div>
+      );
+    }
+    if (error) {
+      return (
+        <div className="mx-auto max-w-[720px] px-4 py-16">
+          <EmptyState
+            icon={Radio}
+            title="Room unavailable"
+            text={error}
+            action={<Link to="/" className="btn btn-primary">Back to home</Link>}
+          />
+        </div>
+      );
+    }
+    return <LoadingBlock label="Opening the room…" />;
   }
   if (!session.memberIds.includes(user.id)) {
     if (joiningInvite || !joinError) return <LoadingBlock label="Joining the room…" />;
@@ -587,8 +604,22 @@ export function NightLobbyPage() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12px] text-faint">
         <Link to="/" className="link">Back to home</Link>
-        <span className="inline-flex items-center gap-1.5"><HeartHandshake size={13} /> {isSolo ? 'Solo session' : `${firstName}${partnerName ? ` & ${partnerName}` : ''} · ${session.mode === 'same_device' ? 'same device' : 'two devices'}`}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          {isHost && (
+            <button type="button" onClick={() => setDeleteOpen(true)} className="btn btn-danger btn-sm">
+              <Trash2 size={13} /> Delete room
+            </button>
+          )}
+          <span className="inline-flex items-center gap-1.5"><HeartHandshake size={13} /> {isSolo ? 'Solo session' : `${firstName}${partnerName ? ` & ${partnerName}` : ''} · ${session.mode === 'same_device' ? 'same device' : 'two devices'}`}</span>
+        </div>
       </div>
+
+      <DeleteRoomDialog
+        session={session}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => navigate('/', { replace: true })}
+      />
 
       <Modal open={prefsOpen} onClose={() => setPrefsOpen(false)} title="Tonight’s viewing preferences" eyebrow="Shared by both of you" wide>
         <div className="space-y-5">

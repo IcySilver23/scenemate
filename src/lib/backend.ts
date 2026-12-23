@@ -34,6 +34,8 @@ export interface DataBackend {
   getSessionByCode(code: string): Promise<MovieSession | null>;
   createSession(session: MovieSession): Promise<MovieSession>;
   updateSession(id: string, patch: Partial<MovieSession>): Promise<MovieSession>;
+  /** Host only: delete an unfinished room. Confirmed nights stay in history. */
+  deleteSession(sessionId: string, userId: string): Promise<void>;
   /** Update only this user's lastSeenAt, without writing any other participant fields. */
   touchPresence(sessionId: string, userId: string, seenAt: number): Promise<MovieSession | null>;
   /** Join a lobby room from its invite link, connecting the caller to the host as partner when needed. */

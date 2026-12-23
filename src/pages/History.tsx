@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowUpRight, CalendarDays, CheckCircle2, ChevronRight, Clock, Eye, History as HistoryIcon, MapPin, Star, ThumbsUp, Users,
+  ArrowUpRight, CalendarDays, CheckCircle2, ChevronRight, Clock, Eye, History as HistoryIcon, MapPin, Star, ThumbsUp, Trash2, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MoviePoster } from '../components/MoviePoster';
 import { RatingStars } from '../components/RatingStars';
 import { MovieCard } from '../components/MovieCard';
 import { Avatar, EmptyState, ErrorBanner, PageSkeleton, Spinner } from '../components/Ui';
+import { DeleteRoomDialog } from '../components/DeleteRoomDialog';
+import { canDeleteSession } from '../lib/roomCleanup';
 import { useResolveMovies } from '../hooks/useResolveMovies';
 import type { MovieSession } from '../types';
 import { formatLongDate, formatRuntime, formatShortDate, percentage } from '../lib/format';
@@ -35,6 +37,7 @@ export function HistoryPage() {
   const [tab, setTab] = useState<Tab>('watched');
   const [ratingFilter, setRatingFilter] = useState<'all' | 'loved' | 'ok' | 'meh'>('all');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MovieSession | null>(null);
   const [error, setError] = useState('');
 
   const joint = useMemo(() => [...(couple?.jointWatched || [])].sort((a, b) => new Date(b.watchedAt).getTime() - new Date(a.watchedAt).getTime()), [couple?.jointWatched]);
@@ -274,9 +277,14 @@ export function HistoryPage() {
                         </div>
                       </div>
                     )}
-                    <div className="flex shrink-0 items-center gap-3">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {session.status === 'swiping' && session.hostId === user?.id && (
                         <span className="text-[11px] font-semibold text-faint">Code {session.code}</span>
+                      )}
+                      {canDeleteSession(session, user?.id) && (
+                        <button type="button" onClick={() => setDeleteTarget(session)} className="btn btn-danger btn-sm" aria-label={`Delete room ${session.code}`}>
+                          <Trash2 size={14} /> Delete
+                        </button>
                       )}
                       <Link to={href} className="btn btn-secondary btn-sm">
                         {session.status === 'swiping' ? 'Resume swiping' : session.status === 'ready' ? 'Open lobby' : session.status === 'confirmed' ? 'View pick' : session.status === 'revealed' ? 'View reveal' : isActive ? 'Open room' : 'See shortlist'}
@@ -286,7 +294,7 @@ export function HistoryPage() {
                   </article>
                 );
               })}
-              <p className="pt-1 text-[11px] leading-relaxed text-faint">Signal is the engine’s computed confidence from profile depth, swipes, mutual fit, fairness and candidate margin — not a random percentage. It is not shown during swiping so it cannot sway decisions.</p>
+              <p className="pt-1 text-[11px] leading-relaxed text-faint">Unfinished rooms expire after 7 days without activity. The host can delete a room earlier. Completed movie nights stay in your history. Signal is the engine’s computed confidence from profile depth, swipes, mutual fit, fairness and candidate margin — not a random percentage. It is not shown during swiping so it cannot sway decisions.</p>
             </div>
           )
         ) : (
@@ -353,6 +361,11 @@ export function HistoryPage() {
           </div>
         )}
       </div>
+      <DeleteRoomDialog
+        session={deleteTarget}
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

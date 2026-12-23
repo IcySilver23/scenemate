@@ -13,7 +13,7 @@ export function useSession(sessionId: string | undefined) {
     if (!quiet) setLoading(true);
     try {
       const next = await getSession(sessionId);
-      if (!next) setError('This movie night does not exist, or you are not part of it.');
+      if (!next) setError('This movie night does not exist, has expired, or you are not part of it.');
       else { setError(null); setSession(next); }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load this movie night.');

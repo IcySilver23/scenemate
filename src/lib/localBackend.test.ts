@@ -263,4 +263,38 @@ describe('local demo backend', () => {
     const outsider = await backend.listSessions('someone-else');
     expect(outsider.some((s) => s.id === session.id)).toBe(false);
   });
+
+  it('deletes unfinished rooms for the host only and hides expired rooms', async () => {
+    const storage = new MemoryStorage();
+    const backend = createLocalBackend(storage);
+    const old = new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString();
+    const active = makeSession({
+      id: 'session-delete', code: 'DEL23', status: 'swiping',
+      hostId: DEMO_ACCOUNTS.alex.id, memberIds: [DEMO_ACCOUNTS.alex.id, DEMO_ACCOUNTS.sam.id], coupleId: 'demo-couple-001',
+    });
+    const expired = makeSession({
+      id: 'session-expired', code: 'OLD23', status: 'lobby',
+      hostId: DEMO_ACCOUNTS.alex.id, memberIds: [DEMO_ACCOUNTS.alex.id],
+    });
+    const confirmed = makeSession({
+      id: 'session-confirmed', code: 'CONF23', status: 'confirmed',
+      hostId: DEMO_ACCOUNTS.alex.id, memberIds: [DEMO_ACCOUNTS.alex.id, DEMO_ACCOUNTS.sam.id], coupleId: 'demo-couple-001',
+    });
+    await backend.createSession(active);
+    await backend.createSession(expired);
+    await backend.createSession(confirmed);
+    const raw = JSON.parse(storage.getItem('scenemate.demo.db.v1') as string);
+    raw.sessions[expired.id].updatedAt = old;
+    storage.setItem('scenemate.demo.db.v1', JSON.stringify(raw));
+
+    expect(await backend.getSession(expired.id)).toBeNull();
+    const list = await backend.listSessions(DEMO_ACCOUNTS.alex.id);
+    expect(list.some((s) => s.id === expired.id)).toBe(false);
+    expect(list.some((s) => s.id === active.id)).toBe(true);
+
+    await expect(backend.deleteSession(active.id, DEMO_ACCOUNTS.sam.id)).rejects.toThrow(/host/i);
+    await expect(backend.deleteSession(confirmed.id, DEMO_ACCOUNTS.alex.id)).rejects.toThrow(/history/i);
+    await backend.deleteSession(active.id, DEMO_ACCOUNTS.alex.id);
+    expect(await backend.getSession(active.id)).toBeNull();
+  });
 });

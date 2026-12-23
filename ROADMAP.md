@@ -10,9 +10,9 @@ This is the build order for SceneMate after the first working version. Work from
 - Live TMDB works through the deployed Cloudflare Worker (live mode is active when `VITE_TMDB_PROXY_URL` is set). The Supabase project and schema are live. The live two-device night passed in two isolated Chrome profiles on one computer (not two physical devices): invite/join, ready, swipe sync, disconnect/reconnect, strong-match reveal, confirm and reload. First live run found a Supabase UUID error for session IDs; fixed in commit `adeeca2`.
 - Letterboxd import is built on Onboarding and Profile. It was checked in the browser in demo mode and in live TMDB mode (Profile, apply, undo, ambiguous picks). Matching has 21 unit tests.
 - Real watch links, provider refresh (12-hour cache), the "on my services" filter and watchlist sorting are built and deployed.
-- Automated browser tests now cover the main flows in local demo mode: `npm run test:e2e` runs eleven Playwright tests (sign-up, join couple, room invite link, new user room invite, partner invite link, same-device night, two-device night, scheduled night, scheduled early start, Letterboxd import, watchlist and rating). All eleven pass against a local Vite server. Live TMDB, Supabase cloud and two physical devices are still manual checks.
+- Automated browser tests now cover the main flows in local demo mode: `npm run test:e2e` runs twelve Playwright tests (sign-up, join couple, room invite link, new user room invite, partner invite link, same-device night, two-device night, scheduled night, scheduled early start, room cleanup, Letterboxd import, watchlist and rating). All twelve pass against a local Vite server. Live TMDB, Supabase cloud and two physical devices are still manual checks.
 - Phase 4 presence and refresh recovery are built: lobby, Swipe and Reveal show partner online/offline, ready/confirmation state and waiting messages with a shared presence heartbeat. Lobby ready state, saved swipes, reveal confirmations and the same-device turn survive a page refresh. Covered by browser tests and presence unit tests.
-- Latest `supabase/schema.sql` changes are applied to the live Supabase project. Live API checks passed for all RPCs, the profile timezone and session schedule columns, and cloud room create/load with temporary users. The test users were deleted.
+- Latest `supabase/schema.sql` changes are applied to the live Supabase project. Live API checks passed for all RPCs, the profile timezone and session schedule columns, and cloud room create/load with temporary users. Live API checks also passed for `delete_session`: the host deleted an unfinished room, while a partner delete and a confirmed-room delete were blocked. The test users were deleted.
 
 **All-free stack (target)**
 - **Hosting:** GitHub Pages. Free for public repositories. Static files only.
@@ -112,7 +112,7 @@ Two-device nights are the core online feature. This phase makes them feel finish
 - [ ] **Optional notifications.** Email or web push when a partner invites you, starts a night, or confirms a film. Add only after the basic flow is solid. (L)
 - [ ] **Shared watchlist and ratings in real time.** Partner changes appear without a refresh. (S)
 - [ ] **Privacy and data controls.** Export all my data, delete my account, explain what is stored in the browser and what is stored in the cloud. (M)
-- [ ] **Room cleanup.** Old lobbies and unfinished nights expire or can be deleted by the host. (S)
+- [x] **Room cleanup.** Old lobbies and unfinished nights expire or can be deleted by the host. (S) Done. Unfinished rooms expire after 7 days without activity, confirmed history stays, and a future scheduled lobby does not expire. The host can delete an unfinished room from the lobby or History. Added room cleanup helpers and tests, the host delete dialog and backend support, and the `delete_session` RPC in `supabase/schema.sql`. Applied `delete_session` to the live Supabase project and verified host-only delete for an unfinished room, with temporary test users removed.
 
 **Finish line:** Two partners in different homes can plan a night, get invited, swipe live, reveal, confirm and see the shared history update on both devices without manual refreshes.
 
@@ -159,11 +159,11 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Add room cleanup for old lobbies and unfinished nights.
-2. Add offline behavior: show a clear offline state and keep cached pages working.
-3. Add shared watchlist and ratings in real time so partner changes appear without a refresh.
-4. Add optional notifications for invites, night starts and confirmations.
-5. Complete privacy and data controls: check the existing export and delete features, and explain clearly what is stored in the browser and in the cloud.
+1. Add offline behavior: show a clear offline state and keep cached pages working.
+2. Add shared watchlist and ratings in real time so partner changes appear without a refresh.
+3. Add optional notifications for invites, night starts and confirmations.
+4. Complete privacy and data controls: check the existing export and delete features, and explain clearly what is stored in the browser and in the cloud.
+5. Add the accessibility pass for keyboard use, screen-reader labels, focus order and contrast.
 
 ---
 

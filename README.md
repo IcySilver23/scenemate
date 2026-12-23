@@ -265,7 +265,7 @@ npm run test:e2e
 
 Install the Playwright Chromium browser once before the first browser test run: `npx playwright install chromium`.
 
-The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has eleven browser tests:
+The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has twelve browser tests:
 
 - **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
 - **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
@@ -276,10 +276,11 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 - **Two-device night:** sign in as Alex on one page and Sam on a second page, start a two-device room, check Sam shows offline/not ready and Alex shows online/ready, mark ready, swipe on both pages, reveal and confirm from both sides with live sync. Also refreshes Alex in the lobby, Swipe and Reveal and checks ready state, saved swipe, confirmation and partner presence remain.
 - **Scheduled night:** create a two-device room with a future date and time, check both partner time zones in the lobby, then open Home and check the next scheduled night card with both time zones.
 - **Scheduled early start:** open a scheduled room on two pages, mark ready, check both stay in the lobby after the scheduled start is blocked, then check only the host sees Start early and both pages move to Swipe after the host clicks it.
+- **Room cleanup:** host deletes an unfinished room from the lobby after confirming, and Home no longer shows it as active.
 - **Letterboxd import:** upload a generated ZIP with ratings, watched films and watchlist entries on Profile, check the preview count, apply it, close the modal, and check the imported rating count and watchlist film.
 - **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
 
-The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, auth redirect helpers, schedule helpers, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
+The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, auth redirect helpers, schedule helpers, room cleanup helpers, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
 
 - **`src/lib/recommendation.test.ts`** — weight defaults/overrides/solo normalisation; hard filters; disliked-film exclusion; ranking bounds and explanations; session-model adaptation; fairness; cold start; diversity; completion and empty-eligible handling.
 - **`src/lib/preferences.test.ts`** — swipe-to-taste side effects, undo restoration, rating-to-dislike/favorite mapping, immutability and list toggles.
@@ -287,6 +288,7 @@ The Vitest suite covers the recommendation engine, filters, completion, preferen
 - **`src/lib/presence.test.ts`** — online/offline threshold, unseen partners and last-seen labels.
 - **`src/lib/authRedirect.test.ts`** — safe in-app redirect paths and invite destination labels.
 - **`src/lib/schedule.test.ts`** — date/time formatting in two time zones, safe time-zone fallback and next scheduled lobby selection.
+- **`src/lib/roomCleanup.test.ts`** — 7-day expiry for old lobbies and unfinished nights, keeping confirmed history and future scheduled lobbies, and host-only delete rules.
 - **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
 - **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
 
