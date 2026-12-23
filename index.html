@@ -10,6 +10,13 @@
     <meta name="apple-mobile-web-app-title" content="SceneMate" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
+    <link rel="dns-prefetch" href="https://image.tmdb.org" />
+    <style>
+      html, body { margin: 0; background: #08080b; color: #f6f1e9; }
+      .boot-fallback { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; font-family: system-ui, sans-serif; font-weight: 700; letter-spacing: -0.02em; }
+      .boot-fallback span { color: #ff5c8a; }
+    </style>
     <title>SceneMate — Movie nights, decided together</title>
     <script>
       // GitHub Pages fallback: 404.html sends deep links here as ?r=<route>.
@@ -23,7 +30,7 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-fallback" aria-hidden="true">Scene<span>Mate</span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

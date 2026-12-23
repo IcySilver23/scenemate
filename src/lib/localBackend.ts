@@ -3,6 +3,7 @@ import { normalizeTaste } from './constants';
 import { makeId, makeRoomCode, normalizeEmail, validateCredentials, type DataBackend, type SignUpResult } from './backend';
 import { isExpiredSession } from './roomCleanup';
 import { buildDemoSeed, DEMO_ACCOUNTS, DEMO_COUPLE_ID, DEMO_PASSWORD, DEMO_SEED_VERSION } from './demoSeed';
+import { isSeedCatalogLoaded, loadSeedCatalog } from './seedCatalog';
 
 const DB_KEY = 'scenemate.demo.db.v1';
 const SESSION_KEY = 'scenemate.demo.session.v1';
@@ -133,6 +134,10 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     return next;
   }
 
+  async function ensureSeedReady(): Promise<void> {
+    if (!isSeedCatalogLoaded()) await loadSeedCatalog();
+  }
+
   function readDb(): LocalDB {
     let db: LocalDB | null = null;
     try {
@@ -183,9 +188,11 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     mode: 'demo',
 
     async init() {
-      const db = readDb();
       const id = store.getItem(SESSION_KEY);
-      const account = id ? db.accounts[id] : null;
+      if (!id) return null;
+      await ensureSeedReady();
+      const db = readDb();
+      const account = db.accounts[id];
       return account ? toAuthUser(account) : null;
     },
 
@@ -196,6 +203,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
 
     async signUp(email: string, password: string, displayName: string): Promise<SignUpResult> {
       validateCredentials(email, password, displayName);
+      await ensureSeedReady();
       const db = readDb();
       const cleanEmail = normalizeEmail(email);
       if (Object.values(db.accounts).some((a) => normalizeEmail(a.email) === cleanEmail)) {
@@ -218,6 +226,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
 
     async signIn(email: string, password: string): Promise<AuthUser> {
       const cleanEmail = normalizeEmail(email);
+      await ensureSeedReady();
       const db = readDb();
       const account = Object.values(db.accounts).find((a) => normalizeEmail(a.email) === cleanEmail);
       if (!account || !(await verifyPassword(account, password))) {
@@ -257,6 +266,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async signInDemo(): Promise<AuthUser> {
+      await ensureSeedReady();
       const db = readDb();
       const account = db.accounts[DEMO_ACCOUNTS.alex.id] || Object.values(db.accounts).find((a) => a.email === DEMO_ACCOUNTS.alex.email);
       if (!account) throw new Error('Demo account is not available.');
@@ -268,11 +278,13 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async getProfile(userId) {
+      await ensureSeedReady();
       const db = readDb();
       return toPublicAccount(getAccountOrThrow(db, userId));
     },
 
     async updateProfile(userId, patch) {
+      await ensureSeedReady();
       const db = readDb();
       const account = getAccountOrThrow(db, userId);
       if (patch.displayName !== undefined) account.displayName = patch.displayName.trim() || account.displayName;
@@ -286,12 +298,14 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async getCoupleForUser(userId) {
+      await ensureSeedReady();
       const db = readDb();
       const couple = db.couples.find((c) => c.memberIds.includes(userId));
       return couple ? clone(couple) : null;
     },
 
     async updateCouple(coupleId, patch) {
+      await ensureSeedReady();
       const db = readDb();
       const couple = db.couples.find((c) => c.id === coupleId);
       if (!couple) throw new Error('Couple profile not found.');
@@ -303,6 +317,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async createInvite(userId) {
+      await ensureSeedReady();
       const db = readDb();
       getAccountOrThrow(db, userId);
       let couple = db.couples.find((c) => c.memberIds.includes(userId));
@@ -341,6 +356,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     async joinCoupleByCode(userId, code) {
       const clean = code.trim().toUpperCase();
       if (clean.length < 4) throw new Error('Enter the full invite code.');
+      await ensureSeedReady();
       const db = readDb();
       getAccountOrThrow(db, userId);
       const invite = db.invites[clean];
@@ -362,6 +378,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async listSessions(userId) {
+      await ensureSeedReady();
       const db = readDb();
       return Object.values(db.sessions)
         .filter((s) => (s.memberIds.includes(userId) || s.hostId === userId) && !isExpiredSession(s))
@@ -370,6 +387,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async getSession(id) {
+      await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[id];
       return session && !isExpiredSession(session) ? clone(session) : null;
@@ -378,12 +396,14 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     async getSessionByCode(code) {
       const clean = code.trim().toUpperCase();
       if (!clean) return null;
+      await ensureSeedReady();
       const db = readDb();
       const session = Object.values(db.sessions).find((s) => s.code === clean);
       return session && !isExpiredSession(session) ? clone(session) : null;
     },
 
     async createSession(session) {
+      await ensureSeedReady();
       const db = readDb();
       let code = session.code || makeRoomCode();
       for (let i = 0; i < 5 && Object.values(db.sessions).some((s) => s.code === code && s.id !== session.id); i++) code = makeRoomCode();
@@ -394,6 +414,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async updateSession(id, patch) {
+      await ensureSeedReady();
       const db = readDb();
       const existing = db.sessions[id];
       if (!existing || isExpiredSession(existing)) throw new Error('Movie night not found.');
@@ -404,6 +425,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async deleteSession(sessionId, userId) {
+      await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[sessionId];
       if (!session) throw new Error('Movie night not found.');
@@ -414,6 +436,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async touchPresence(sessionId, userId, seenAt) {
+      await ensureSeedReady();
       const db = readDb();
       const existing = db.sessions[sessionId];
       if (!existing) throw new Error('Movie night not found.');
@@ -431,6 +454,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async joinSessionByInvite(sessionId, userId) {
+      await ensureSeedReady();
       const db = readDb();
       getAccountOrThrow(db, userId);
       const session = db.sessions[sessionId];
@@ -477,6 +501,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async addSwipe(sessionId, swipe: SwipeRecord & { userId: string }) {
+      await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[sessionId];
       if (!session) throw new Error('Movie night not found.');
@@ -492,6 +517,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async removeSwipe(sessionId, userId, movieId) {
+      await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[sessionId];
       if (!session) throw new Error('Movie night not found.');
@@ -506,6 +532,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
     },
 
     async syncSameDeviceTaste(sessionId, userId, taste) {
+      await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[sessionId];
       if (!session || session.mode !== 'same_device' || !session.memberIds.includes(userId)) {

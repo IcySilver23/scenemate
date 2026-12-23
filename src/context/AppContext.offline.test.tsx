@@ -8,7 +8,7 @@ import type { AuthUser, MovieSession, SwipeRecord, UserProfile } from '../types'
 
 const mocks = vi.hoisted(() => ({ createSupabaseBackend: vi.fn() }));
 
-vi.mock('../lib/supabase', () => ({ isCloudConfigured: true }));
+vi.mock('../lib/cloudConfig', () => ({ isCloudConfigured: true }));
 vi.mock('../lib/supabaseBackend', () => ({ createSupabaseBackend: mocks.createSupabaseBackend }));
 vi.mock('../lib/movieService', () => ({
   detectMovieSource: vi.fn(async () => 'demo'),

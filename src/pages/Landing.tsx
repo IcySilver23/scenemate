@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, HeartHandshake, Link2, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
@@ -30,70 +29,48 @@ const HERO_POSTERS: HeroMovie[] = [
 function HeroPosters() {
   const [a, b, c] = HERO_POSTERS;
   if (!a || !b || !c) return null;
+  const posterSet = (path: string) => `${imageUrl(path, 'w342')} 342w, ${imageUrl(path, 'w500')} 500w`;
+  const centerPath = c.backdropPath || c.posterPath;
+  const centerSet = `${imageUrl(centerPath, 'w500')} 500w, ${imageUrl(centerPath, 'w780')} 780w`;
   return (
     <div className="relative mx-auto h-[430px] w-full max-w-[520px] select-none sm:h-[520px] lg:h-[590px]" aria-hidden="true">
       <div className="absolute left-1/2 top-1/2 h-[360px] w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand/20 blur-[100px] sm:h-[440px] sm:w-[440px]" />
       <div className="absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-[20%] -translate-y-[30%] rounded-full bg-plum/20 blur-[100px]" />
 
-      <motion.div
-        className="absolute left-[4%] top-[12%] w-[43%] max-w-[220px] overflow-hidden rounded-[1.6rem] border border-white/10 shadow-[0_30px_70px_-20px_rgba(0,0,0,.9)]"
-        initial={{ opacity: 0, y: 30, rotate: -12 }}
-        animate={{ opacity: 1, y: 0, rotate: -11 }}
-        transition={{ delay: 0.15, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
-      >
-        <img src={imageUrl(a.posterPath, 'w500')} alt="" className="aspect-[2/3] w-full object-cover" />
-      </motion.div>
+      <div className="hero-card hero-card-left absolute left-[4%] top-[12%] w-[43%] max-w-[220px] overflow-hidden rounded-[1.6rem] border border-white/10 shadow-[0_30px_70px_-20px_rgba(0,0,0,.9)]">
+        <img src={imageUrl(a.posterPath, 'w342')} srcSet={posterSet(a.posterPath)} sizes="(min-width: 640px) 220px, 180px" alt="" className="aspect-[2/3] w-full object-cover" loading="lazy" decoding="async" fetchPriority="low" />
+      </div>
 
-      <motion.div
-        className="absolute right-[3%] top-[20%] w-[42%] max-w-[214px] overflow-hidden rounded-[1.6rem] border border-white/10 opacity-90 shadow-[0_30px_70px_-20px_rgba(0,0,0,.9)]"
-        initial={{ opacity: 0, y: 30, rotate: 13 }}
-        animate={{ opacity: 0.92, y: 0, rotate: 12 }}
-        transition={{ delay: 0.3, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
-      >
-        <img src={imageUrl(b.posterPath, 'w500')} alt="" className="aspect-[2/3] w-full object-cover" />
+      <div className="hero-card hero-card-right absolute right-[3%] top-[20%] w-[42%] max-w-[214px] overflow-hidden rounded-[1.6rem] border border-white/10 shadow-[0_30px_70px_-20px_rgba(0,0,0,.9)]">
+        <img src={imageUrl(b.posterPath, 'w342')} srcSet={posterSet(b.posterPath)} sizes="(min-width: 640px) 214px, 180px" alt="" className="aspect-[2/3] w-full object-cover" loading="lazy" decoding="async" fetchPriority="low" />
         <div className="absolute inset-0 bg-gradient-to-t from-canvas/70 to-transparent" />
-      </motion.div>
+      </div>
 
-      <motion.div
-        className="absolute left-1/2 top-[6%] z-10 w-[50%] max-w-[256px] overflow-hidden rounded-[1.8rem] border border-white/15 shadow-[0_44px_90px_-22px_rgba(0,0,0,.95)]"
-        initial={{ opacity: 0, y: 40, x: '-50%', rotate: 2 }}
-        animate={{ opacity: 1, y: 0, x: '-50%', rotate: 2.5 }}
-        transition={{ delay: 0.05, duration: 0.9, ease: [0.2, 0.8, 0.2, 1] }}
-      >
-        <img src={imageUrl(c.backdropPath || c.posterPath, c.backdropPath ? 'w780' : 'w500')} alt="" className={`w-full object-cover ${c.backdropPath ? 'aspect-[3/4]' : 'aspect-[2/3]'}`} />
+      <div className="hero-card hero-card-center absolute left-1/2 top-[6%] z-10 w-[50%] max-w-[256px] overflow-hidden rounded-[1.8rem] border border-white/15 shadow-[0_44px_90px_-22px_rgba(0,0,0,.95)]">
+        <img src={imageUrl(centerPath, 'w500')} srcSet={centerSet} sizes="(min-width: 640px) 256px, 220px" alt="" className={`w-full object-cover ${c.backdropPath ? 'aspect-[3/4]' : 'aspect-[2/3]'}`} loading="lazy" decoding="async" fetchPriority="low" />
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/25 to-transparent" />
         <div className="absolute inset-x-4 bottom-4">
           <span className="badge badge-brand mb-2"><Sparkles size={11} /> Tonight’s pick</span>
           <p className="font-display text-2xl font-medium leading-none tracking-[-0.02em] text-cream">{c.title}</p>
           <p className="mt-1.5 text-[11px] font-medium text-cream/60">{c.year} · {c.genres.slice(0, 2).join(' · ')}</p>
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div
-        className="glass absolute bottom-[7%] left-[6%] z-20 flex items-center gap-3 rounded-2xl px-3.5 py-3 shadow-2xl sm:bottom-[10%]"
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.55, duration: 0.6 }}
-      >
+      <div className="glass landing-badge absolute bottom-[7%] left-[6%] z-20 flex items-center gap-3 rounded-2xl px-3.5 py-3 shadow-2xl sm:bottom-[10%]" style={{ animationDelay: '0.55s' }}>
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand/20 text-brand"><HeartHandshake size={17} /></span>
         <div>
           <p className="text-[11px] font-bold text-cream">A match for both of you</p>
           <p className="text-[10px] text-muted">88% predicted fit · 142 min</p>
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div
-        className="glass absolute bottom-[22%] right-[1%] z-20 hidden items-center gap-2.5 rounded-2xl px-3.5 py-2.5 shadow-2xl sm:flex"
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.7, duration: 0.6 }}
-      >
+      <div className="glass landing-badge absolute bottom-[22%] right-[1%] z-20 hidden items-center gap-2.5 rounded-2xl px-3.5 py-2.5 shadow-2xl sm:flex" style={{ animationDelay: '0.7s' }}>
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-plum/20 text-plum"><Wand2 size={15} /></span>
         <div>
           <p className="text-[11px] font-bold text-cream">Learning as you swipe</p>
           <p className="text-[10px] text-muted">Every choice reshapes the queue</p>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -188,7 +165,7 @@ export function LandingPage() {
 
         <main id="main-content" tabIndex={-1} className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-14 lg:py-8">
           <div className="max-w-[590px]">
-            <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+            <div>
               <p className="eyebrow mb-5">Movie nights, decided together</p>
               <h1 className="font-display text-balance text-[2.9rem] font-medium leading-[0.98] tracking-[-0.038em] text-cream sm:text-[3.7rem] lg:text-[4.15rem]">
                 Stop scrolling.<br />
@@ -202,9 +179,9 @@ export function LandingPage() {
                 <span className="inline-flex items-center gap-1.5"><Wand2 size={14} className="text-plum" /> Adapts every swipe</span>
                 <span className="inline-flex items-center gap-1.5"><Play size={14} className="text-mint" /> Decides in 10–25 swipes</span>
               </div>
-            </motion.div>
+            </div>
 
-            <motion.div id="login-card" className="mt-8 max-w-[440px]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.6 }}>
+            <div id="login-card" className="mt-8 max-w-[440px]">
               <div className="panel p-5 sm:p-6">
                 <div className="mb-5 grid grid-cols-2 rounded-full border border-white/[0.07] bg-black/25 p-1" role="group" aria-label="Account action">
                   <button type="button" onClick={() => switchMode('signup')} aria-pressed={mode === 'signup'} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signup' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
@@ -296,7 +273,7 @@ export function LandingPage() {
                   </p>
                 )}
               </div>
-            </motion.div>
+            </div>
           </div>
 
           <div className="hidden sm:block">

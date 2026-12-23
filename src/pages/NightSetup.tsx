@@ -513,7 +513,7 @@ export function NightSetupPage() {
                 const movie = getSeedMovies().find((m) => m.backdropPath);
                 return movie ? (
                   <>
-                    <img src={`https://image.tmdb.org/t/p/w780${movie.backdropPath}`} alt="" className="h-full w-full object-cover opacity-55" />
+                    <img src={`https://image.tmdb.org/t/p/w780${movie.backdropPath}`} alt="" className="h-full w-full object-cover opacity-55" loading="lazy" decoding="async" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#14141b] via-[#14141b]/50 to-transparent" />
                   </>
                 ) : null;

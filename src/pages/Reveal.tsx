@@ -77,7 +77,7 @@ function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; 
         >
           <div className="absolute -inset-6 rounded-[2rem] bg-brand/25 blur-3xl" />
           <div className="relative overflow-hidden rounded-[1.4rem] border border-white/20 shadow-[0_36px_80px_-20px_rgba(0,0,0,.95)]">
-            <MoviePoster movie={movie} eager className="!rounded-[1.4rem]" />
+            <MoviePoster movie={movie} eager sizes="(min-width: 640px) 240px, 200px" className="!rounded-[1.4rem]" />
           </div>
         </motion.div>
         <motion.h2
@@ -535,7 +535,7 @@ export function RevealPage() {
 
       {/* Cinematic backdrop */}
       <div className="pointer-events-none fixed inset-0">
-        <Backdrop movie={selectedMovie} className="h-full w-full scale-105 object-cover opacity-45 animate-slow-zoom" size="w1280" />
+        <Backdrop movie={selectedMovie} className="h-full w-full scale-105 object-cover opacity-45 animate-slow-zoom" size="w1280" eager />
         <div className="absolute inset-0 hidden md:block" style={{ background: 'linear-gradient(90deg, rgba(6,6,9,.97) 0%, rgba(6,6,9,.9) 36%, rgba(6,6,9,.58) 68%, rgba(6,6,9,.42) 100%)' }} />
         <div className="absolute inset-0 md:hidden" style={{ background: 'linear-gradient(180deg, rgba(6,6,9,.5) 0%, rgba(6,6,9,.8) 26%, rgba(6,6,9,.97) 55%, #08080b 100%)' }} />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-canvas to-transparent" />
@@ -605,7 +605,7 @@ export function RevealPage() {
               <motion.div initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: curtainDone ? 0 : 0.1, duration: 0.6 }} className="relative">
                 <div className="absolute -inset-5 rounded-[2rem] bg-brand/15 blur-3xl" />
                 <div className="relative overflow-hidden rounded-[1.5rem] border border-white/15 shadow-[0_36px_80px_-24px_rgba(0,0,0,.95)]">
-                  <MoviePoster movie={selectedMovie} eager className="!rounded-[1.5rem]" />
+                  <MoviePoster movie={selectedMovie} eager sizes="(min-width: 640px) 260px, 200px" className="!rounded-[1.5rem]" />
                 </div>
               </motion.div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -640,7 +640,7 @@ export function RevealPage() {
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: curtainDone ? 0 : 0.15 }}>
             <div className="flex gap-4">
               <div className="w-[92px] shrink-0 overflow-hidden rounded-xl border border-white/15 shadow-xl md:hidden">
-                <MoviePoster movie={selectedMovie} eager />
+                <MoviePoster movie={selectedMovie} eager sizes="(min-width: 640px) 260px, 200px" />
               </div>
               <div className="min-w-0">
                 <p className="eyebrow mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">

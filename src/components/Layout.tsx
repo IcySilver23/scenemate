@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bookmark, ChevronLeft, Compass, HeartHandshake, History, Home, LogIn, SearchX, Sparkles, UserRound, X, CheckCircle2, AlertCircle, Info,
 } from 'lucide-react';
@@ -52,9 +51,9 @@ function usePageChrome(mainRef: React.RefObject<HTMLElement | null>) {
 }
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { booting, user } = useApp();
+  const { booting, user, seedCatalogReady, movieSourceReady } = useApp();
   const location = useLocation();
-  if (booting) {
+  if (booting || (user && (!seedCatalogReady || !movieSourceReady))) {
     return (
       <div className="app-shell flex min-h-[100dvh] flex-col items-center justify-center gap-4">
         <LogoMark size={52} />
@@ -73,27 +72,22 @@ export function Toasts() {
   const { notifications, dismissNotification } = useApp();
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[100] flex flex-col items-center gap-2 px-4 md:bottom-8 md:left-auto md:right-8 md:items-end md:px-0">
-      <AnimatePresence>
-        {notifications.map((n) => {
-          const Icon = n.tone === 'success' ? CheckCircle2 : n.tone === 'error' ? AlertCircle : Info;
-          return (
-            <motion.div
-              key={n.id}
-              initial={{ opacity: 0, y: 14, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.97 }}
-              className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-2xl border border-white/10 bg-[#191921]/95 px-4 py-3 text-sm text-cream shadow-2xl backdrop-blur-xl"
-              role="status"
-            >
-              <Icon size={17} className={`mt-0.5 shrink-0 ${n.tone === 'error' ? 'text-red-300' : n.tone === 'success' ? 'text-mint' : 'text-brand'}`} />
-              <span className="leading-snug">{n.message}</span>
-              <button type="button" onClick={() => dismissNotification(n.id)} className="ml-2 rounded-full p-1.5 text-faint hover:text-cream" aria-label="Dismiss notification">
-                <X size={14} aria-hidden="true" />
-              </button>
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
+      {notifications.map((n) => {
+        const Icon = n.tone === 'success' ? CheckCircle2 : n.tone === 'error' ? AlertCircle : Info;
+        return (
+          <div
+            key={n.id}
+            className="toast-enter pointer-events-auto flex max-w-md items-start gap-2.5 rounded-2xl border border-white/10 bg-[#191921]/95 px-4 py-3 text-sm text-cream shadow-2xl backdrop-blur-xl"
+            role="status"
+          >
+            <Icon size={17} className={`mt-0.5 shrink-0 ${n.tone === 'error' ? 'text-red-300' : n.tone === 'success' ? 'text-mint' : 'text-brand'}`} />
+            <span className="leading-snug">{n.message}</span>
+            <button type="button" onClick={() => dismissNotification(n.id)} className="ml-2 rounded-full p-1.5 text-faint hover:text-cream" aria-label="Dismiss notification">
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -180,9 +174,9 @@ export function MainLayout() {
       <div className="lg:pl-[248px]">
         <OfflineBanner className="mx-4 mt-3 sm:mx-6 lg:mx-10" />
         <main ref={mainRef} id="main-content" tabIndex={-1} className="min-h-[100dvh] pb-24 lg:pb-0">
-          <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}>
+          <div key={location.pathname} className="page-enter">
             <Outlet />
-          </motion.div>
+          </div>
           <footer className="page-wrap mt-4 border-t border-white/[0.06] pb-6 pt-5 text-[11px] leading-relaxed text-faint">
             <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
               <TrustLinks />
@@ -243,9 +237,9 @@ export function TrustLayout() {
         </nav>
       </header>
       <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1080px] px-4 pb-14 pt-6 sm:px-6 sm:pt-9">
-        <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}>
+        <div key={location.pathname} className="page-enter">
           <Outlet />
-        </motion.div>
+        </div>
         <footer className="mt-8 flex flex-col gap-2 border-t border-white/[0.06] pt-5 text-[11px] leading-relaxed text-faint sm:flex-row sm:items-center sm:justify-between">
           <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
           <p>SceneMate is not affiliated with TMDB, JustWatch, YouTube or Letterboxd.</p>

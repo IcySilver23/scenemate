@@ -4,8 +4,8 @@ import type {
   SwipeRecord, TasteProfile, UserProfile, Decision, SessionResult,
 } from '../types';
 import { defaultFilters, normalizeTaste } from '../lib/constants';
-import { isCloudConfigured } from '../lib/supabase';
-import { createSupabaseBackend } from '../lib/supabaseBackend';
+import { isCloudConfigured } from '../lib/cloudConfig';
+import { createLazyCloudBackend } from '../lib/lazyCloudBackend';
 import { createLocalBackend } from '../lib/localBackend';
 import { isUuid, makeSessionId, type DataBackend, type PartnerPushPayload, type SignUpResult } from '../lib/backend';
 import { detectMovieSource, getSeedMovieMap, loadSeedCatalog, type MovieSourceMode } from '../lib/movieService';
@@ -115,7 +115,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const backendRef = useRef<DataBackend | null>(null);
-  if (!backendRef.current) backendRef.current = isCloudConfigured ? createSupabaseBackend() : createLocalBackend();
+  if (!backendRef.current) backendRef.current = isCloudConfigured ? createLazyCloudBackend() : createLocalBackend();
   const backend = backendRef.current;
 
   const [movieSource, setMovieSource] = useState<MovieSourceMode>('demo');
@@ -322,40 +322,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (changed) void refreshUserData(next.id);
   }, [clearAuthState, refreshUserData, loadCatalog, seedCatalogReady]);
 
-  // Boot: detect movie source and restore the signed-in user.
+  // Boot: restore the signed-in user. Movie source detection runs in parallel so
+  // the guest landing page does not wait for a network check or the seed catalog.
   useEffect(() => {
     let alive = true;
     // Demo mode is local-only, so error reports stay on this device. Cloud accounts may send sanitized reports to the Worker.
     configureErrorReporting({ remote: backend.mode === 'cloud' });
     const unsubscribeRecovery = backend.onPasswordRecovery?.(() => setPasswordRecovery(true));
-    (async () => {
-      const [source] = await Promise.all([
-        detectMovieSource(),
-        (async () => {
-          try {
-            if (backend.mode === 'demo') await loadCatalog();
-            const existing = await backend.init();
-            if (!alive) return;
-            if (existing) {
-              userRef.current = existing;
-              setUser(existing);
-              await loadCatalog();
-              if (backend.mode === 'cloud' && isOnlineNow() && readOfflineSwipes(existing.id).length > 0) {
-                const snapshot = readOfflineSnapshot(existing.id);
-                await flushQueuedOfflineSwipes(existing.id, snapshot?.profile.taste ?? null);
-              }
-              await refreshUserData(existing.id);
-            }
-          } catch (error) {
-            console.error('Auth restore failed', error);
-            reportError(error, { source: 'auth' });
-          }
-        })(),
-      ]);
+    void detectMovieSource().then((source) => {
       if (!alive) return;
       setMovieSource(source);
       setMovieSourceReady(true);
-      setBooting(false);
+    });
+    (async () => {
+      try {
+        const existing = await backend.init();
+        if (!alive) return;
+        if (existing) {
+          userRef.current = existing;
+          setUser(existing);
+          await loadCatalog();
+          if (backend.mode === 'cloud' && isOnlineNow() && readOfflineSwipes(existing.id).length > 0) {
+            const snapshot = readOfflineSnapshot(existing.id);
+            await flushQueuedOfflineSwipes(existing.id, snapshot?.profile.taste ?? null);
+          }
+          await refreshUserData(existing.id);
+        }
+      } catch (error) {
+        console.error('Auth restore failed', error);
+        reportError(error, { source: 'auth' });
+      } finally {
+        if (alive) setBooting(false);
+      }
     })();
     const unsubscribe = backend.onAuthChange((next) => adoptAuthUser(next));
     return () => { alive = false; unsubscribe(); unsubscribeRecovery?.(); };

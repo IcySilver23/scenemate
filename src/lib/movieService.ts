@@ -94,6 +94,12 @@ export function posterUrl(movie: Movie, size: 'w342' | 'w500' | 'w780' = 'w500')
   return imageUrl(movie.posterPath, size);
 }
 
+/** Responsive image candidates for TMDB artwork. Returns undefined for external or missing paths. */
+export function imageSrcSet(path: string | null | undefined, widths: readonly string[] = ['w342', 'w500', 'w780']): string | undefined {
+  if (!path || /^https?:\/\//.test(path)) return undefined;
+  return widths.map((width) => `${imageUrl(path, width)} ${width.replace(/^w/, '')}w`).join(', ');
+}
+
 export function backdropUrl(movie: Movie, size: 'w780' | 'w1280' | 'original' = 'w1280'): string {
   return imageUrl(movie.backdropPath, size);
 }

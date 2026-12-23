@@ -80,6 +80,8 @@ function SwipeCard({ movie, isTop, exitDir, region, onSwipe, onTrailer, onInfo, 
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
           draggable={false}
           loading={isTop ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={isTop ? 'high' : undefined}
           onError={() => setImageFailed(true)}
         />
       ) : (

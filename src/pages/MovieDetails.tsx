@@ -169,7 +169,7 @@ export function MovieDetailsPage() {
       {/* Cinematic hero */}
       <section className="relative overflow-hidden">
         <div className="absolute inset-0">
-          <Backdrop movie={movie} className="h-full w-full object-cover object-top animate-slow-zoom" size="original" />
+          <Backdrop movie={movie} className="h-full w-full object-cover object-top animate-slow-zoom" size="w1280" eager />
           <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(8,8,11,.28) 0%, rgba(8,8,11,.55) 38%, rgba(8,8,11,.9) 78%, #08080b 100%)' }} />
           <div className="absolute inset-0 hidden md:block" style={{ background: 'linear-gradient(90deg, rgba(8,8,11,.75) 0%, rgba(8,8,11,.1) 55%, transparent 100%)' }} />
         </div>
@@ -183,7 +183,7 @@ export function MovieDetailsPage() {
             <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="relative w-[148px] shrink-0 sm:w-[200px] lg:w-[236px]">
               <div className="absolute -inset-4 rounded-[2rem] bg-brand/15 blur-3xl" />
               <div className="relative overflow-hidden rounded-[1.4rem] border border-white/15 shadow-[0_36px_80px_-24px_rgba(0,0,0,.95)]">
-                <MoviePoster movie={movie} eager className="!rounded-[1.4rem]" />
+                <MoviePoster movie={movie} eager sizes="(min-width: 1024px) 236px, (min-width: 640px) 200px, 148px" className="!rounded-[1.4rem]" />
               </div>
             </motion.div>
 

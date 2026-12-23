@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Loader2, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { avatarGradient, initials } from '../lib/format';
 
@@ -166,24 +165,19 @@ export function Modal({ open, onClose, title, eyebrow, children, className = '',
   }, [open]);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div className="overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} aria-hidden="true" />
-          <div className="modal-host">
-            <motion.div
-              ref={sheetRef}
-              className={`sheet ${wide ? 'md:!w-[min(760px,94vw)]' : ''} ${className}`}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={title ? titleId : undefined}
-              aria-label={!title ? 'Dialog' : undefined}
-              tabIndex={-1}
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 16 }}
-              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-            >
+    open && (
+      <>
+        <div className="overlay modal-overlay-enter" onClick={onClose} aria-hidden="true" />
+        <div className="modal-host">
+          <div
+            ref={sheetRef}
+            className={`sheet modal-sheet-enter ${wide ? 'md:!w-[min(760px,94vw)]' : ''} ${className}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={title ? titleId : undefined}
+            aria-label={!title ? 'Dialog' : undefined}
+            tabIndex={-1}
+          >
               <div className="sheet-handle md:hidden" aria-hidden="true" />
               {(title || !hideClose) && (
                 <div className="mb-4 flex items-start justify-between gap-4">
@@ -198,11 +192,10 @@ export function Modal({ open, onClose, title, eyebrow, children, className = '',
                   )}
                 </div>
               )}
-              {children}
-            </motion.div>
+            {children}
           </div>
-        </>
-      )}
-    </AnimatePresence>
+        </div>
+      </>
+    )
   );
 }

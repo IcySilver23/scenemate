@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { useApp } from './context/AppContext';
 import { cancelDissolve, dissolve } from './lib/dissolve';
+import { hasCloudSessionHint } from './lib/cloudConfig';
 import { rememberRedirect } from './lib/authRedirect';
 import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts, TrustLayout } from './components/Layout';
 import { LogoMark } from './components/Logo';
@@ -42,7 +42,7 @@ function BootSplash() {
  * (with the home page as its index) to signed-in users.
  */
 function RootGate() {
-  const { booting, user, seedCatalogReady } = useApp();
+  const { booting, user, seedCatalogReady, movieSourceReady, backendMode } = useApp();
   const location = useLocation();
   const [readyUser, setReadyUser] = useState(user);
   const prevUser = useRef(user);
@@ -68,7 +68,9 @@ function RootGate() {
     setReadyUser(user);
   }, [user, booting, location.pathname]);
 
-  if (booting || (user && !seedCatalogReady)) return <BootSplash />;
+  // Cloud guests with no stored session can see the landing page while auth restores in the background.
+  const waitingForAuth = booting && (backendMode === 'demo' || location.pathname !== '/' || hasCloudSessionHint());
+  if (waitingForAuth || (user && (!seedCatalogReady || !movieSourceReady))) return <BootSplash />;
   if (!user) {
     if (location.pathname !== '/') {
       rememberRedirect(location.pathname + location.search + location.hash);
@@ -78,9 +80,9 @@ function RootGate() {
   }
   if (!readyUser) return <LandingPage />;
   return (
-    <motion.div initial={{ opacity: 0, scale: 1.015 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}>
+    <div className="page-enter">
       <MainLayout />
-    </motion.div>
+    </div>
   );
 }
 

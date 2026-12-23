@@ -165,7 +165,7 @@ export function HomePage() {
       {topMovie && top ? (
         <section className="relative mb-10 overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-surface shadow-card">
           <div className="relative min-h-[500px] sm:min-h-[460px]">
-            <Backdrop movie={topMovie} className="absolute inset-0 h-full w-full object-cover animate-slow-zoom" size="w1280" />
+            <Backdrop movie={topMovie} className="absolute inset-0 h-full w-full object-cover animate-slow-zoom" size="w1280" eager />
             <div className="absolute inset-0 hidden md:block" style={{ background: 'linear-gradient(90deg, rgba(7,7,10,.97) 0%, rgba(7,7,10,.86) 32%, rgba(7,7,10,.32) 68%, rgba(7,7,10,.18) 100%)' }} />
             <div className="absolute inset-0 md:hidden" style={{ background: 'linear-gradient(180deg, rgba(7,7,10,.2) 0%, rgba(7,7,10,.55) 38%, rgba(7,7,10,.97) 78%)' }} />
 
@@ -176,7 +176,7 @@ export function HomePage() {
                 </p>
                 <div className="flex items-end gap-4 sm:gap-5">
                   <div className="hidden w-[124px] shrink-0 overflow-hidden rounded-2xl border border-white/15 shadow-2xl sm:block md:w-[148px]">
-                    <MoviePoster movie={topMovie} eager className="!rounded-2xl" />
+                    <MoviePoster movie={topMovie} eager sizes="(min-width: 768px) 148px, 124px" className="!rounded-2xl" />
                   </div>
                   <div className="min-w-0">
                     <h1 className="font-display text-balance text-[2.35rem] font-medium leading-[0.98] tracking-[-0.035em] text-cream sm:text-[3.1rem] lg:text-[3.5rem]">{topMovie.title}</h1>
