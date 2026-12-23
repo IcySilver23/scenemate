@@ -131,11 +131,17 @@ export default defineConfig(({ mode }) => {
           orientation: 'portrait-primary',
           start_url: base,
           scope: base,
+          id: base,
           categories: ['entertainment', 'lifestyle'],
           icons: [
             { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
             { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+          screenshots: [
+            { src: 'screenshots/home-mobile.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Home screen with a film pick for both of you' },
+            { src: 'screenshots/swipe-mobile.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Swipe deck for a movie night' },
+            { src: 'screenshots/home-wide.png', sizes: '1280x720', type: 'image/png', form_factor: 'wide', label: 'SceneMate home on a large screen' },
           ],
         },
         workbox: {

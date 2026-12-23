@@ -9,6 +9,7 @@ import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { MoviePoster } from '../components/MoviePoster';
 import { RatingStars } from '../components/RatingStars';
 import { LetterboxdImport } from '../components/LetterboxdImport';
+import { InstallCard } from '../components/InstallPrompt';
 import { TrustLinks } from '../components/TrustLinks';
 import { useResolveMovies } from '../hooks/useResolveMovies';
 import type { AffinityLevel, LengthPref, Pacing } from '../types';
@@ -518,6 +519,8 @@ export function ProfilePage() {
 
         {/* Side column */}
         <aside className="space-y-4 lg:sticky lg:top-6">
+          <InstallCard />
+
           <section className="panel p-5">
             <p className="eyebrow mb-1.5">Your ratings</p>
             <h2 className="font-display text-[1.45rem] font-medium leading-tight tracking-[-0.02em] text-cream">How you rate</h2>
@@ -846,7 +849,7 @@ export function ProfilePage() {
               <li>Sign-in session and account ID for cloud accounts. Supabase keeps this in browser storage.</li>
               <li>Offline copy of your profile, partner name, couple and recent movie nights, plus any swipes waiting to sync.</li>
               <li>Notification choice, this browser&apos;s push subscription ID, and a short-lived cache of movie details and images.</li>
-              <li>Streaming-service choices and a Letterboxd import undo snapshot that expires after 24 hours.</li>
+              <li>Streaming-service choices, your choice to hide the install banner, and a Letterboxd import undo snapshot that expires after 24 hours.</li>
               <li>Local error reports (newest 20) with emails, tokens, passwords, query strings and route IDs removed.</li>
               <li>App and movie assets cached by the service worker so SceneMate can open offline.</li>
             </ul>

@@ -4,6 +4,7 @@ import { ArrowRight, Eye, EyeOff, HeartHandshake, Link2, Mail, Play, Sparkles, W
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { InstallBanner, InstallTrigger } from '../components/InstallPrompt';
 import { ErrorBanner, Spinner } from '../components/Ui';
 import { TrustLinks } from '../components/TrustLinks';
 import { captureNextParam, inviteDestinationLabel, peekRedirect, takeRedirect } from '../lib/authRedirect';
@@ -157,11 +158,15 @@ export function LandingPage() {
       </div>
 
       <div className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-[1320px] flex-col px-5 py-6 sm:px-8 lg:px-12">
-        <header className="flex items-center justify-between">
+        <header className="flex items-center justify-between gap-3">
           <Logo />
-          <span className="badge badge-amber hidden sm:inline-flex">{backendMode === 'demo' ? 'Local demo mode' : 'Cloud sync enabled'}</span>
+          <div className="flex items-center gap-2">
+            <span className="badge badge-amber hidden md:inline-flex">{backendMode === 'demo' ? 'Local demo mode' : 'Cloud sync enabled'}</span>
+            <InstallTrigger className="btn btn-secondary btn-sm" />
+          </div>
         </header>
         <OfflineBanner className="mt-4" />
+        <InstallBanner className="mt-4" />
 
         <main id="main-content" tabIndex={-1} className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-14 lg:py-8">
           <div className="max-w-[590px]">

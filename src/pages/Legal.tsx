@@ -167,7 +167,7 @@ export function PrivacyPolicyPage() {
       </Section>
 
       <Section title="4. Browser storage on your device">
-        <p>SceneMate keeps an offline copy of your profile, partner name, couple and recent nights, plus pending offline swipes. It also stores your notification choice, streaming-service choices, a 24-hour Letterboxd import undo snapshot, local error reports (newest 20, sanitized), movie caches and service-worker app files.</p>
+        <p>SceneMate keeps an offline copy of your profile, partner name, couple and recent nights, plus pending offline swipes. It also stores your notification choice, streaming-service choices, your choice to hide the install banner, a 24-hour Letterboxd import undo snapshot, local error reports (newest 20, sanitized), movie caches and service-worker app files.</p>
         <p>Supabase stores your cloud sign-in session in browser storage so you stay signed in. See the <Link to="/storage" className="link">Cookies and storage notice</Link> for the keys, purposes and removal rules.</p>
       </Section>
 
@@ -345,6 +345,11 @@ export function StorageNoticePage() {
                 <td className="px-4 py-3 font-mono text-[11.5px] text-cream/90">scenemate.notify.v1.&lt;userId&gt;</td>
                 <td className="px-4 py-3">Your browser notification on or off choice.</td>
                 <td className="px-4 py-3">Turn notifications off, sign out, Clear browser data or account deletion.</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-mono text-[11.5px] text-cream/90">scenemate.install.dismissed.v1</td>
+                <td className="px-4 py-3">Your choice to hide the install banner on the landing page.</td>
+                <td className="px-4 py-3">Clear site data in your browser, or Clear browser data in local demo mode.</td>
               </tr>
               <tr>
                 <td className="px-4 py-3 font-mono text-[11.5px] text-cream/90">scenemate.letterboxd.undo.v1.&lt;userId&gt;</td>

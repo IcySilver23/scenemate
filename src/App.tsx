@@ -7,6 +7,8 @@ import { rememberRedirect } from './lib/authRedirect';
 import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts, TrustLayout } from './components/Layout';
 import { LogoMark } from './components/Logo';
 import { Spinner } from './components/Ui';
+import { OfflineStartScreen } from './components/OfflineStartScreen';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 
 const LandingPage = lazy(() => import('./pages/Landing').then((m) => ({ default: m.LandingPage })));
 const OnboardingPage = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingPage })));
@@ -44,6 +46,7 @@ function BootSplash() {
 function RootGate() {
   const { booting, user, seedCatalogReady, movieSourceReady, backendMode } = useApp();
   const location = useLocation();
+  const online = useOnlineStatus();
   const [readyUser, setReadyUser] = useState(user);
   const prevUser = useRef(user);
 
@@ -71,6 +74,7 @@ function RootGate() {
   // Cloud guests with no stored session can see the landing page while auth restores in the background.
   const waitingForAuth = booting && (backendMode === 'demo' || location.pathname !== '/' || hasCloudSessionHint());
   if (waitingForAuth || (user && (!seedCatalogReady || !movieSourceReady))) return <BootSplash />;
+  if (!online && !user) return <OfflineStartScreen />;
   if (!user) {
     if (location.pathname !== '/') {
       rememberRedirect(location.pathname + location.search + location.hash);

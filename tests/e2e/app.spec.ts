@@ -670,4 +670,102 @@ test.describe('SceneMate browser flows', () => {
     const reports = await page.evaluate(() => JSON.parse(localStorage.getItem('scenemate.errors.v1') || '[]'));
     expect(reports.some((item: { source?: string; context?: { status?: number } }) => item.source === 'movie-service' && item.context?.status === 503)).toBe(true);
   });
+
+  test('shows the store-style install guide with app screenshots', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Install app' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Install SceneMate' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Full-screen app', { exact: true })).toBeVisible();
+
+    for (const name of ['SceneMate home screen on a phone', 'SceneMate swipe deck on a phone', 'SceneMate home screen on a large screen']) {
+      const image = dialog.getByRole('img', { name });
+      await image.scrollIntoViewIfNeeded();
+      await expect(image).toHaveAttribute('src', /\/screenshots\//);
+      await expect.poll(() => image.evaluate((element) => {
+        const img = element as HTMLImageElement;
+        return img.complete && img.naturalWidth > 0;
+      })).toBe(true);
+    }
+
+    await dialog.getByRole('button', { name: 'Got it' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await enterDemoCouple(page);
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: 'Install SceneMate' })).toBeVisible();
+    await page.getByRole('button', { name: 'Show install steps' }).click();
+    await expect(page.getByRole('dialog', { name: 'Install SceneMate' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Install SceneMate' }).getByRole('img', { name: 'SceneMate home screen on a phone' })).toBeVisible();
+  });
+
+  test('shows the install banner, hides it after dismissal and uses a native prompt', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Install app' })).toBeVisible();
+    const banner = page.getByRole('region', { name: 'Install SceneMate' });
+    await expect(banner).toHaveCount(0);
+
+    const firePrompt = () => page.evaluate(() => {
+      const promptEvent = new Event('beforeinstallprompt', { cancelable: true });
+      Object.defineProperty(promptEvent, 'prompt', { value: async () => undefined });
+      Object.defineProperty(promptEvent, 'userChoice', { value: Promise.resolve({ outcome: 'accepted', platform: 'web' }) });
+      window.dispatchEvent(promptEvent);
+    });
+
+    await firePrompt();
+    await expect(banner).toBeVisible();
+    await banner.getByRole('button', { name: 'Install app' }).click();
+    await expect(banner).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Install app' })).toHaveCount(0);
+
+    await page.reload();
+    await firePrompt();
+    await expect(banner).toBeVisible();
+    await banner.getByRole('button', { name: 'Dismiss install prompt' }).click();
+    await expect(banner).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('scenemate.install.dismissed.v1'))).toBe('1');
+    await firePrompt();
+    await expect(banner).toHaveCount(0);
+  });
+
+  test('shows an offline start screen for signed-out visitors and clears on reconnect', async ({ page, context }) => {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Create my account' })).toBeVisible();
+
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expect(page.getByRole('heading', { name: 'SceneMate opened offline.' })).toBeVisible();
+    await expect(page.getByText(/Saved pages and queued swipes stay on this device/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('status')).toContainText('Still offline.');
+
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByRole('heading', { name: 'SceneMate opened offline.' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Create my account' })).toBeVisible();
+  });
+
+  test('keeps the long Edit profile dialog inside the viewport and scrolls to save', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/profile');
+    await page.getByRole('button', { name: 'Edit profile & preferences' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Tune your taste' });
+    await expect(dialog).toBeVisible();
+
+    const viewport = page.viewportSize();
+    expect(viewport).not.toBeNull();
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height + 1);
+    expect(await dialog.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+
+    const save = dialog.getByRole('button', { name: 'Save changes' });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeVisible();
+    const saveBox = await save.boundingBox();
+    expect(saveBox).not.toBeNull();
+    expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(viewport!.height + 1);
+  });
 });
