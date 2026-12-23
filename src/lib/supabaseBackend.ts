@@ -418,6 +418,19 @@ export function createSupabaseBackend(): DataBackend {
       if (error) throw new Error(error.message);
     },
 
+    async listPushSubscriptions(userId: string) {
+      const { data, error } = await sb().from('push_subscriptions')
+        .select('endpoint, created_at, updated_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true });
+      if (error) throw new Error(error.message);
+      return (data || []).map((row: any) => ({
+        endpoint: row.endpoint,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
+    },
+
     async sendPartnerNotification(payload: PartnerPushPayload) {
       const { error } = await sb().functions.invoke('send-push', { body: payload });
       if (error) throw new Error(error.message);

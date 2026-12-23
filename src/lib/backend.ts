@@ -23,6 +23,12 @@ export interface PushSubscriptionPayload {
   keys: { p256dh: string; auth: string };
 }
 
+export interface PushSubscriptionInfo {
+  endpoint: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DataBackend {
   mode: 'demo' | 'cloud';
   init(): Promise<AuthUser | null>;
@@ -70,6 +76,8 @@ export interface DataBackend {
   /** Cloud only: save this browser's Web Push subscription for the signed-in user. */
   savePushSubscription?(subscription: PushSubscriptionPayload): Promise<void>;
   deletePushSubscription?(endpoint: string): Promise<void>;
+  /** Cloud only: list this user's notification devices for data export. */
+  listPushSubscriptions?(userId: string): Promise<PushSubscriptionInfo[]>;
   /** Cloud only: ask the push function to notify the other movie-night or couple member. */
   sendPartnerNotification?(payload: PartnerPushPayload): Promise<void>;
 }

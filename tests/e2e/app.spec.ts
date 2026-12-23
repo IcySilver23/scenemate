@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 import {
   dismissRevealCurtain,
@@ -516,5 +517,38 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByText('Films rated', { exact: true }).locator('..')).toContainText('1');
     await expect(page.getByText('4.0 ★', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
+  });
+
+  test('exports account data and clears local browser data', async ({ page }) => {
+    const email = uniqueEmail('privacy');
+    await signUp(page, 'Riley Privacy', email);
+    await finishOnboardingLater(page);
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'Riley Privacy' })).toBeVisible();
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export my data' }).click();
+    const download = await downloadPromise;
+    const exportPath = await download.path();
+    expect(exportPath).toBeTruthy();
+    const exported = JSON.parse(fs.readFileSync(exportPath as string, 'utf8'));
+    expect(exported).toMatchObject({ app: 'SceneMate', formatVersion: 2, account: { email } });
+    expect(exported.profile.id).toBeTruthy();
+    expect(exported.pushSubscriptions).toEqual([]);
+    expect(exported.browser).toEqual({ notificationsEnabled: false, pendingOfflineSwipes: [] });
+
+    await page.getByRole('button', { name: 'Privacy & data' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'In this browser' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'In local demo mode' })).toBeVisible();
+    await expect(dialog.getByText(/Nothing is sent to Supabase/)).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Clear browser data' }).click();
+    await expect(dialog.getByText(/You will be signed out/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Clear data' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('button', { name: 'Create my account' })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('scenemate.demo.db.v1'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('scenemate.demo.session.v1'))).toBeNull();
   });
 });

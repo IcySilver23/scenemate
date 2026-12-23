@@ -75,6 +75,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 - Shared presence heartbeat (45-second online window, 12-second heartbeat, focus/visibility refresh) used by the lobby, Swipe and Reveal so partners see online/offline state without manual refreshes.
 - Shared watchlist and ratings update in real time: Supabase Realtime sends profile and couple row changes, and the app refreshes the partner's watchlist, ratings and shared history without a manual reload.
 - Optional notifications: turn them on in Profile to get a notification when a partner connects with your invite, invites you to or joins a room, starts a night, or confirms a film. Browser notifications work while SceneMate is open. With cloud accounts, Web Push also delivers notifications through the service worker when SceneMate is closed or in the background. The switch asks for browser permission and saves a push subscription for the signed-in user.
+- Privacy and data controls: Profile exports your account data, explains what is stored in this browser and in the cloud, clears local browser data, and deletes your cloud account.
 - Offline state: a clear banner appears when the browser goes offline. Cached pages stay usable, background refreshes wait for a connection, and the last loaded cloud data is saved so cached pages can render after an offline reload. Solo and two-device cloud swipes made offline are queued locally and synced in order after reconnect; each queued swipe is checked against the fresh room first, and stale or unsafe swipes are dropped. Same-device swipes and swipes made for a partner need a connection and are not queued.
 - Optimistic preference updates with persistence and undo.
 - Post-movie ratings update the long-term taste model, disliked list / favorites, and couple "successful picks", which feeds future rankings.
@@ -208,7 +209,7 @@ Open **SQL Editor** in Supabase and run [`supabase/schema.sql`](supabase/schema.
   - `session_add_swipe(p_session_id, p_swipe)` — atomic swipe upsert (replaces the same user+movie), validates membership and decision, prevents cross-user writes **except** in `same_device` rooms where a member may record for the other member.
   - `session_remove_swipe(p_session_id, p_user_id, p_movie_id)` — undo with the same membership rules.
   - `session_sync_partner_taste(p_session_id, p_user_id, p_taste)` — same-device nights only: saves the taste change for the partner whose turn it was, so each partner's own long-term profile still learns from their swipes.
-  - `delete_my_account()` — deletes the signed-in user's sessions, shared couple row and auth account. Related profiles, invites and couples cascade through foreign keys.
+  - `delete_my_account()` — deletes the signed-in user's sessions, shared couple row and auth account. Related profiles, invites and push subscriptions cascade through foreign keys. The partner keeps their own account, but shared list and history data is deleted.
   - `save_push_subscription(p_endpoint, p_p256dh, p_auth)` — saves this browser's Web Push subscription for the signed-in user. One browser endpoint belongs to the user who last enabled notifications on it.
 - Realtime publication for `sessions` and full replica identity.
 
@@ -248,7 +249,45 @@ Set the two `VITE_` values, restart `npm run dev`, and sign out of any local dem
 
 - This is a frontend-only app with Supabase anon key + RLS; no custom backend is required.
 - The TMDB read token stays a Cloudflare Worker secret in production. The Supabase `service_role` key is never sent to the browser; it is used only inside the `send-push` Edge Function to validate events and read subscriptions. Only `VITE_SUPABASE_URL`, the Supabase anon key, the public VAPID key and the Worker URL are visible to the browser.
-- The local demo backend stores password-like hashes in `localStorage` only for convenience and is not secure for real use.
+- The local demo backend stores password-like hashes in `localStorage` only for convenience and is not secure for real use. Use **Clear browser data** in Profile to erase demo accounts and data.
+- A connected partner can read your profile and taste data and shared couple/movie-night data because couple features need them. Other signed-in users cannot read your rows.
+
+---
+
+## Privacy and data controls
+
+### In this browser
+SceneMate keeps these items in browser storage:
+
+- **Cloud sign-in session and account ID.** Supabase stores the session token in browser storage so you stay signed in. It is removed when you sign out or delete the account.
+- **Offline copy.** Your profile, partner name, couple and recent movie nights are cached for offline pages (`scenemate.offline.v1.<user id>`). This is removed on sign-out, delete or **Clear browser data**.
+- **Pending offline swipes.** Swipes made offline wait in `scenemate.offline.swipes.v1.<user id>` until sync. They are included in the export and cleared on sign-out, delete or **Clear browser data**.
+- **Notification choice and push setup.** The on/off choice is in `scenemate.notify.v1.<user id>`. The browser holds the push subscription for this device; the endpoint and encryption keys are saved in the cloud while notifications are on. They are removed when notifications are turned off, on sign-out, on delete or on **Clear browser data**.
+- **Streaming-service choices.** Selected services are saved per user and region (`scenemate.myservices.v1.<user id>.<region>`).
+- **Letterboxd import undo snapshot.** The previous taste state is kept for 24 hours (`scenemate.letterboxd.undo.v1.<user id>`) and cleared on sign-out, delete or **Clear browser data**.
+- **Movie caches and service worker assets.** Public movie details and images are cached for a short time so pages work offline. App shell and page files are precached by the service worker. These contain no personal taste or account data.
+- **Tab-only state.** Same-device turn, reveal intro, and an invite redirect live in `sessionStorage` until the tab closes.
+- **Local demo mode.** Demo accounts (with password hashes), demo couple data and movie nights stay in `localStorage` on this browser only. Nothing is sent to Supabase.
+
+### In your cloud account
+When Supabase is configured, the cloud stores these items:
+
+- **Supabase Auth:** account email, sign-in details and password handling. SceneMate never stores your password.
+- **Profile:** display name, email, region, time zone, taste profile, ratings, favorites, dislikes, watchlist and watched films.
+- **Couple row:** shared watchlist, joint watched history, successful picks and member IDs.
+- **Movie nights:** filters, mood notes, swipes, results, confirmations and schedule times.
+- **Invite codes:** short-lived codes that expire and are marked used after connection.
+- **Push subscriptions:** device endpoint, browser encryption keys and timestamps for devices where notifications are on. The `send-push` function uses these only to deliver the notifications you enabled.
+
+Your connected partner can read your profile and taste data and shared couple data. Other signed-in users cannot. The `send-push` Edge Function uses the service role only on the server to validate notifications and read subscriptions.
+
+### Export, clear and delete
+- **Export my data** in Profile downloads a JSON file (format version 2) with your account, profile and taste data, partner name/ID, couple data, movie nights, push notification devices, notification preference and pending offline swipes. Partner taste data is not included.
+- **Clear browser data** in the Privacy & data dialog removes local personal data on this device. For cloud accounts it clears offline copies, pending offline swipes, notification setup and its cloud push row, streaming-service choices, the Letterboxd undo snapshot and movie caches. Your cloud account stays. For local demo mode it erases all demo accounts and data and signs you out.
+- **Sign out** removes personal local data for that user, including offline copies, pending swipes, notification setup, service choices and the Letterboxd undo snapshot.
+- **Delete account** in Account & security permanently removes your Supabase Auth account, profile and taste data, sessions, invite codes, shared couple row and push subscriptions. Your partner keeps their own account, but shared lists and history are deleted. The browser clears local data for that user too.
+
+Live check with two temporary cloud accounts: the export query returned the user's push device fields, deleting one account removed its auth user, profile, couple, session, invite and push row while the partner account remained and could sign in, and deleting the partner removed the remaining rows. The temporary users were deleted.
 
 ---
 
@@ -282,7 +321,7 @@ npm run test:e2e
 
 Install the Playwright Chromium browser once before the first browser test run: `npx playwright install chromium`.
 
-The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has fifteen browser tests:
+The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has sixteen browser tests:
 
 - **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
 - **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
@@ -299,6 +338,7 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 - **Offline state:** go offline, check the clear offline banner, open a cached page offline, then go back online and check the banner clears.
 - **Letterboxd import:** upload a generated ZIP with ratings, watched films and watchlist entries on Profile, check the preview count, apply it, close the modal, and check the imported rating count and watchlist film.
 - **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
+- **Privacy and data:** export account data and check the JSON fields, open the Privacy & data dialog, read the browser and demo storage notes, clear browser data, and check the app signs out and removes local demo data.
 
 The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, offline snapshot and swipe queue helpers, auth redirect helpers, schedule helpers, room cleanup helpers, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
 
@@ -316,6 +356,8 @@ The Vitest suite covers the recommendation engine, filters, completion, preferen
 - **`src/lib/notificationEvents.test.ts`** — event detection for partner invites, room invites and joins, night starts and confirmations, including ignoring own actions and the first baseline refresh.
 - **`src/lib/notifications.test.ts`** — per-user notification opt-in, browser permission request, showing only enabled and allowed notifications, and blocked permission handling.
 - **`src/lib/push.test.ts`** — Web Push support checks, subscribing with the VAPID key, saving the subscription for cloud users, reusing an existing subscription, skipping cloud storage in demo mode, and removing the browser and cloud subscription on disable.
+- **`src/lib/privacy.test.ts`** — clearing only one user's local data, clearing all SceneMate local data without touching other keys or auth storage, and clearing only cached movie entries.
+- **`src/lib/dataExport.test.ts`** — account export includes profile, shared couple data, sessions, push devices, notification preference and pending offline swipes, and hides partner taste data.
 - **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
 - **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
 
@@ -360,6 +402,7 @@ src/
     demoSeed.ts            Demo couple, taste histories, joint watches, paused session
     notificationEvents.ts  Detects partner invite, room, night-start and confirmation events
     notifications.ts       Per-user browser notification opt-in and display
+    privacy.ts             Clears per-user browser data, all local app data and movie caches
     push.ts                Web Push subscription helpers and VAPID public key
     format.ts              Formatting helpers
   data/catalog.json        437 real movies with poster/backdrop paths and sample providers
@@ -383,7 +426,7 @@ vercel.json                Legacy optional config (not used on the free path)
 
 - The bundled demo catalog stops at 2023 releases and has no trailer keys or real upcoming release dates; live TMDB mode removes those limits. A few curated 2023 titles missing from the public mirror are not in the demo catalog.
 - Demo-mode streaming providers are representative sample data per region and are labelled as such throughout the UI. Live TMDB mode supplies real regional provider data.
-- Separate-device realtime sync requires Supabase; local demo sync works across tabs of the same browser profile.
+- Separate-device realtime sync requires Supabase; local demo sync works across tabs of the same browser profile. Local demo mode has no server account deletion; use **Clear browser data** in Profile to erase demo accounts and data on this device.
 - The free deployment uses GitHub Pages (static only), Supabase Free (pauses after about 7 days of low activity, no automatic backups) and a Cloudflare Worker Free (daily request limit). Background Web Push needs cloud accounts and a deployed `send-push` Edge Function; local demo mode keeps browser notifications while SceneMate is open. Desktop Web Push also depends on the browser and operating-system push service. Email delivery is not included.
 - The recommendations are computed in the browser for privacy and zero cost; very large live catalogs are capped per session (the demo catalog is small enough to rank fully).
 - The production build is split: the main JS is about 730 KB uncompressed (~224 KB gzip), and the 437-film catalog loads separately (~744 KB uncompressed). The PWA caches assets after first load.

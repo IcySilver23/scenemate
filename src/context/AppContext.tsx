@@ -15,12 +15,13 @@ import {
 import type { MovieMap } from '../lib/recommendation';
 import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
 import { withPresenceSeenAt } from '../lib/presence';
-import { clearOfflineSnapshot, isOnlineNow, readOfflineSnapshot, saveOfflineSnapshot } from '../lib/offline';
+import { isOnlineNow, readOfflineSnapshot, saveOfflineSnapshot } from '../lib/offline';
 import { detectNotificationEvents, type NotificationSnapshot } from '../lib/notificationEvents';
-import { setNotificationPreference, showNotificationEvents } from '../lib/notifications';
+import { getNotificationPreference, showNotificationEvents } from '../lib/notifications';
 import { subscribeToPush, unsubscribeBrowserPush, unsubscribeFromPush } from '../lib/push';
+import { clearAllLocalAppData, clearCachedMovieData, clearLocalUserData } from '../lib/privacy';
 import {
-  canQueueOfflineSwipe, clearOfflineSwipes, enqueueOfflineSwipe, flushOfflineSwipes, offlineSwipeId,
+  canQueueOfflineSwipe, enqueueOfflineSwipe, flushOfflineSwipes, offlineSwipeId,
   readOfflineSwipes, removeOfflineSwipe, type OfflineFlushResult,
 } from '../lib/offlineQueue';
 import { browserTimeZone, normalizeTimeZone } from '../lib/schedule';
@@ -65,6 +66,7 @@ interface AppContextValue {
   dismissNotification(id: string): void;
   enablePushNotifications(): Promise<boolean>;
   disablePushNotifications(): Promise<void>;
+  clearBrowserData(): Promise<void>;
   signIn(email: string, password: string): Promise<{ user: AuthUser; profile: UserProfile }>;
   signUp(email: string, password: string, displayName: string): Promise<SignUpResult>;
   signOut(): Promise<void>;
@@ -176,11 +178,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearAuthState = useCallback(() => {
     const previousId = userRef.current?.id;
-    if (previousId) {
-      clearOfflineSnapshot(previousId);
-      clearOfflineSwipes(previousId);
-      setNotificationPreference(previousId, false);
-    }
+    if (previousId) clearLocalUserData(previousId);
     void unsubscribeBrowserPush();
     userRef.current = null;
     setPasswordRecovery(false);
@@ -420,6 +418,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await unsubscribeFromPush(backend);
   }, [backend]);
 
+  const clearBrowserData = useCallback(async () => {
+    const curUser = userRef.current;
+    if (!curUser) throw new Error('Sign in first.');
+    if (backend.mode === 'cloud') {
+      await stopBackgroundPush();
+      clearLocalUserData(curUser.id);
+      await clearCachedMovieData();
+      notify('Browser data cleared on this device. Your cloud account is still active.', 'success');
+      return;
+    }
+    clearAllLocalAppData();
+    await clearCachedMovieData();
+    await backend.signOut();
+    clearAuthState();
+    notify('Demo data cleared on this device.', 'success');
+  }, [backend, clearAuthState, notify, stopBackgroundPush]);
+
   const signIn = useCallback(async (email: string, password: string) => {
     const auth = await backend.signIn(email, password);
     const loaded = await backend.getProfile(auth.id);
@@ -469,10 +484,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const exportMyData = useCallback(async () => {
     const curUser = userRef.current;
     if (!curUser) throw new Error('Sign in first.');
-    const [freshProfile, freshCouple, freshSessions] = await Promise.all([
+    const [freshProfile, freshCouple, freshSessions, pushSubscriptions] = await Promise.all([
       backend.getProfile(curUser.id),
       backend.getCoupleForUser(curUser.id),
       backend.listSessions(curUser.id),
+      backend.listPushSubscriptions ? backend.listPushSubscriptions(curUser.id).catch(() => []) : Promise.resolve([]),
     ]);
     let freshPartner: UserProfile | null = null;
     if (freshCouple && freshCouple.memberIds.length === 2) {
@@ -487,6 +503,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       partner: freshPartner,
       couple: freshCouple,
       sessions: freshSessions,
+      pushSubscriptions,
+      notificationsEnabled: getNotificationPreference(curUser.id),
+      pendingOfflineSwipes: backend.mode === 'cloud' ? readOfflineSwipes(curUser.id) : [],
     });
   }, [backend]);
 
@@ -1013,6 +1032,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dismissNotification,
     enablePushNotifications,
     disablePushNotifications,
+    clearBrowserData,
     signIn,
     signUp,
     signOut,
@@ -1052,7 +1072,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setWatched,
   }), [
     backend.mode, movieSource, movieSourceReady, seedCatalogReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
-    notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
+    notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
     rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,

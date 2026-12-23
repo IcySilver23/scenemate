@@ -48,7 +48,7 @@ function toggle<T>(list: T[], value: T): T[] {
 export function ProfilePage() {
   const {
     profile, partner, couple, user, region, updateProfile, saveTaste, signOut, signOutAll, updatePassword, updateEmail, deleteAccount, exportMyData,
-    backendMode, notify, movieSource, enablePushNotifications, disablePushNotifications,
+    backendMode, notify, movieSource, enablePushNotifications, disablePushNotifications, clearBrowserData,
   } = useApp();
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
@@ -73,6 +73,10 @@ export function ProfilePage() {
   const [notificationBusy, setNotificationBusy] = useState(false);
   const [notificationError, setNotificationError] = useState('');
   const [pushActive, setPushActive] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearError, setClearError] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -264,6 +268,29 @@ export function ProfilePage() {
       setSecurityError(e instanceof Error ? e.message : 'Could not delete the account.');
     } finally {
       setSecurityBusy('');
+    }
+  }
+
+  async function handleClearBrowserData() {
+    if (clearBusy) return;
+    setClearBusy(true);
+    setClearError('');
+    const demo = backendMode === 'demo';
+    try {
+      await clearBrowserData();
+      setNotificationsOn(false);
+      setPushActive(false);
+      setNotificationPermission(browserNotificationPermission());
+      setClearConfirmOpen(false);
+      setPrivacyOpen(false);
+      if (demo) {
+        clearRedirect();
+        navigate('/', { replace: true });
+      }
+    } catch (error) {
+      setClearError(error instanceof Error ? error.message : 'Could not clear browser data.');
+    } finally {
+      setClearBusy(false);
     }
   }
 
@@ -583,7 +610,15 @@ export function ProfilePage() {
               <button type="button" onClick={() => void handleExportData()} disabled={exportBusy} className="btn btn-ghost btn-sm w-full">
                 {exportBusy ? <Spinner className="h-3.5 w-3.5" /> : <Download size={14} />} {exportBusy ? 'Preparing export…' : 'Export my data'}
               </button>
-              <p className="text-[11px] leading-relaxed text-faint">Downloads a JSON file with your profile, taste, couple profile and movie nights.</p>
+              <p className="text-[11px] leading-relaxed text-faint">Downloads a JSON file with your profile, taste, couple data, movie nights, push notification devices and pending offline swipes.</p>
+              <button
+                type="button"
+                onClick={() => { setClearConfirmOpen(false); setClearError(''); setPrivacyOpen(true); }}
+                className="btn btn-ghost btn-sm w-full"
+              >
+                <ShieldAlert size={14} /> Privacy & data
+              </button>
+              <p className="text-[11px] leading-relaxed text-faint">See what is stored in this browser and in the cloud, or clear local data on this device.</p>
             </div>
 
             {backendMode === 'cloud' && (
@@ -787,7 +822,7 @@ export function ProfilePage() {
           {securityError && <ErrorBanner message={securityError} />}
           <div className="flex items-start gap-3 rounded-2xl border border-danger/25 bg-danger/10 p-3.5 text-[12.5px] leading-relaxed text-red-100">
             <ShieldAlert size={18} className="mt-0.5 shrink-0" />
-            <p>This permanently deletes your profile, taste data, sessions and shared couple row. Your partner keeps their own account, but shared list and history data will be gone. This cannot be undone.</p>
+            <p>This permanently deletes your profile, taste data, sessions, invite codes, shared couple row and push notification subscriptions. Your partner keeps their own account, but shared list and history data will be gone. This browser's cached copy is cleared too. This cannot be undone.</p>
           </div>
           <label className="block">
             <span className="label">Type DELETE to confirm</span>
@@ -798,6 +833,75 @@ export function ProfilePage() {
             <button type="submit" disabled={securityBusy !== ''} className="btn btn-primary !bg-danger/85 !text-white">{securityBusy === 'delete' ? <Spinner className="h-4 w-4" /> : <Trash2 size={15} />} Delete account</button>
           </div>
         </form>
+      </Modal>
+
+      {/* Privacy and data */}
+      <Modal open={privacyOpen} onClose={() => { if (!clearBusy) { setPrivacyOpen(false); setClearConfirmOpen(false); setClearError(''); } }} eyebrow="Privacy & data" title="What SceneMate stores" wide>
+        <div className="space-y-4">
+          {clearError && <ErrorBanner message={clearError} />}
+          <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+            <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">In this browser</h3>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[12px] leading-relaxed text-muted">
+              <li>Sign-in session and account ID for cloud accounts. Supabase keeps this in browser storage.</li>
+              <li>Offline copy of your profile, partner name, couple and recent movie nights, plus any swipes waiting to sync.</li>
+              <li>Notification choice, this browser&apos;s push subscription ID, and a short-lived cache of movie details and images.</li>
+              <li>Streaming-service choices and a Letterboxd import undo snapshot that expires after 24 hours.</li>
+              <li>App and movie assets cached by the service worker so SceneMate can open offline.</li>
+            </ul>
+          </section>
+
+          {backendMode === 'cloud' ? (
+            <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+              <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">In your cloud account</h3>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[12px] leading-relaxed text-muted">
+                <li>Account email and sign-in data in Supabase Auth. Supabase handles your password; SceneMate never stores it.</li>
+                <li>Your profile: display name, email, region, time zone, taste profile, ratings, favorites, dislikes, watchlist and watched films.</li>
+                <li>Couple data: shared watchlist, joint watched history, successful picks and member IDs.</li>
+                <li>Movie nights: filters, mood notes, swipes, results, confirmations and schedule times.</li>
+                <li>Short-lived invite codes and push subscriptions for devices where notifications are on (device endpoint, browser encryption keys and timestamps).</li>
+              </ul>
+              <p className="mt-3 text-[11px] leading-relaxed text-faint">Your connected partner can read your profile and taste data and shared couple data. Other users cannot. The push sender uses the service role only on the server to deliver notifications.</p>
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+              <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">In local demo mode</h3>
+              <p className="mt-2 text-[12px] leading-relaxed text-muted">There is no cloud account. Demo accounts (with password hashes), tastes, couple data and movie nights stay in this browser only. Nothing is sent to Supabase.</p>
+            </section>
+          )}
+
+          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+            {!clearConfirmOpen ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="max-w-[420px] text-[11.5px] leading-relaxed text-muted">
+                  {backendMode === 'cloud'
+                    ? 'Clear cached and offline data on this device without deleting your cloud account.'
+                    : 'Erase all local demo accounts and data on this device.'}
+                </p>
+                <button type="button" onClick={() => setClearConfirmOpen(true)} className="btn btn-ghost btn-sm">
+                  <Trash2 size={14} /> Clear browser data
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-[12px] leading-relaxed text-amber">
+                  {backendMode === 'cloud'
+                    ? 'This removes offline copies, pending offline swipes, local caches, notification setup and streaming-service choices on this device. Your cloud account stays. This cannot be undone.'
+                    : 'This removes all demo accounts, tastes, movie nights, caches and preferences on this device. You will be signed out. This cannot be undone.'}
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" onClick={() => { setClearConfirmOpen(false); setClearError(''); }} disabled={clearBusy} className="btn btn-ghost btn-sm">Cancel</button>
+                  <button type="button" onClick={() => void handleClearBrowserData()} disabled={clearBusy} className="btn btn-sm !bg-danger/85 !text-white">
+                    {clearBusy ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 size={14} />} Clear data
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end">
+            <button type="button" onClick={() => { if (!clearBusy) { setPrivacyOpen(false); setClearConfirmOpen(false); setClearError(''); } }} disabled={clearBusy} className="btn btn-secondary btn-sm">Close</button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

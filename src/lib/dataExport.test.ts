@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAccountDataExport } from './dataExport';
+import type { QueuedSwipe } from './offlineQueue';
 import type { AuthUser, Couple, MovieSession, UserProfile } from '../types';
 import { emptyTaste } from './constants';
 
@@ -45,7 +46,7 @@ describe('buildAccountDataExport', () => {
 
     expect(data).toMatchObject({
       app: 'SceneMate',
-      formatVersion: 1,
+      formatVersion: 2,
       exportedAt: '2026-12-22T12:00:00.000Z',
       account: { id: 'alex-id', email: 'alex@example.com', displayName: 'Alex' },
       partner: { id: 'sam-id', displayName: 'Sam' },
@@ -57,11 +58,28 @@ describe('buildAccountDataExport', () => {
     expect(data.partner).not.toHaveProperty('email');
   });
 
+  it('includes push devices, notification preference and pending offline swipes', () => {
+    const pending: QueuedSwipe[] = [{ id: 's1:alex-id:m1', sessionId: 's1', swipe: { movieId: 'm1', userId: 'alex-id', decision: 'like', at: 1 }, queuedAt: '2026-12-22T12:00:00.000Z' }];
+    const data = buildAccountDataExport({
+      user,
+      profile,
+      pushSubscriptions: [{ endpoint: 'https://push.example/abc', createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-21T00:00:00.000Z' }],
+      notificationsEnabled: true,
+      pendingOfflineSwipes: pending,
+    });
+    expect(data.pushSubscriptions).toEqual([
+      { endpoint: 'https://push.example/abc', createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-21T00:00:00.000Z' },
+    ]);
+    expect(data.browser).toEqual({ notificationsEnabled: true, pendingOfflineSwipes: pending });
+  });
+
   it('uses safe defaults when there is no partner, couple or session history', () => {
     const data = buildAccountDataExport({ user: { ...user, email: '' }, profile: { ...profile, email: '' } });
     expect(data.partner).toBeNull();
     expect(data.couple).toBeNull();
     expect(data.sessions).toEqual([]);
+    expect(data.pushSubscriptions).toEqual([]);
+    expect(data.browser).toEqual({ notificationsEnabled: false, pendingOfflineSwipes: [] });
     expect(data.account.email).toBe('');
     expect(Number.isNaN(Date.parse(data.exportedAt))).toBe(false);
   });
