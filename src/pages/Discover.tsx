@@ -13,7 +13,7 @@ import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, s
 import { useMyServices } from '../hooks/useMyServices';
 import { formatRuntime, percentage } from '../lib/format';
 
-const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
+const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Documentary', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
 
 export function DiscoverPage() {
   const { profile, partner, couple, user, engineCatalog, movieSource, region, rememberMovie, toggleWatchlist, notify } = useApp();

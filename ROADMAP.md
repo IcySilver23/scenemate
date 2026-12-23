@@ -57,7 +57,7 @@ Today only 437 films are bundled for demo mode. Live mode should make the whole 
 - [x] **Fix missing or thin metadata.** Backfill runtime, genres, overview, certification, director, cast and providers when a live result is opened. Hide or block films that cannot be scored honestly. (M) Done (commit `2f218cf`). `fetchLiveMovie` refetches full TMDB details when cached metadata is thin (runtime, genres, overview, directors, cast, certification or provider data missing), and candidate generation already drops films without runtime, poster/backdrop or genres. Live check: a thin `tmdb-603` cache entry refetched from the Worker and then showed and stored runtime, rating `R`, director, cast and providers; reload used the enriched cache without another detail request.
 - [x] **Add missing curated demo films** (for example *Poor Things* and *The Holdovers*) by refreshing the catalog script, or retire the fixed demo list once live mode is default. (S) Done (commit `9ae0ae8`). Regenerated the catalog to 437 films and added Anatomy of a Fall, Poor Things, The Holdovers and When Harry Met Sally...; matched the Unicode title for Once Upon a Time… in Hollywood and fixed Killers of the Flower Moon's zero rating and votes. The catalog script now uses IMDb votes when TMDB votes are low or zero, retries dataset queries, and aborts instead of writing a partial catalog. Verified in the demo Discover search in Chrome: Poor Things and The Holdovers both appear.
 - [x] **Shrink the app download.** Split routes and the catalog into lazy-loaded chunks so the first load does not ship all 433 films and every page. (M) Done. All pages load lazily with a boot splash fallback, and the 437-film catalog is a separate lazy chunk loaded only in demo mode or after sign-in. The landing hero uses 6 fixed poster records. The service worker precaches only the entry script and caches lazy chunks on demand. Build: main JS fell from about 1.8 MB to 730 KB, the catalog is a separate 744 KB chunk, and page chunks are 4–41 KB. Local live-mode guest landing loaded only the Landing chunk and did not request the catalog.
-- [ ] **Test with odd cases.** Very old films, very new releases, documentaries, anime, non-English titles, films with no providers, films with no runtime. (S)
+- [x] **Test with odd cases.** Very old films, very new releases, documentaries, anime, non-English titles, films with no providers, films with no runtime. (S) Done. Demo: search and scoring passed for very old (Pinocchio), very new (Poor Things), documentary (Harry Potter 20th Anniversary), anime (Spirited Away) and non-English (Parasite) titles; old-film ranking passed with the year floor lowered to 1920. Demo catalog has no zero-provider or zero-runtime films. Live TMDB (Worker and deployed site): Metropolis (1927, 2h 28m, German), Spider-Man: Brand New Day (2026), Free Solo (Documentary), Spirited Away (anime, Japanese), Parasite (Korean), Werwulf (no US providers; shows "Not available in US right now.") and Avengers: Secret Wars (runtime 0, no providers; shows "Runtime Unknown", hides the runtime chip and predicted fit). Live candidate pool for 1920–1935 returned 40 films; a no-runtime film was excluded from candidates, a no-provider film was kept, and a service filter rejects films without providers. Added Documentary to the Discover genre chips.
 
 **Finish line:** Any film in TMDB can be searched, opened, added to a watchlist, swiped, revealed, rated and seen in history. New releases appear without rebuilding the app. The demo fallback still works offline.
 
@@ -157,10 +157,10 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Finish Phase 1: run the odd-case tests for very old and very new films, documentaries, anime, non-English titles, films with no providers and films with no runtime.
-2. Add automated browser tests for sign-up, joining a couple, same-device night, two-device night, Letterboxd import, watchlist and ratings.
-3. Start Phase 4 online polish: show partner online/offline and ready states, and recover smoothly after a page refresh.
-4. Make invite links work for new users so they can sign in or sign up and then enter the room.
+1. Add automated browser tests for sign-up, joining a couple, same-device night, two-device night, Letterboxd import, watchlist and ratings.
+2. Start Phase 4 online polish: show partner online/offline and ready states, and recover smoothly after a page refresh.
+3. Make invite links work for new users so they can sign in or sign up and then enter the room.
+4. Add scheduled movie nights with date, time and time-zone display.
 5. Add room cleanup for old lobbies and unfinished nights.
 
 ---
