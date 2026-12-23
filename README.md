@@ -73,7 +73,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 **Supporting behaviour**
 
 - Shared presence heartbeat (45-second online window, 12-second heartbeat, focus/visibility refresh) used by the lobby, Swipe and Reveal so partners see online/offline state without manual refreshes.
-- Offline state: a clear banner appears when the browser goes offline. Cached pages stay usable, background refreshes wait for a connection, and the last loaded cloud data is saved so cached pages can render after an offline reload.
+- Offline state: a clear banner appears when the browser goes offline. Cached pages stay usable, background refreshes wait for a connection, and the last loaded cloud data is saved so cached pages can render after an offline reload. Solo and two-device cloud swipes made offline are queued locally and synced in order after reconnect; each queued swipe is checked against the fresh room first, and stale or unsafe swipes are dropped. Same-device swipes and swipes made for a partner need a connection and are not queued.
 - Optimistic preference updates with persistence and undo.
 - Post-movie ratings update the long-term taste model, disliked list / favorites, and couple "successful picks", which feeds future rankings.
 - Trailer modal (embedded YouTube when a live TMDB trailer key exists; otherwise opens a YouTube search for the title — demo seed titles have no trailer keys).
@@ -282,7 +282,7 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 - **Letterboxd import:** upload a generated ZIP with ratings, watched films and watchlist entries on Profile, check the preview count, apply it, close the modal, and check the imported rating count and watchlist film.
 - **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
 
-The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, offline snapshot helpers, auth redirect helpers, schedule helpers, room cleanup helpers, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
+The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, offline snapshot and swipe queue helpers, auth redirect helpers, schedule helpers, room cleanup helpers, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
 
 - **`src/lib/recommendation.test.ts`** — weight defaults/overrides/solo normalisation; hard filters; disliked-film exclusion; ranking bounds and explanations; session-model adaptation; fairness; cold start; diversity; completion and empty-eligible handling.
 - **`src/lib/preferences.test.ts`** — swipe-to-taste side effects, undo restoration, rating-to-dislike/favorite mapping, immutability and list toggles.
@@ -292,6 +292,8 @@ The Vitest suite covers the recommendation engine, filters, completion, preferen
 - **`src/lib/schedule.test.ts`** — date/time formatting in two time zones, safe time-zone fallback and next scheduled lobby selection.
 - **`src/lib/roomCleanup.test.ts`** — 7-day expiry for old lobbies and unfinished nights, keeping confirmed history and future scheduled lobbies, and host-only delete rules.
 - **`src/lib/offline.test.ts`** — browser online flag, saving and reading the last cloud data snapshot for offline pages, and rejecting broken snapshots.
+- **`src/lib/offlineQueue.test.ts`** — safe offline swipe rules (own solo/two-device cloud swipes only), queue dedupe/remove/clear per user, ordered reconnect sync with taste update, dropping stale rooms, and keeping the queue on network failure.
+- **`src/context/AppContext.offline.test.tsx`** — cloud app provider queues an own swipe while offline, keeps the session and taste updated, then flushes it with taste and clears the queue on reconnect.
 - **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
 - **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
 

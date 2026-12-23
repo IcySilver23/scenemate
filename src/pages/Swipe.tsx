@@ -5,6 +5,7 @@ import {
   Ban, Bookmark, Check, ChevronRight, Clock, Eye, Heart, HelpCircle, Info, Pause, Play, RotateCcw, Sparkles, Star, Users, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { isOnlineNow } from '../lib/offline';
 import { useSession } from '../hooks/useSession';
 import { usePresenceHeartbeat } from '../hooks/usePresenceHeartbeat';
 import { MoviePoster, Backdrop } from '../components/MoviePoster';
@@ -157,7 +158,7 @@ export function SwipePage() {
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
-    user, profile, partner, couple, engineCatalog, region, submitSwipe, undoLastSwipe, finalizeSession, touchPresence, notify,
+    backendMode, user, profile, partner, couple, engineCatalog, region, submitSwipe, undoLastSwipe, finalizeSession, touchPresence, notify,
   } = useApp();
 
   const [submitting, setSubmitting] = useState(false);
@@ -273,6 +274,8 @@ export function SwipePage() {
   // Intelligent completion check after every swipe or profile update.
   useEffect(() => {
     if (!session || session.status !== 'swiping' || !paramsReady || submitting || finalizingRef.current) return;
+    // Cloud rooms cannot finalize offline. Queued swipes finish after reconnect and refresh.
+    if (backendMode === 'cloud' && !isOnlineNow()) return;
     const params = makeParams(session);
     if (!params) return;
     const decision = evaluateCompletion(params);
@@ -318,10 +321,11 @@ export function SwipePage() {
         setFinalizing(false);
         notify(e instanceof Error ? e.message : 'Could not finish the session.', 'error');
       });
-  }, [session, paramsReady, submitting, makeParams, finalizeSession, navigate, setSession, notify]);
+  }, [session, paramsReady, submitting, makeParams, finalizeSession, navigate, setSession, notify, backendMode]);
 
   const commitDecision = useCallback(async (movie: Movie, decision: Decision, reason?: RejectReason, scope?: ReasonScope) => {
     if (!session || !actor || submittingRef.current || finalizingRef.current) return;
+    const previousSession = session;
     submittingRef.current = true;
     setSubmitting(true);
     setActionError('');
@@ -343,6 +347,7 @@ export function SwipePage() {
       setSession(saved);
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not save that swipe.');
+      setSession(previousSession);
       await refresh(true);
     } finally {
       submittingRef.current = false;
@@ -369,6 +374,7 @@ export function SwipePage() {
       setSession(saved);
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not undo that swipe.');
+      setSession(session);
       await refresh(true);
     } finally {
       submittingRef.current = false;

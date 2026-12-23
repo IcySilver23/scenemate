@@ -16,6 +16,10 @@ import type { MovieMap } from '../lib/recommendation';
 import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
 import { withPresenceSeenAt } from '../lib/presence';
 import { clearOfflineSnapshot, isOnlineNow, readOfflineSnapshot, saveOfflineSnapshot } from '../lib/offline';
+import {
+  canQueueOfflineSwipe, clearOfflineSwipes, enqueueOfflineSwipe, flushOfflineSwipes, offlineSwipeId,
+  readOfflineSwipes, removeOfflineSwipe, type OfflineFlushResult,
+} from '../lib/offlineQueue';
 import { browserTimeZone, normalizeTimeZone } from '../lib/schedule';
 
 interface SwipeInput {
@@ -117,6 +121,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [partner, setPartner] = useState<UserProfile | null>(null);
   const [couple, setCouple] = useState<Couple | null>(null);
   const [sessions, setSessions] = useState<MovieSession[]>([]);
+  const sessionsRef = useRef<MovieSession[]>([]);
   const [knownMovies, setKnownMovies] = useState<Record<string, Movie>>({});
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
@@ -126,6 +131,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const coupleRef = useRef<Couple | null>(null);
   const writeChain = useRef<Promise<unknown>>(Promise.resolve());
   const mutationVersion = useRef(0);
+  const flushingRef = useRef<Promise<OfflineFlushResult> | null>(null);
+
+  useEffect(() => {
+    sessionsRef.current = sessions;
+  }, [sessions]);
 
   const notify = useCallback((message: string, tone: AppNotification['tone'] = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -160,7 +170,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearAuthState = useCallback(() => {
     const previousId = userRef.current?.id;
-    if (previousId) clearOfflineSnapshot(previousId);
+    if (previousId) {
+      clearOfflineSnapshot(previousId);
+      clearOfflineSwipes(previousId);
+    }
     userRef.current = null;
     setPasswordRecovery(false);
     setUser(null);
@@ -231,6 +244,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [backend, notify, setCoupleBoth, setPartnerBoth, setProfileBoth]);
 
+  const flushQueuedOfflineSwipes = useCallback(async (userId: string, tasteOverride?: TasteProfile | null): Promise<OfflineFlushResult | null> => {
+    if (backend.mode !== 'cloud' || !isOnlineNow()) return null;
+    if (flushingRef.current) return flushingRef.current;
+    const run = (async () => {
+      const result = await flushOfflineSwipes({
+        userId,
+        backend,
+        getTaste: () => tasteOverride || (profileRef.current?.id === userId ? profileRef.current.taste : null),
+        online: isOnlineNow,
+        onSynced: (session) => {
+          setSessions((prev) => prev.map((s) => (s.id === session.id ? session : s)));
+        },
+      });
+      if (result.synced > 0) {
+        notify(`${result.synced} offline swipe${result.synced === 1 ? '' : 's'} synced.`, 'success');
+      }
+      if (result.dropped > 0) {
+        notify(`${result.dropped} offline swipe${result.dropped === 1 ? ' could not sync and was' : 's could not sync and were'} removed.`, 'error');
+      }
+      if (!result.stopped && (result.synced > 0 || result.dropped > 0)) {
+        await refreshUserData(userId);
+      }
+      return result;
+    })();
+    flushingRef.current = run;
+    try {
+      return await run;
+    } finally {
+      flushingRef.current = null;
+    }
+  }, [backend, notify, refreshUserData]);
+
   const loadCatalog = useCallback(async () => {
     await loadSeedCatalog();
     setSeedMap(getSeedMovieMap());
@@ -265,6 +310,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
               userRef.current = existing;
               setUser(existing);
               await loadCatalog();
+              if (backend.mode === 'cloud' && isOnlineNow() && readOfflineSwipes(existing.id).length > 0) {
+                const snapshot = readOfflineSnapshot(existing.id);
+                await flushQueuedOfflineSwipes(existing.id, snapshot?.profile.taste ?? null);
+              }
               await refreshUserData(existing.id);
             }
           } catch (error) {
@@ -287,7 +336,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     const onFocus = () => { if (document.visibilityState === 'visible' && userRef.current && isOnlineNow()) void refreshUserData(userRef.current.id); };
     const onVisible = () => { if (document.visibilityState === 'visible' && userRef.current && isOnlineNow()) void refreshUserData(userRef.current.id); };
-    const onReconnect = () => { if (userRef.current) void refreshUserData(userRef.current.id); };
+    const onReconnect = () => {
+      const curUser = userRef.current;
+      if (!curUser) return;
+      if (backend.mode === 'cloud') {
+        void flushQueuedOfflineSwipes(curUser.id).then((result) => {
+          if (userRef.current?.id === curUser.id && (!result || (result.synced === 0 && result.dropped === 0))) void refreshUserData(curUser.id);
+        });
+      } else {
+        void refreshUserData(curUser.id);
+      }
+    };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onReconnect);
@@ -307,7 +366,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       window.clearInterval(interval);
       unsubscribeBackend?.();
     };
-  }, [user, backend, refreshUserData]);
+  }, [user, backend, refreshUserData, flushQueuedOfflineSwipes]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const auth = await backend.signIn(email, password);
@@ -526,7 +585,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [backend]);
 
   const findSessionByCode = useCallback(async (code: string) => backend.getSessionByCode(code), [backend]);
-  const getSession = useCallback(async (id: string) => backend.getSession(id), [backend]);
+  const getSession = useCallback(async (id: string) => {
+    const cached = () => {
+      const curUser = userRef.current;
+      return sessionsRef.current.find((s) => s.id === id)
+        || (curUser ? readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === id) : undefined)
+        || null;
+    };
+    if (backend.mode === 'cloud' && !isOnlineNow()) {
+      const hit = cached();
+      if (hit) return hit;
+    }
+    try {
+      return await backend.getSession(id);
+    } catch (error) {
+      if (backend.mode === 'cloud') {
+        const hit = cached();
+        if (hit) return hit;
+      }
+      throw error;
+    }
+  }, [backend]);
   const subscribeSession = useCallback((id: string, callback: () => void) => backend.subscribeSession(id, callback), [backend]);
 
   const submitSwipe = useCallback(async (sessionId: string, input: SwipeInput) => {
@@ -544,6 +623,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessionId,
       at: input.at ?? Date.now(),
     };
+    if (backend.mode === 'cloud' && !isOnlineNow()) {
+      const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId) || null;
+      if (!session) throw new Error('Movie night not found.');
+      const check = canQueueOfflineSwipe({ session, actingUserId: actingId, signedInUserId: curUser.id, online: false, cloud: true });
+      if (!check.ok) throw new Error(check.reason || 'Reconnect to save this swipe.');
+      const nextTaste = applySwipeToTaste(cur.taste, swipe);
+      const nextProfile = { ...cur, taste: nextTaste };
+      mutationVersion.current += 1;
+      setProfileBoth(nextProfile);
+      enqueueOfflineSwipe(curUser.id, sessionId, swipe as SwipeRecord & { userId: string });
+      const nextSession: MovieSession = {
+        ...session,
+        swipes: [
+          ...session.swipes.filter((s) => !(s.movieId === swipe.movieId && s.userId === swipe.userId)),
+          swipe,
+        ],
+        status: 'swiping',
+        updatedAt: new Date().toISOString(),
+      };
+      const nextSessions = sessionsRef.current.some((s) => s.id === sessionId)
+        ? sessionsRef.current.map((s) => (s.id === sessionId ? nextSession : s))
+        : [nextSession, ...sessionsRef.current];
+      sessionsRef.current = nextSessions;
+      setSessions(nextSessions);
+      saveOfflineSnapshot(curUser.id, { profile: nextProfile, couple: coupleRef.current, partner: partnerRef.current, sessions: nextSessions });
+      notify('Saved offline. This swipe will sync when you reconnect.', 'info');
+      return nextSession;
+    }
     const previousTaste = cur.taste;
     let tasteWrite: Promise<unknown> = Promise.resolve();
     if (isSelf) {
@@ -591,6 +698,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!cur || !curUser) throw new Error('Sign in first.');
     const actingId = actingUserId || curUser.id;
     const isSelf = actingId === curUser.id;
+    if (backend.mode === 'cloud' && !isOnlineNow()) {
+      const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId) || null;
+      if (!session) throw new Error('Movie night not found.');
+      const check = canQueueOfflineSwipe({ session, actingUserId: actingId, signedInUserId: curUser.id, online: false, cloud: true });
+      if (!check.ok) throw new Error(check.reason || 'Reconnect to undo that swipe.');
+      const pendingId = offlineSwipeId(sessionId, { ...swipe, userId: actingId });
+      const pending = readOfflineSwipes(curUser.id).find((item) => item.id === pendingId);
+      if (!pending) throw new Error('Reconnect to undo a swipe that was already saved.');
+      const nextTaste = revertSwipeFromTaste(cur.taste, { ...swipe, userId: curUser.id, sessionId });
+      const nextProfile = { ...cur, taste: nextTaste };
+      mutationVersion.current += 1;
+      setProfileBoth(nextProfile);
+      removeOfflineSwipe(curUser.id, pendingId);
+      const nextSession: MovieSession = {
+        ...session,
+        swipes: session.swipes.filter((s) => !(s.movieId === swipe.movieId && s.userId === actingId)),
+        updatedAt: new Date().toISOString(),
+      };
+      const nextSessions = sessionsRef.current.map((s) => (s.id === sessionId ? nextSession : s));
+      sessionsRef.current = nextSessions;
+      setSessions(nextSessions);
+      saveOfflineSnapshot(curUser.id, { profile: nextProfile, couple: coupleRef.current, partner: partnerRef.current, sessions: nextSessions });
+      notify('Offline swipe removed.', 'info');
+      return nextSession;
+    }
     let tasteWrite: Promise<unknown> = Promise.resolve();
     if (isSelf) {
       const nextTaste = revertSwipeFromTaste(cur.taste, { ...swipe, userId: curUser.id, sessionId });

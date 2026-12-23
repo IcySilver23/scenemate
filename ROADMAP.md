@@ -12,6 +12,7 @@ This is the build order for SceneMate after the first working version. Work from
 - Real watch links, provider refresh (12-hour cache), the "on my services" filter and watchlist sorting are built and deployed.
 - Automated browser tests now cover the main flows in local demo mode: `npm run test:e2e` runs thirteen Playwright tests (sign-up, join couple, room invite link, new user room invite, partner invite link, same-device night, two-device night, scheduled night, scheduled early start, room cleanup, offline state, Letterboxd import, watchlist and rating). All thirteen pass against a local Vite server. Live TMDB, Supabase cloud and two physical devices are still manual checks.
 - Phase 4 presence and refresh recovery are built: lobby, Swipe and Reveal show partner online/offline, ready/confirmation state and waiting messages with a shared presence heartbeat. Lobby ready state, saved swipes, reveal confirmations and the same-device turn survive a page refresh. Covered by browser tests and presence unit tests.
+- Offline behavior is complete: cached pages reload offline with the service worker, and safe cloud swipes in active solo and two-device rooms queue locally and sync after reconnect. Queueing skips same-device swipes and swipes for a partner, and drops stale queued swipes. Covered by offline unit tests and a production-preview browser check; live cloud reconnect with real accounts is still a manual check.
 - Latest `supabase/schema.sql` changes are applied to the live Supabase project. Live API checks passed for all RPCs, the profile timezone and session schedule columns, and cloud room create/load with temporary users. Live API checks also passed for `delete_session`: the host deleted an unfinished room, while a partner delete and a confirmed-room delete were blocked. The test users were deleted.
 
 **All-free stack (target)**
@@ -134,7 +135,7 @@ Two-device nights are the core online feature. This phase makes them feel finish
 ## Phase 6 — Launch quality (P2)
 
 - [x] **Automated browser tests.** Cover sign-up, join couple, same-device night, two-device night, Letterboxd import, watchlist and rating. (L) Done. Added `/playwright.config.ts` and six Playwright tests in `tests/e2e/app.spec.ts` with `npm run test:e2e`. The config starts a local demo Vite server with empty Supabase variables. All six tests pass: sign-up and onboarding; invite code and couple join across two pages; same-device night from lobby through pass-device swipes to two confirmations; two-device night with Alex and Sam on two pages; Letterboxd ZIP import of ratings, watched films and watchlist; watchlist add/view and movie rating. Needs `npx playwright install chromium` once on a new machine.
-- [ ] **Offline behavior.** Show a clear offline state, keep cached pages working, and queue swipes only if it is safe to do so. (M) In progress. Added a clear offline banner, paused background refreshes and presence heartbeats while offline, and saved the last loaded cloud data so cached pages can render after an offline reload. Browser test covers the banner and cached page navigation. Also tested the built app offline after reload: the service worker served Home and a direct Discover deep link while offline, and the offline banner cleared on reconnect. Queueing swipes while offline is still open.
+- [x] **Offline behavior.** Show a clear offline state, keep cached pages working, and queue swipes only if it is safe to do so. (M) Done. Added a clear offline banner, paused background refreshes and presence heartbeats while offline, and saved the last loaded cloud data so cached pages can render after an offline reload. Browser test covers the banner and cached page navigation. Also tested the built app offline after reload: the service worker served Home and a direct Discover deep link while offline, and the offline banner cleared on reconnect. Cloud swipes in active solo and two-device rooms save locally while offline and sync in order after reconnect, after checking that the room is still open and not expired. Same-device swipes and swipes for a partner need a connection and are not queued. Pending offline swipes can be undone, and bad or stale queued swipes are dropped on sync. Queue and reconnect sync are covered by `src/lib/offlineQueue.test.ts`.
 - [ ] **Accessibility pass.** Keyboard use, screen-reader labels, focus order, contrast, larger text and reduced motion. (M)
 - [ ] **Performance pass.** Smaller initial bundle, lazy images, faster first paint on a mid-range phone. (M)
 - [ ] **Error reporting and limits.** Add error tracking, rate-limit the Cloudflare Worker proxy, and handle TMDB downtime gracefully. (S)
@@ -159,11 +160,11 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Finish offline behavior: queue swipes only if it is safe to do so.
-2. Add shared watchlist and ratings in real time so partner changes appear without a refresh.
-3. Add optional notifications for invites, night starts and confirmations.
-4. Complete privacy and data controls: check the existing export and delete features, and explain clearly what is stored in the browser and in the cloud.
-5. Add the accessibility pass for keyboard use, screen-reader labels, focus order and contrast.
+1. Add shared watchlist and ratings in real time so partner changes appear without a refresh.
+2. Add optional notifications for invites, night starts and confirmations.
+3. Complete privacy and data controls: check the existing export and delete features, and explain clearly what is stored in the browser and in the cloud.
+4. Add the accessibility pass for keyboard use, screen-reader labels, focus order and contrast.
+5. Add error reporting and limits: error tracking, Worker rate limits and graceful TMDB downtime handling.
 
 ---
 
