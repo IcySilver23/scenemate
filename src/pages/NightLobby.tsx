@@ -348,7 +348,7 @@ export function NightLobbyPage() {
         </h1>
         <p className="mt-3 text-[0.94rem] leading-relaxed text-muted">{lobbyDescription}</p>
         {!isSolo && !isSameDevice && (
-          <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={`${partnerName} status`}>
+          <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label={`${partnerName} status`}>
             <span className={`badge ${partnerOnline ? 'badge-mint' : '!bg-white/[0.06] text-faint'}`}>
               {partnerOnline ? <Wifi size={11} /> : <WifiOff size={11} />}
               {partnerOnline ? `${partnerName} is online` : `${partnerName} is offline`}
@@ -624,21 +624,21 @@ export function NightLobbyPage() {
       <Modal open={prefsOpen} onClose={() => setPrefsOpen(false)} title="Tonight’s viewing preferences" eyebrow="Shared by both of you" wide>
         <div className="space-y-5">
           <div>
-            <div className="mb-2 flex items-center justify-between text-[12px]"><span className="font-bold uppercase tracking-[0.1em] text-muted">Maximum runtime</span><span className="font-bold text-brand">{formatRuntime(prefsDraft.maxRuntime)}</span></div>
-            <input type="range" min={75} max={240} step={5} value={prefsDraft.maxRuntime} onChange={(e) => setPrefsDraft((p) => ({ ...p, maxRuntime: Number(e.target.value) }))} className="w-full" />
+            <label htmlFor="prefs-max-runtime" className="mb-2 flex items-center justify-between text-[12px]"><span className="font-bold uppercase tracking-[0.1em] text-muted">Maximum runtime</span><span className="font-bold text-brand">{formatRuntime(prefsDraft.maxRuntime)}</span></label>
+            <input id="prefs-max-runtime" type="range" min={75} max={240} step={5} value={prefsDraft.maxRuntime} onChange={(e) => setPrefsDraft((p) => ({ ...p, maxRuntime: Number(e.target.value) }))} className="w-full" aria-valuetext={formatRuntime(prefsDraft.maxRuntime)} />
           </div>
           <div>
             <p className="mb-2 text-[12px] font-bold uppercase tracking-[0.1em] text-muted">Content comfort</p>
             <div className="flex flex-wrap gap-2">
               {CONTENT_LEVELS.map((level) => (
-                <button key={level.value} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, content: level.value }))} className={`chip chip-sm ${prefsDraft.content === level.value ? 'chip-active' : ''}`}>{level.label}</button>
+                <button key={level.value} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, content: level.value }))} aria-pressed={prefsDraft.content === level.value} className={`chip chip-sm ${prefsDraft.content === level.value ? 'chip-active' : ''}`}>{level.label}</button>
               ))}
             </div>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5">
             <div><p className="text-[13px] font-bold text-cream">Rewatches allowed</p><p className="mt-0.5 text-[11.5px] text-faint">Off skips films either of you has watched or rated.</p></div>
-            <button type="button" onClick={() => setPrefsDraft((p) => ({ ...p, allowRewatches: !p.allowRewatches }))} className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${prefsDraft.allowRewatches ? 'border-brand bg-brand' : 'border-white/15 bg-white/[0.06]'}`} aria-pressed={prefsDraft.allowRewatches} aria-label="Rewatches allowed">
-              <span className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white transition-all ${prefsDraft.allowRewatches ? 'left-[22px]' : 'left-[3px] opacity-60'}`} />
+            <button type="button" role="switch" aria-checked={prefsDraft.allowRewatches} onClick={() => setPrefsDraft((p) => ({ ...p, allowRewatches: !p.allowRewatches }))} className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${prefsDraft.allowRewatches ? 'border-brand bg-brand' : 'border-white/40 bg-white/[0.12]'}`} aria-label="Rewatches allowed">
+              <span aria-hidden="true" className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white transition-all ${prefsDraft.allowRewatches ? 'left-[22px]' : 'left-[3px]'}`} />
             </button>
           </div>
           {prefsDraft.services.length > 0 && (
@@ -646,7 +646,7 @@ export function NightLobbyPage() {
               <p className="mb-2 text-[12px] font-bold uppercase tracking-[0.1em] text-muted">Streaming services</p>
               <div className="flex flex-wrap gap-2">
                 {prefsDraft.services.map((s) => (
-                  <button key={s} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, services: p.services.filter((x) => x !== s) }))} className="chip chip-sm chip-active">{s} <X size={12} /></button>
+                  <button key={s} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, services: p.services.filter((x) => x !== s) }))} className="chip chip-sm chip-active" aria-label={`Remove ${s}`}>{s} <X size={12} aria-hidden="true" /></button>
                 ))}
               </div>
               <p className="mt-1.5 text-[11px] text-faint">Tap a service to remove it. To add a different service, start a new night.</p>
@@ -657,7 +657,7 @@ export function NightLobbyPage() {
             <div className="flex flex-wrap gap-2">
               {GENRES.map((g) => {
                 const active = prefsDraft.excludedGenres.includes(g);
-                return <button key={g} type="button" onClick={() => setPrefsDraft((p) => ({ ...p, excludedGenres: active ? p.excludedGenres.filter((x) => x !== g) : [...p.excludedGenres, g], preferredGenres: active ? p.preferredGenres : p.preferredGenres.filter((x) => x !== g) }))} className={`chip chip-sm ${active ? '!border-danger/50 !bg-danger/15 !text-red-200' : ''}`}>{g}</button>;
+                return <button key={g} type="button" aria-pressed={active} onClick={() => setPrefsDraft((p) => ({ ...p, excludedGenres: active ? p.excludedGenres.filter((x) => x !== g) : [...p.excludedGenres, g], preferredGenres: active ? p.preferredGenres : p.preferredGenres.filter((x) => x !== g) }))} className={`chip chip-sm ${active ? '!border-danger/50 !bg-danger/15 !text-red-200' : ''}`}>{g}</button>;
               })}
             </div>
           </div>

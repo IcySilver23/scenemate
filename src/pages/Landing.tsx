@@ -172,6 +172,7 @@ export function LandingPage() {
 
   return (
     <div className="app-shell relative overflow-hidden">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -left-48 top-[-180px] h-[520px] w-[520px] rounded-full bg-brand/[0.09] blur-[130px]" />
         <div className="absolute right-[-160px] top-[20%] h-[460px] w-[460px] rounded-full bg-plum/[0.1] blur-[130px]" />
@@ -184,7 +185,7 @@ export function LandingPage() {
         </header>
         <OfflineBanner className="mt-4" />
 
-        <main className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-14 lg:py-8">
+        <main id="main-content" tabIndex={-1} className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-14 lg:py-8">
           <div className="max-w-[590px]">
             <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <p className="eyebrow mb-5">Movie nights, decided together</p>
@@ -204,11 +205,11 @@ export function LandingPage() {
 
             <motion.div id="login-card" className="mt-8 max-w-[440px]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.6 }}>
               <div className="panel p-5 sm:p-6">
-                <div className="mb-5 grid grid-cols-2 rounded-full border border-white/[0.07] bg-black/25 p-1">
-                  <button type="button" onClick={() => switchMode('signup')} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signup' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
+                <div className="mb-5 grid grid-cols-2 rounded-full border border-white/[0.07] bg-black/25 p-1" role="group" aria-label="Account action">
+                  <button type="button" onClick={() => switchMode('signup')} aria-pressed={mode === 'signup'} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signup' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
                     Create account
                   </button>
-                  <button type="button" onClick={() => switchMode('signin')} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signin' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
+                  <button type="button" onClick={() => switchMode('signin')} aria-pressed={mode === 'signin'} className={`rounded-full py-2.5 text-[13px] font-bold transition-colors ${mode === 'signin' ? 'bg-cream text-[#15151a]' : 'text-muted hover:text-cream'}`}>
                     Sign in
                   </button>
                 </div>
@@ -254,15 +255,15 @@ export function LandingPage() {
                         minLength={6}
                         required
                       />
-                      <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-faint hover:text-cream" aria-label={showPassword ? 'Hide password' : 'Show password'}>
-                        {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                      <button type="button" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-faint hover:text-cream" aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                        {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
                       </button>
                     </div>
                   </div>
                   )}
 
                   {error && <ErrorBanner message={error} />}
-                  {info && <div className="notice border-mint/25 bg-mint/10 text-mint">{info}</div>}
+                  {info && <div role="status" className="notice border-mint/25 bg-mint/10 text-mint">{info}</div>}
 
                   <button type="submit" className="btn btn-primary btn-lg btn-block !mt-5" disabled={busy !== null}>
                     {busy === 'form' ? <Spinner className="h-4 w-4" /> : mode === 'signup' ? <Sparkles size={17} /> : mode === 'forgot' ? <Mail size={17} /> : <ArrowRight size={17} />}

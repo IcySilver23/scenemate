@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -19,6 +20,30 @@ const NAV_ITEMS = [
 ];
 
 const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
+
+const ROUTE_TITLES: [RegExp, string][] = [
+  [/^\/$/, 'Home'],
+  [/^\/discover/, 'Discover'],
+  [/^\/movie\//, 'Movie details'],
+  [/^\/watchlist/, 'Watchlist'],
+  [/^\/history/, 'History'],
+  [/^\/couple/, 'Couple'],
+  [/^\/profile/, 'Profile'],
+  [/^\/night\/new/, 'Movie night setup'],
+  [/^\/night\/.*\/lobby/, 'Movie night lobby'],
+  [/^\/night\/.*\/swipe/, 'Movie night'],
+  [/^\/night\/.*\/reveal/, 'Tonight’s pick'],
+];
+
+function usePageChrome(mainRef: React.RefObject<HTMLElement | null>) {
+  const location = useLocation();
+  useEffect(() => {
+    const match = ROUTE_TITLES.find(([pattern]) => pattern.test(location.pathname));
+    document.title = match ? `${match[1]} · SceneMate` : 'SceneMate';
+    if (location.pathname !== '/') mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname, mainRef]);
+  return location;
+}
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { booting, user } = useApp();
@@ -56,8 +81,8 @@ export function Toasts() {
             >
               <Icon size={17} className={`mt-0.5 shrink-0 ${n.tone === 'error' ? 'text-red-300' : n.tone === 'success' ? 'text-mint' : 'text-brand'}`} />
               <span className="leading-snug">{n.message}</span>
-              <button type="button" onClick={() => dismissNotification(n.id)} className="ml-2 text-faint hover:text-cream" aria-label="Dismiss">
-                <X size={14} />
+              <button type="button" onClick={() => dismissNotification(n.id)} className="ml-2 rounded-full p-1.5 text-faint hover:text-cream" aria-label="Dismiss notification">
+                <X size={14} aria-hidden="true" />
               </button>
             </motion.div>
           );
@@ -80,7 +105,7 @@ function SidebarContent() {
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `side-link ${isActive ? 'side-link-active' : ''}`}>
             <Icon size={18} strokeWidth={2} />
             {label}
-            {to === '/couple' && partner && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-mint" aria-label="Partner connected" />}
+            {to === '/couple' && partner && <span role="img" className="ml-auto h-1.5 w-1.5 rounded-full bg-mint" aria-label="Partner connected" />}
           </NavLink>
         ))}
       </nav>
@@ -120,10 +145,12 @@ function SidebarContent() {
 
 export function MainLayout() {
   const { profile, partner } = useApp();
-  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const location = usePageChrome(mainRef);
   return (
     <div className="app-shell">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] border-r border-white/[0.06] bg-[#0a0a0e]/80 backdrop-blur-xl lg:block">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
+      <aside aria-label="Sidebar" className="fixed inset-y-0 left-0 z-40 hidden w-[248px] border-r border-white/[0.06] bg-[#0a0a0e]/80 backdrop-blur-xl lg:block">
         <SidebarContent />
       </aside>
 
@@ -135,7 +162,7 @@ export function MainLayout() {
         <div className="flex items-center gap-2.5">
           {partner && (
             <span className="hidden items-center gap-1.5 text-[11px] font-semibold text-muted sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-mint" /> {partner.displayName}
+              <span className="h-1.5 w-1.5 rounded-full bg-mint" aria-hidden="true" /> {partner.displayName}
             </span>
           )}
           <NavLink to="/profile" aria-label="Your profile">
@@ -146,7 +173,7 @@ export function MainLayout() {
 
       <div className="lg:pl-[248px]">
         <OfflineBanner className="mx-4 mt-3 sm:mx-6 lg:mx-10" />
-        <main className="min-h-[100dvh] pb-24 lg:pb-0">
+        <main ref={mainRef} id="main-content" tabIndex={-1} className="min-h-[100dvh] pb-24 lg:pb-0">
           <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}>
             <Outlet />
           </motion.div>
@@ -178,10 +205,12 @@ export function MainLayout() {
 
 export function FocusLayout() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const location = usePageChrome(mainRef);
   const { partner } = useApp();
   return (
     <div className="app-shell min-h-[100dvh]">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       <header className="glass safe-top sticky top-0 z-40 flex h-[56px] items-center justify-between px-4 md:px-7">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => navigate(-1)} className="btn btn-ghost btn-icon !h-9 !w-9" aria-label="Go back">
@@ -192,14 +221,16 @@ export function FocusLayout() {
         <div className="flex items-center gap-3">
           {partner && location.pathname.includes('/night/') && (
             <span className="hidden items-center gap-1.5 text-[11px] font-semibold text-muted sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-mint" /> {partner.displayName} linked
+              <span className="h-1.5 w-1.5 rounded-full bg-mint" aria-hidden="true" /> {partner.displayName} linked
             </span>
           )}
           <NavLink to="/" className="btn btn-ghost btn-sm hidden sm:inline-flex">Home</NavLink>
         </div>
       </header>
       <OfflineBanner className="mx-4 mt-3 md:mx-7" />
-      <Outlet />
+      <main ref={mainRef} id="main-content" tabIndex={-1}>
+        <Outlet />
+      </main>
     </div>
   );
 }

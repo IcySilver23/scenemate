@@ -180,9 +180,9 @@ export function HomePage() {
                     <h1 className="font-display text-balance text-[2.35rem] font-medium leading-[0.98] tracking-[-0.035em] text-cream sm:text-[3.1rem] lg:text-[3.5rem]">{topMovie.title}</h1>
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] font-semibold text-cream/75">
                       <span>{topMovie.year}</span>
-                      <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/45" /> {formatRuntime(topMovie.runtime)}</span>
+                      <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/70" /> {formatRuntime(topMovie.runtime)}</span>
                       <span className="inline-flex items-center gap-1"><Star size={13} className="text-amber" fill="currentColor" /> {topMovie.voteAverage.toFixed(1)}</span>
-                      <span className="text-cream/35">·</span>
+                      <span className="text-cream/60" aria-hidden="true">·</span>
                       <span>{topMovie.genres.slice(0, 3).join(' / ')}</span>
                     </div>
                     <p className="mt-3 line-clamp-2 max-w-[480px] text-[13.5px] leading-relaxed text-cream/70">{topMovie.overview}</p>

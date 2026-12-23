@@ -9,10 +9,10 @@
   --color-surface-2: #18181f;
   --color-surface-3: #22222c;
   --color-line: rgba(255, 255, 255, 0.08);
-  --color-line-strong: rgba(255, 255, 255, 0.15);
+  --color-line-strong: rgba(255, 255, 255, 0.26);
   --color-cream: #f6f1e9;
   --color-muted: #a09ca9;
-  --color-faint: #75717e;
+  --color-faint: #918d9c;
   --color-brand: #ff5c8a;
   --color-brand-deep: #e63f70;
   --color-brand-soft: #ffd4e0;
@@ -57,6 +57,31 @@
   :focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
+  }
+  main:focus { outline: none; }
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .skip-link:focus {
+    position: fixed;
+    left: 1rem;
+    top: 1rem;
+    z-index: 200;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    border-radius: 999px;
+    background: var(--color-cream);
+    color: #15151a;
+    padding: 0.55rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   }
   input[type="range"] {
     accent-color: var(--color-brand);
@@ -153,7 +178,7 @@
 .btn-cream { background: var(--color-cream); color: #131318; }
 .btn-cream:hover:not(:disabled) { background: #fff; }
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.09);
   border-color: var(--color-line-strong);
   color: var(--color-cream);
   backdrop-filter: blur(14px);
@@ -181,15 +206,17 @@
 .field {
   width: 100%;
   border-radius: 1rem;
-  border: 1px solid var(--color-line);
+  border: 1px solid rgba(255, 255, 255, 0.4);
   background: rgba(255, 255, 255, 0.045);
   padding: 0.85rem 1rem;
   color: var(--color-cream);
   font-size: 0.925rem;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
-.field::placeholder { color: var(--color-faint); }
-.field:focus { outline: none; border-color: rgba(255, 92, 138, 0.6); background: rgba(255, 255, 255, 0.065); }
+.field::placeholder { color: var(--color-faint); opacity: 1; }
+.field:focus { border-color: var(--color-brand); background: rgba(255, 255, 255, 0.065); }
+.field:focus:not(:focus-visible) { outline: none; }
+.field:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 textarea.field { resize: vertical; min-height: 100px; line-height: 1.55; }
 select.field { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23a09ca9' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; padding-right: 2.4rem; }
 

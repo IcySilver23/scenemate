@@ -646,11 +646,11 @@ export function ProfilePage() {
             {formError && <ErrorBanner message={formError} />}
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
-                <span className="label">Display name</span>
+                <span className="field-label">Display name</span>
                 <input className="field mt-1.5" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} maxLength={40} autoComplete="name" />
               </label>
               <label className="block">
-                <span className="label">Streaming region</span>
+                <span className="field-label">Streaming region</span>
                 <select className="field mt-1.5" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })}>
                   {REGIONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
                 </select>
@@ -658,7 +658,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <p className="label mb-2">Favorite genres</p>
+              <p className="field-label mb-2">Favorite genres</p>
               <div className="flex flex-wrap gap-1.5">
                 {GENRES.map((g) => {
                   const on = form.favoriteGenres.includes(g);
@@ -672,7 +672,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <p className="label mb-2">Storytelling styles</p>
+              <p className="field-label mb-2">Storytelling styles</p>
               <div className="flex flex-wrap gap-1.5">
                 {THEMES.map((t) => {
                   const on = form.favoriteThemes.includes(t.id);
@@ -686,7 +686,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <p className="label mb-2">Moods you seek</p>
+              <p className="field-label mb-2">Moods you seek</p>
               <div className="flex flex-wrap gap-1.5">
                 {EMOTIONS.map((e) => {
                   const on = form.emotions.includes(e.id);
@@ -701,25 +701,25 @@ export function ProfilePage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
-                <span className="label">Preferred pacing</span>
+                <span className="field-label">Preferred pacing</span>
                 <select className="field mt-1.5" value={form.pacing} onChange={(e) => setForm({ ...form, pacing: e.target.value as Pacing })}>
                   {PACING_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label} — {p.hint}</option>)}
                 </select>
               </label>
               <label className="block">
-                <span className="label">Preferred movie length</span>
+                <span className="field-label">Preferred movie length</span>
                 <select className="field mt-1.5" value={form.lengthPref} onChange={(e) => setForm({ ...form, lengthPref: e.target.value as LengthPref })}>
                   {LENGTH_OPTIONS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </label>
               <label className="block">
-                <span className="label">Animation</span>
+                <span className="field-label">Animation</span>
                 <select className="field mt-1.5" value={form.animation} onChange={(e) => setForm({ ...form, animation: e.target.value as AffinityLevel })}>
                   {(['love', 'ok', 'avoid'] as AffinityLevel[]).map((v) => <option key={v} value={v}>{AFFINITY_LABELS[v]}</option>)}
                 </select>
               </label>
               <label className="block">
-                <span className="label">Anime</span>
+                <span className="field-label">Anime</span>
                 <select className="field mt-1.5" value={form.anime} onChange={(e) => setForm({ ...form, anime: e.target.value as AffinityLevel })}>
                   {(['love', 'ok', 'avoid'] as AffinityLevel[]).map((v) => <option key={v} value={v}>{AFFINITY_LABELS[v]}</option>)}
                 </select>
@@ -727,7 +727,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <p className="label mb-2">Favorite decades</p>
+              <p className="field-label mb-2">Favorite decades</p>
               <div className="flex flex-wrap gap-1.5">
                 {DECADES.map((d) => {
                   const on = form.decades.includes(d.value);
@@ -741,7 +741,7 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <p className="label mb-2">Languages you are open to</p>
+              <p className="field-label mb-2">Languages you are open to</p>
               <div className="flex flex-wrap gap-1.5">
                 {LANGUAGES.map((l) => {
                   const on = form.languages.includes(l.code);
@@ -757,18 +757,18 @@ export function ProfilePage() {
 
             <div className="grid gap-5 sm:grid-cols-3">
               <label className="block">
-                <span className="label flex items-center justify-between">Horror tolerance <span className="text-faint">{form.horrorTolerance}/4</span></span>
-                <input type="range" min={0} max={4} step={1} value={form.horrorTolerance} onChange={(e) => setForm({ ...form, horrorTolerance: Number(e.target.value) })} className="mt-3 w-full accent-[#ff8aa8]" />
+                <span className="field-label flex items-center justify-between">Horror tolerance <span className="text-faint">{form.horrorTolerance}/4</span></span>
+                <input type="range" min={0} max={4} step={1} value={form.horrorTolerance} onChange={(e) => setForm({ ...form, horrorTolerance: Number(e.target.value) })} className="mt-3 w-full accent-[#ff8aa8]" aria-valuetext={`${form.horrorTolerance} of 4`} />
                 <span className="mt-1 block text-[10.5px] text-faint">0 = avoid entirely · 4 = love a scare</span>
               </label>
               <label className="block">
-                <span className="label flex items-center justify-between">Experimental appetite <span className="text-faint">{form.experimental}/4</span></span>
-                <input type="range" min={0} max={4} step={1} value={form.experimental} onChange={(e) => setForm({ ...form, experimental: Number(e.target.value) })} className="mt-3 w-full accent-[#ff8aa8]" />
+                <span className="field-label flex items-center justify-between">Experimental appetite <span className="text-faint">{form.experimental}/4</span></span>
+                <input type="range" min={0} max={4} step={1} value={form.experimental} onChange={(e) => setForm({ ...form, experimental: Number(e.target.value) })} className="mt-3 w-full accent-[#ff8aa8]" aria-valuetext={`${form.experimental} of 4`} />
                 <span className="mt-1 block text-[10.5px] text-faint">0 = conventional · 4 = bring on the weird</span>
               </label>
               <label className="block">
-                <span className="label flex items-center justify-between">Indie affinity <span className="text-faint">{form.indieAffinity}%</span></span>
-                <input type="range" min={0} max={100} step={5} value={form.indieAffinity} onChange={(e) => setForm({ ...form, indieAffinity: Number(e.target.value) })} className="mt-3 w-full accent-[#ff8aa8]" />
+                <span className="field-label flex items-center justify-between">Indie affinity <span className="text-faint">{form.indieAffinity}%</span></span>
+                <input type="range" min={0} max={100} step={5} value={form.indieAffinity} onChange={(e) => setForm({ ...form, indieAffinity: Number(e.target.value) })} className="mt-3 w-full accent-[#ff8aa8]" aria-valuetext={`${form.indieAffinity} percent`} />
                 <span className="mt-1 block text-[10.5px] text-faint">0 = blockbusters · 100 = indie all the way</span>
               </label>
             </div>
@@ -786,11 +786,11 @@ export function ProfilePage() {
         <form onSubmit={handlePasswordChange} className="space-y-4">
           {securityError && <ErrorBanner message={securityError} />}
           <label className="block">
-            <span className="label">New password</span>
+            <span className="field-label">New password</span>
             <input type="password" className="field mt-1.5" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={6} placeholder="At least 6 characters" required />
           </label>
           <label className="block">
-            <span className="label">Confirm new password</span>
+            <span className="field-label">Confirm new password</span>
             <input type="password" className="field mt-1.5" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" minLength={6} required />
           </label>
           <div className="flex justify-end gap-2.5 pt-2">
@@ -806,7 +806,7 @@ export function ProfilePage() {
           {securityError && <ErrorBanner message={securityError} />}
           <p className="text-[12.5px] leading-relaxed text-muted">Current email: <span className="font-semibold text-cream">{profile.email}</span>. Supabase may send a confirmation link to the new address before the change takes effect.</p>
           <label className="block">
-            <span className="label">New email</span>
+            <span className="field-label">New email</span>
             <input type="email" className="field mt-1.5" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} autoComplete="email" placeholder="new@example.com" required />
           </label>
           <div className="flex justify-end gap-2.5 pt-2">
@@ -825,12 +825,12 @@ export function ProfilePage() {
             <p>This permanently deletes your profile, taste data, sessions, invite codes, shared couple row and push notification subscriptions. Your partner keeps their own account, but shared list and history data will be gone. This browser's cached copy is cleared too. This cannot be undone.</p>
           </div>
           <label className="block">
-            <span className="label">Type DELETE to confirm</span>
+            <span className="field-label">Type DELETE to confirm</span>
             <input className="field mt-1.5" value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} autoComplete="off" placeholder="DELETE" required />
           </label>
           <div className="flex justify-end gap-2.5 pt-2">
             <button type="button" onClick={() => { setDeleteOpen(false); setDeleteConfirm(''); setSecurityError(''); }} disabled={securityBusy !== ''} className="btn btn-ghost">Keep my account</button>
-            <button type="submit" disabled={securityBusy !== ''} className="btn btn-primary !bg-danger/85 !text-white">{securityBusy === 'delete' ? <Spinner className="h-4 w-4" /> : <Trash2 size={15} />} Delete account</button>
+            <button type="submit" disabled={securityBusy !== ''} className="btn btn-primary !bg-[#b83246] !text-white">{securityBusy === 'delete' ? <Spinner className="h-4 w-4" /> : <Trash2 size={15} />} Delete account</button>
           </div>
         </form>
       </Modal>
@@ -890,7 +890,7 @@ export function ProfilePage() {
                 </p>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => { setClearConfirmOpen(false); setClearError(''); }} disabled={clearBusy} className="btn btn-ghost btn-sm">Cancel</button>
-                  <button type="button" onClick={() => void handleClearBrowserData()} disabled={clearBusy} className="btn btn-sm !bg-danger/85 !text-white">
+                  <button type="button" onClick={() => void handleClearBrowserData()} disabled={clearBusy} className="btn btn-sm !bg-[#b83246] !text-white">
                     {clearBusy ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 size={14} />} Clear data
                   </button>
                 </div>

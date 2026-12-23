@@ -394,7 +394,7 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
           ) : (
             <div>
               <label
-                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-5 py-10 text-center transition-colors hover:border-brand/40 hover:bg-brand/[0.04]"
+                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 bg-white/[0.025] px-5 py-10 text-center transition-colors hover:border-brand/40 hover:bg-brand/[0.04] focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/60"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
@@ -405,7 +405,7 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
                 <input
                   type="file"
                   accept=".zip,application/zip,application/x-zip-compressed"
-                  className="hidden"
+                  className="sr-only"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.currentTarget.value = '';

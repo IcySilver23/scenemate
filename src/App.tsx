@@ -84,7 +84,6 @@ const routerBase = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/';
 export default function App() {
   return (
     <BrowserRouter basename={routerBase}>
-      <Toasts />
       <Suspense fallback={<BootSplash />}>
         <Routes>
         <Route element={<RootGate />}>
@@ -110,6 +109,7 @@ export default function App() {
         <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
+      <Toasts />
     </BrowserRouter>
   );
 }

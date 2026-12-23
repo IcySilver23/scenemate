@@ -136,16 +136,16 @@ function SwipeCard({ movie, isTop, exitDir, region, onSwipe, onTrailer, onInfo, 
         <h2 className="font-display text-balance text-[1.95rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[2.25rem]">{movie.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-semibold text-cream/75">
           <span>{movie.year}</span>
-          <span className="inline-flex items-center gap-1"><Clock size={12} className="text-cream/45" /> {formatRuntime(movie.runtime)}</span>
+          <span className="inline-flex items-center gap-1"><Clock size={12} className="text-cream/70" /> {formatRuntime(movie.runtime)}</span>
           {movie.originalLanguage && movie.originalLanguage !== 'en' && <span className="uppercase">{movie.originalLanguage}</span>}
-          {movie.director && <span className="inline-flex items-center gap-1 text-cream/60">· Directed by {movie.director}</span>}
+          {movie.director && <span className="inline-flex items-center gap-1 text-cream/75">· Directed by {movie.director}</span>}
         </div>
-        <p className="mt-2.5 line-clamp-4 text-[13px] leading-relaxed text-cream/72">{movie.overview}</p>
+        <p className="mt-2.5 line-clamp-4 text-[13px] leading-relaxed text-cream/80">{movie.overview}</p>
         {movie.cast && movie.cast.length > 0 && (
-          <p className="mt-2 line-clamp-1 text-[11.5px] text-cream/50">With {movie.cast.slice(0, 3).join(', ')}</p>
+          <p className="mt-2 line-clamp-1 text-[11.5px] text-cream/70">With {movie.cast.slice(0, 3).join(', ')}</p>
         )}
         <div className="mt-3 flex items-center gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-cream/40">Streaming</span>
+          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-cream/70">Streaming</span>
           <ProviderChips providers={providers} max={3} compact emptyLabel="Not listed in your region" className="!gap-1" />
         </div>
       </div>
@@ -469,6 +469,7 @@ export function SwipePage() {
 
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-canvas text-cream">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       {/* Blurred cinematic backdrop */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {backdropMovie && <Backdrop movie={backdropMovie} className="h-full w-full scale-110 object-cover opacity-25 blur-3xl" size="w1280" />}
@@ -518,12 +519,12 @@ export function SwipePage() {
 
         {/* Progress (counts only; never shows which way someone swiped) */}
         <div className="mx-auto mt-3 w-full max-w-[460px]">
-          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-cream/65">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-cream/75">
             {isSolo ? (
               <span><strong className="text-cream">{myCount}</strong> swipe{myCount === 1 ? '' : 's'} · about {minSwipes} for a confident pick</span>
             ) : (
               <>
-                <span className={actor === user.id || isSameDevice ? '' : 'text-cream/40'}><strong className={actor === partner?.id || isSameDevice ? 'text-cream' : 'text-cream/80'}>{isSameDevice ? actorName : 'You'}</strong> {isSameDevice ? myCount : counts[user.id] || 0}</span>
+                <span className={actor === user.id || isSameDevice ? '' : 'text-cream/70'}><strong className={actor === partner?.id || isSameDevice ? 'text-cream' : 'text-cream/80'}>{isSameDevice ? actorName : 'You'}</strong> {isSameDevice ? myCount : counts[user.id] || 0}</span>
                 <span className="inline-flex items-center gap-1 text-faint"><Users size={11} /> {isSameDevice ? 'choices stay hidden' : 'private swipes'}</span>
                 <span><strong className="text-cream">{displayNameFor(otherId)}</strong> {isSameDevice ? partnerCount : counts[otherId || ''] || 0}</span>
               </>
@@ -536,7 +537,8 @@ export function SwipePage() {
       {actionError && <div className="relative z-30 mx-auto mt-2 w-full max-w-[460px] px-4"><ErrorBanner message={actionError} onRetry={() => void refresh(true)} /></div>}
 
       {/* Deck */}
-      <main className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pt-3 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pt-3 sm:px-6">
+        <p className="sr-only">Keyboard shortcuts: Right arrow Interested. Left arrow Not interested. Up arrow Super like. M Maybe. W Already watched. B Save for later. N Never recommend. U Undo. I More information. T Trailer.</p>
         <div className="relative mx-auto min-h-0 w-full max-w-[420px] flex-1">
           <AnimatePresence initial={false}>
             {stack.length > 0 ? (
@@ -608,31 +610,31 @@ export function SwipePage() {
           )}
 
           <div className="flex items-center justify-center gap-4 sm:gap-5">
-            <button type="button" className="swipe-action swipe-pass !h-[54px] !w-[54px]" onClick={() => topMovie && openPassSheet(topMovie)} disabled={!canSwipe} aria-label="Not interested" title="Not interested (←)">
+            <button type="button" className="swipe-action swipe-pass !h-[54px] !w-[54px]" onClick={() => topMovie && openPassSheet(topMovie)} disabled={!canSwipe} aria-label="Not interested" title="Not interested (←)" aria-keyshortcuts="ArrowLeft">
               <X size={25} strokeWidth={2.4} />
             </button>
-            <button type="button" className="swipe-action swipe-maybe !h-[46px] !w-[46px]" onClick={() => topMovie && void commitDecision(topMovie, 'maybe')} disabled={!canSwipe} aria-label="Maybe" title="Maybe (M)">
+            <button type="button" className="swipe-action swipe-maybe !h-[46px] !w-[46px]" onClick={() => topMovie && void commitDecision(topMovie, 'maybe')} disabled={!canSwipe} aria-label="Maybe" title="Maybe (M)" aria-keyshortcuts="M">
               <HelpCircle size={20} />
             </button>
-            <button type="button" className="swipe-action swipe-super !h-[54px] !w-[54px]" onClick={() => topMovie && void commitDecision(topMovie, 'super')} disabled={!canSwipe} aria-label="Super like: really want to watch" title="Really want to watch (↑)">
+            <button type="button" className="swipe-action swipe-super !h-[54px] !w-[54px]" onClick={() => topMovie && void commitDecision(topMovie, 'super')} disabled={!canSwipe} aria-label="Super like: really want to watch" title="Really want to watch (↑)" aria-keyshortcuts="ArrowUp">
               <Star size={24} fill="currentColor" strokeWidth={1.4} />
             </button>
-            <button type="button" className="swipe-action swipe-like !h-[58px] !w-[58px]" onClick={() => topMovie && void commitDecision(topMovie, 'like')} disabled={!canSwipe} aria-label="Interested" title="Interested (→)">
+            <button type="button" className="swipe-action swipe-like !h-[58px] !w-[58px]" onClick={() => topMovie && void commitDecision(topMovie, 'like')} disabled={!canSwipe} aria-label="Interested" title="Interested (→)" aria-keyshortcuts="ArrowRight">
               <Heart size={26} fill="currentColor" strokeWidth={1.5} />
             </button>
           </div>
 
           <div className="mt-3 grid grid-cols-4 gap-1.5">
-            <button type="button" onClick={() => void handleUndo()} disabled={!lastOwnSwipe || submitting || finalizing} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Undo last swipe (U)" aria-label="Undo last swipe">
+            <button type="button" onClick={() => void handleUndo()} disabled={!lastOwnSwipe || submitting || finalizing} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Undo last swipe (U)" aria-label="Undo last swipe" aria-keyshortcuts="U">
               <RotateCcw size={13} /> Undo
             </button>
-            <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'watched')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Already watched (W)" aria-label="Already watched">
+            <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'watched')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Already watched (W)" aria-label="Already watched" aria-keyshortcuts="W">
               <Eye size={13} /> Seen
             </button>
-            <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'save')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Save for later (B)" aria-label="Save for later">
+            <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'save')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Save for later (B)" aria-label="Save for later" aria-keyshortcuts="B">
               <Bookmark size={13} /> Save
             </button>
-            <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'never')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-danger/15 hover:text-red-200 disabled:opacity-30" title="Never recommend this film (N)" aria-label="Never recommend">
+            <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'never')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-danger/15 hover:text-red-200 disabled:opacity-30" title="Never recommend this film (N)" aria-label="Never recommend" aria-keyshortcuts="N">
               <Ban size={13} /> Never
             </button>
           </div>
@@ -668,11 +670,11 @@ export function SwipePage() {
           <div className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
             <p className="text-[12px] font-bold text-cream">How long should this reason count?</p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setReasonScope('session')} className={`rounded-xl border px-3 py-2.5 text-left ${reasonScope === 'session' ? 'border-brand/50 bg-brand/10' : 'border-white/10'}`}>
+              <button type="button" onClick={() => setReasonScope('session')} aria-pressed={reasonScope === 'session'} className={`rounded-xl border px-3 py-2.5 text-left ${reasonScope === 'session' ? 'border-brand/50 bg-brand/10' : 'border-white/10'}`}>
                 <span className="block text-[12px] font-bold text-cream">Just tonight</span>
                 <span className="mt-0.5 block text-[10.5px] leading-snug text-faint">Only changes this movie night.</span>
               </button>
-              <button type="button" onClick={() => setReasonScope('permanent')} className={`rounded-xl border px-3 py-2.5 text-left ${reasonScope === 'permanent' ? 'border-brand/50 bg-brand/10' : 'border-white/10'}`}>
+              <button type="button" onClick={() => setReasonScope('permanent')} aria-pressed={reasonScope === 'permanent'} className={`rounded-xl border px-3 py-2.5 text-left ${reasonScope === 'permanent' ? 'border-brand/50 bg-brand/10' : 'border-white/10'}`}>
                 <span className="block text-[12px] font-bold text-cream">Always for me</span>
                 <span className="mt-0.5 block text-[10.5px] leading-snug text-faint">Also trains your long-term profile.</span>
               </button>

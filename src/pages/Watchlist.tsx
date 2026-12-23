@@ -105,7 +105,7 @@ export function WatchlistPage() {
       <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="eyebrow mb-2">Watchlist</p>
-          <h1 className="font-display text-balance text-[2.3rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[3rem]">Saved for later. <span className="text-cream/45">One day soon.</span></h1>
+          <h1 className="font-display text-balance text-[2.3rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[3rem]">Saved for later. <span className="text-cream/60">One day soon.</span></h1>
           <p className="mt-2.5 max-w-[560px] text-[0.93rem] leading-relaxed text-muted">Keep a private shortlist for yourself and a shared one for the two of you. Saving a film for a night never locks it out of your picks.</p>
         </div>
         {partner && couple && (
@@ -119,10 +119,10 @@ export function WatchlistPage() {
       {/* Tabs */}
       <div className="mt-7 flex flex-wrap gap-2">
         <button type="button" onClick={() => setTab('mine')} className={`chip ${tab === 'mine' ? 'chip-active' : ''}`} aria-pressed={tab === 'mine'}>
-          <Bookmark size={14} /> Your list <span className="ml-0.5 opacity-60">{mineIds.length}</span>
+          <Bookmark size={14} /> Your list <span className="ml-0.5">{mineIds.length}</span>
         </button>
         <button type="button" onClick={() => setTab('shared')} className={`chip ${tab === 'shared' ? 'chip-active' : ''}`} aria-pressed={tab === 'shared'}>
-          <Users size={14} /> Shared list <span className="ml-0.5 opacity-60">{sharedIds.length}</span>
+          <Users size={14} /> Shared list <span className="ml-0.5">{sharedIds.length}</span>
         </button>
       </div>
 

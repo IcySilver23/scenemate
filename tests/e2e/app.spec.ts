@@ -519,6 +519,50 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
   });
 
+  test('supports keyboard focus, dialog focus trap and star rating keys', async ({ page }) => {
+    const email = uniqueEmail('a11y');
+    await signUp(page, 'Riley Access', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+    await page.keyboard.press('Tab');
+    const skipLink = page.getByRole('link', { name: 'Skip to main content' });
+    await expect(skipLink).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#main-content')).toBeFocused();
+
+    await page.goto('/movie/tmdb-27205');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await page.getByRole('radio', { name: '1 star' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('radio', { name: '2 stars' })).toBeFocused();
+    await expect(page.getByRole('radio', { name: '2 stars' })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('End');
+    await expect(page.getByRole('radio', { name: '5 stars' })).toBeFocused();
+    await expect(page.getByRole('radio', { name: '5 stars' })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Home');
+    await expect(page.getByRole('radio', { name: '1 star' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('radio', { name: '5 stars' })).toBeFocused();
+
+    await page.goto('/profile');
+    const trigger = page.getByRole('button', { name: 'Privacy & data' });
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: 'What SceneMate stores' });
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
+    for (let i = 0; i < 8; i += 1) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+
   test('exports account data and clears local browser data', async ({ page }) => {
     const email = uniqueEmail('privacy');
     await signUp(page, 'Riley Privacy', email);

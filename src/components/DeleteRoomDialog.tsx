@@ -48,7 +48,7 @@ export function DeleteRoomDialog({ session, open, onClose, onDeleted }: DeleteRo
       {error && <div className="mt-3 rounded-2xl border border-danger/25 bg-danger/10 px-4 py-3 text-[12.5px] text-red-100" role="alert">{error}</div>}
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button type="button" onClick={close} disabled={busy} className="btn btn-ghost">Cancel</button>
-        <button type="button" onClick={() => void handleDelete()} disabled={busy} className="btn btn-primary !bg-danger/85 !text-white">
+        <button type="button" onClick={() => void handleDelete()} disabled={busy} className="btn btn-primary !bg-[#b83246] !text-white">
           {busy ? <Spinner className="h-4 w-4" /> : <Trash2 size={15} />} Delete room
         </button>
       </div>

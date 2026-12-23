@@ -120,7 +120,7 @@ export function HistoryPage() {
       <div className="no-scrollbar mt-7 flex gap-2 overflow-x-auto pb-1">
         {tabs.map((t) => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`chip shrink-0 ${tab === t.id ? 'chip-active' : ''}`} aria-pressed={tab === t.id}>
-            {t.label} {t.count !== undefined && <span className="ml-0.5 opacity-60">{t.count}</span>}
+            {t.label} {t.count !== undefined && <span className="ml-0.5">{t.count}</span>}
           </button>
         ))}
       </div>

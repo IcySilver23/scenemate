@@ -36,6 +36,7 @@ function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; 
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.65, ease: 'easeInOut' } }}
       role="dialog"
+      aria-modal="true"
       aria-label="Revealing tonight's movie"
     >
       <div className="absolute inset-0">
@@ -88,7 +89,7 @@ function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; 
           {movie.title}
         </motion.h2>
         <motion.p
-          className="mt-2.5 text-[13px] font-semibold text-cream/60"
+          className="mt-2.5 text-[13px] font-semibold text-cream/75"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 1.65, duration: 0.5 }}
@@ -97,7 +98,7 @@ function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; 
         </motion.p>
       </div>
 
-      <button type="button" onClick={onDone} className="absolute bottom-8 z-20 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-[12px] font-semibold text-cream/75 backdrop-blur transition-colors hover:bg-white/[0.12] hover:text-cream">
+      <button type="button" onClick={onDone} autoFocus className="absolute bottom-8 z-20 rounded-full border border-white/20 bg-white/[0.08] px-4 py-2 text-[12px] font-semibold text-cream/85 backdrop-blur transition-colors hover:bg-white/[0.12] hover:text-cream">
         Skip intro
       </button>
     </motion.div>
@@ -148,7 +149,17 @@ export function RevealPage() {
   const [curtainDone, setCurtainDone] = useState(true);
   const [freshMovie, setFreshMovie] = useState<Movie | null>(null);
   const alternativesRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const hadCurtain = useRef(false);
   const confirmGuard = useRef(false);
+
+  useEffect(() => {
+    if (!curtainDone) { hadCurtain.current = true; return; }
+    if (hadCurtain.current) {
+      hadCurtain.current = false;
+      mainRef.current?.focus({ preventScroll: true });
+    }
+  }, [curtainDone]);
 
   const isSolo = session?.mode === 'solo';
   const isCoupleMode = session?.mode === 'couple';
@@ -519,6 +530,7 @@ export function RevealPage() {
 
   return (
     <div className="relative min-h-[100dvh] overflow-x-hidden bg-canvas text-cream">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       <AnimatePresence>{!curtainDone && <RevealCurtain movie={selectedMovie} names={names} onDone={finishCurtain} />}</AnimatePresence>
 
       {/* Cinematic backdrop */}
@@ -531,7 +543,7 @@ export function RevealPage() {
 
       <TopBar roomCode={session.code} />
 
-      <main className="relative z-10 mx-auto w-full max-w-[1220px] px-4 pb-24 pt-5 sm:px-6 md:pt-8">
+      <main ref={mainRef} id="main-content" tabIndex={-1} className="relative z-10 mx-auto w-full max-w-[1220px] px-4 pb-24 pt-5 sm:px-6 md:pt-8">
         {closeCall && (
           <div className="mb-6 rounded-2xl border border-amber/25 bg-amber/[0.08] p-4 backdrop-blur-md">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -582,7 +594,7 @@ export function RevealPage() {
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint/20 text-mint"><Check size={17} strokeWidth={3} /></span>
             <div>
               <p className="text-sm font-bold text-mint">It’s official. {selectedMovie.title} is tonight’s film.</p>
-              <p className="mt-0.5 text-[12px] text-cream/65">{isSolo ? 'Enjoy the movie.' : isSameDevice ? `${profileA?.displayName.split(' ')[0]} and ${profileB?.displayName.split(' ')[0]} both confirmed.` : `Both you and ${partnerName} confirmed.`} Mark it watched after the credits to rate it together.</p>
+              <p className="mt-0.5 text-[12px] text-cream/75">{isSolo ? 'Enjoy the movie.' : isSameDevice ? `${profileA?.displayName.split(' ')[0]} and ${profileB?.displayName.split(' ')[0]} both confirmed.` : `Both you and ${partnerName} confirmed.`} Mark it watched after the credits to rate it together.</p>
             </div>
           </motion.div>
         )}
@@ -632,13 +644,13 @@ export function RevealPage() {
               </div>
               <div className="min-w-0">
                 <p className="eyebrow mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Sparkles size={13} /> {closeCall ? 'A possible pick' : 'Tonight’s pick'} <span className="text-cream/35">·</span> <span className="text-cream/60">for {names}</span>
+                  <Sparkles size={13} /> {closeCall ? 'A possible pick' : 'Tonight’s pick'} <span className="text-cream/60" aria-hidden="true">·</span> <span className="text-cream/75">for {names}</span>
                 </p>
                 <h1 className="font-display text-balance text-[2.35rem] font-medium leading-[0.98] tracking-[-0.038em] text-cream sm:text-[3.3rem] lg:text-[4.05rem]">{selectedMovie.title}</h1>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] font-semibold text-cream/70">
                   <span>{selectedMovie.year}</span>
-                  <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/45" /> {formatRuntime(selectedMovie.runtime)}</span>
-                  <span className="text-cream/35">·</span>
+                  <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/70" /> {formatRuntime(selectedMovie.runtime)}</span>
+                  <span className="text-cream/60">·</span>
                   <span>{selectedMovie.genres.join(' / ')}</span>
                   {selectedMovie.director && <><span className="text-cream/35">·</span><span>Directed by {selectedMovie.director}</span></>}
                 </div>
@@ -682,7 +694,7 @@ export function RevealPage() {
               <button type="button" onClick={() => { setTrailerOpen(true); }} className="btn btn-secondary btn-lg"><Play size={16} /> Watch trailer</button>
             </div>
             {isCoupleMode && partnerId && !allConfirmed && (
-              <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={`${partnerName} status`}>
+              <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={`${partnerName} status`}>
                 <span className={`badge ${partnerOnline ? 'badge-mint' : '!bg-white/[0.06] text-faint'}`}>
                   {partnerOnline ? <Wifi size={11} /> : <WifiOff size={11} />}
                   {partnerOnline ? `${partnerName} is online` : `${partnerName} is offline`}
@@ -813,7 +825,7 @@ export function RevealPage() {
                       <div className="flex min-w-0 flex-1 flex-col">
                         <p className="font-display text-[1.25rem] font-medium leading-tight tracking-[-0.02em] text-cream">{movie.title}</p>
                         <p className="mt-1 text-[11px] font-semibold text-faint">{movie.year} · {formatRuntime(movie.runtime)} · {movie.genres.slice(0, 2).join(' / ')}</p>
-                        <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-cream/65">{movie.overview}</p>
+                        <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-cream/75">{movie.overview}</p>
                         {!isSolo && (
                           <div className="mt-2.5 space-y-1.5">
                             <div className="flex items-center gap-2 text-[10.5px]"><span className="w-10 shrink-0 text-faint">{profileA?.displayName.split(' ')[0]}</span><span className="meter flex-1 !h-1.5"><span style={{ width: `${candidate.tasteA * 100}%` }} /></span><span className="w-8 text-right font-bold text-cream/80">{percentage(candidate.tasteA)}</span></div>
@@ -903,7 +915,7 @@ function TopBar({ roomCode }: { roomCode?: string }) {
       <div className="mx-auto flex h-[56px] w-full max-w-[1220px] items-center justify-between px-4 sm:px-6">
         <Logo />
         <div className="flex items-center gap-2.5">
-          {roomCode && <span className="badge !bg-white/[0.06] !px-3 !py-1.5 text-cream/65">Room {roomCode}</span>}
+          {roomCode && <span className="badge !bg-white/[0.06] !px-3 !py-1.5 text-cream/75">Room {roomCode}</span>}
           <Link to="/" className="btn btn-ghost btn-sm"><Home size={14} /> <span className="hidden sm:inline">Home</span></Link>
         </div>
       </div>

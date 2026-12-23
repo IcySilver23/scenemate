@@ -51,8 +51,15 @@ export function OnboardingPage() {
   const [picksLoading, setPicksLoading] = useState(true);
   const [searchError, setSearchError] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const stepMounted = useRef(false);
 
   const patch = useCallback((changes: Partial<TasteProfile>) => setTaste((prev) => ({ ...prev, ...changes })), []);
+
+  useEffect(() => {
+    if (!stepMounted.current) { stepMounted.current = true; return; }
+    headingRef.current?.focus({ preventScroll: true });
+  }, [step]);
 
   useEffect(() => {
     let alive = true;
@@ -194,6 +201,7 @@ export function OnboardingPage() {
 
   return (
     <div className="app-shell min-h-[100dvh]">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       <header className="glass safe-top sticky top-0 z-40">
         <div className="mx-auto flex h-[58px] w-full max-w-[1080px] items-center justify-between px-4 sm:px-6">
           <Logo />
@@ -204,6 +212,7 @@ export function OnboardingPage() {
                   type="button"
                   onClick={() => { if (i < step) { setDirection(-1); setStep(i); } }}
                   disabled={i > step}
+                  aria-current={i === step ? 'step' : undefined}
                   className={`flex items-center gap-2 rounded-full px-2.5 py-1.5 text-[11px] font-bold transition-colors ${i === step ? 'bg-brand/15 text-brand' : i < step ? 'text-cream/80 hover:bg-white/5' : 'text-faint'}`}
                 >
                   <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${i === step ? 'bg-brand text-[#19090f]' : i < step ? 'bg-mint/20 text-mint' : 'bg-white/[0.06] text-faint'}`}>
@@ -219,17 +228,17 @@ export function OnboardingPage() {
             Finish later
           </button>
         </div>
-        <div className="h-[2px] w-full bg-white/[0.05]">
+        <div className="h-[2px] w-full bg-white/[0.05]" role="progressbar" aria-label="Onboarding progress" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1}>
           <motion.div className="h-full bg-gradient-to-r from-plum to-brand" animate={{ width: `${((step + 1) / STEPS.length) * 100}%` }} transition={{ duration: 0.35 }} />
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1080px] px-4 pb-36 pt-8 sm:px-6 sm:pt-12">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1080px] px-4 pb-36 pt-8 sm:px-6 sm:pt-12">
         <div className="mb-8 max-w-[680px]">
           <p className="eyebrow mb-2.5">Step {step + 1} of {STEPS.length} · {profile?.displayName || 'Your taste'}</p>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={step} initial={{ opacity: 0, x: direction * 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: direction * -12 }} transition={{ duration: 0.25 }}>
-              <h1 className="font-display text-balance text-[2.1rem] font-medium leading-[1.04] tracking-[-0.03em] text-cream sm:text-[2.7rem]">{STEP_COPY[step].title}</h1>
+              <h1 ref={headingRef} tabIndex={-1} className="font-display rounded-lg text-balance text-[2.1rem] font-medium leading-[1.04] tracking-[-0.03em] text-cream focus:outline-none sm:text-[2.7rem]">{STEP_COPY[step].title}</h1>
               <p className="mt-3 max-w-[560px] text-[0.93rem] leading-relaxed text-muted">{STEP_COPY[step].text}</p>
             </motion.div>
           </AnimatePresence>
@@ -616,7 +625,7 @@ function SliderBlock({ label, value, min, max, step, display, onChange }: { labe
         <label className="text-sm font-bold text-cream">{label}</label>
         <span className="text-[11px] font-semibold text-brand">{display}</span>
       </div>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-4 w-full" aria-label={label} />
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-4 w-full" aria-label={label} aria-valuetext={display} />
       <div className="mt-1.5 flex justify-between text-[10px] text-faint"><span>Low</span><span>High</span></div>
     </div>
   );

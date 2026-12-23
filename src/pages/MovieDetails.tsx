@@ -190,13 +190,13 @@ export function MovieDetailsPage() {
             <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.08 }} className="min-w-0 flex-1">
               {movie.tagline && <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.15em] text-brand-soft/80">{movie.tagline}</p>}
               <h1 className="font-display text-balance text-[2.5rem] font-medium leading-[0.97] tracking-[-0.038em] text-cream sm:text-[3.4rem] lg:text-[4.2rem]">{movie.title}</h1>
-              {movie.originalTitle && movie.originalTitle !== movie.title && <p className="mt-1.5 text-[13px] italic text-cream/50">{movie.originalTitle}</p>}
+              {movie.originalTitle && movie.originalTitle !== movie.title && <p className="mt-1.5 text-[13px] italic text-cream/70">{movie.originalTitle}</p>}
               <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] font-semibold text-cream/75">
                 <span>{movie.year}</span>
-                {movie.runtime > 0 && <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/45" /> {formatRuntime(movie.runtime)}</span>}
+                {movie.runtime > 0 && <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/70" /> {formatRuntime(movie.runtime)}</span>}
                 {movie.contentRating && <span className="rounded border border-white/20 px-1.5 py-0.5 text-[10.5px] font-bold">{movie.contentRating}</span>}
-                {movie.voteAverage > 0 && <span className="inline-flex items-center gap-1"><Star size={13} className="text-amber" fill="currentColor" /> {movie.voteAverage.toFixed(1)} <span className="font-normal text-cream/45">TMDB · {Math.round(movie.voteCount).toLocaleString()} votes</span></span>}
-                {movie.audienceScore ? <span className="inline-flex items-center gap-1 text-cream/55"><Users size={13} /> IMDb {movie.audienceScore.toFixed(1)}</span> : null}
+                {movie.voteAverage > 0 && <span className="inline-flex items-center gap-1"><Star size={13} className="text-amber" fill="currentColor" /> {movie.voteAverage.toFixed(1)} <span className="font-normal text-cream/70">TMDB · {Math.round(movie.voteCount).toLocaleString()} votes</span></span>}
+                {movie.audienceScore ? <span className="inline-flex items-center gap-1 text-cream/70"><Users size={13} /> IMDb {movie.audienceScore.toFixed(1)}</span> : null}
               </div>
               <div className="mt-3.5 flex flex-wrap gap-2">
                 {movie.genres.map((g) => <Link key={g} to="/discover" className="rounded-full border border-white/15 bg-black/30 px-3 py-1.5 text-[11.5px] font-bold text-cream/85 backdrop-blur-sm transition-colors hover:border-brand/40 hover:text-cream">{g}</Link>)}

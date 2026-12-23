@@ -27,8 +27,8 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
         <span className="block text-[13px] font-bold text-cream">{label}</span>
         {hint && <span className="mt-0.5 block text-[11.5px] leading-snug text-faint">{hint}</span>}
       </span>
-      <span className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${checked ? 'border-brand bg-brand' : 'border-white/15 bg-white/[0.06]'}`}>
-        <span className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-[3px] opacity-60'}`} />
+      <span className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${checked ? 'border-brand bg-brand' : 'border-white/40 bg-white/[0.12]'}`}>
+        <span className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-[3px]'}`} />
       </span>
     </button>
   );
@@ -346,6 +346,7 @@ export function NightSetupPage() {
                   onChange={(e) => patch({ maxRuntime: Number(e.target.value) })}
                   className="w-full"
                   aria-label="Maximum runtime"
+                  aria-valuetext={formatRuntime(effectiveMaxRuntime)}
                 />
                 <div className="mt-1 flex justify-between text-[10px] text-faint"><span>75m</span><span>90m</span><span>120m</span><span>150m</span><span>180m</span><span>240m</span></div>
               </Field>
@@ -493,6 +494,7 @@ export function NightSetupPage() {
                         type="range" min={0} max={50} step={5} value={weightsPct[key]}
                         onChange={(e) => { setWeightsTouched(true); setWeightsPct((prev) => ({ ...prev, [key]: Number(e.target.value) })); }}
                         className="w-full" aria-label={`${WEIGHT_LABELS[key]} weight`}
+                        aria-valuetext={`${weightsPct[key]} percent`}
                       />
                     </div>
                   ))}

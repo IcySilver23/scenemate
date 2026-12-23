@@ -452,7 +452,7 @@ export function DiscoverPage() {
                 <div className="w-[86px] shrink-0 overflow-hidden rounded-xl border border-white/15 shadow-2xl sm:w-[108px]"><MoviePoster movie={surprise} /></div>
                 <div className="min-w-0 pb-1">
                   <h3 className="font-display text-balance text-[1.8rem] font-medium leading-none tracking-[-0.025em] text-cream sm:text-[2.2rem]">{surprise.title}</h3>
-                  <p className="mt-2 text-[12px] font-semibold text-cream/65">{surprise.year} · {formatRuntime(surprise.runtime) || 'Feature'} · {surprise.genres.slice(0, 3).join(' / ')}</p>
+                  <p className="mt-2 text-[12px] font-semibold text-cream/75">{surprise.year} · {formatRuntime(surprise.runtime) || 'Feature'} · {surprise.genres.slice(0, 3).join(' / ')}</p>
                 </div>
               </div>
             </div>
