@@ -322,6 +322,12 @@ export function createSupabaseBackend(): DataBackend {
       return rowToSession(data);
     },
 
+    async touchPresence(sessionId, userId, seenAt) {
+      const { error } = await sb().rpc('session_touch_presence', { p_session_id: sessionId, p_user_id: userId, p_seen_at: seenAt });
+      if (error) throw new Error(error.message);
+      return backend.getSession(sessionId);
+    },
+
     async addSwipe(sessionId, swipe: SwipeRecord & { userId: string }) {
       const { error } = await sb().rpc('session_add_swipe', { p_session_id: sessionId, p_swipe: swipe });
       if (error) throw new Error(error.message);

@@ -14,6 +14,7 @@ import {
 } from '../lib/preferences';
 import type { MovieMap } from '../lib/recommendation';
 import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
+import { withPresenceSeenAt } from '../lib/presence';
 
 interface SwipeInput {
   movieId: string;
@@ -74,6 +75,7 @@ interface AppContextValue {
 
   createSession(input: CreateSessionInput): Promise<MovieSession>;
   updateSession(id: string, patch: Partial<MovieSession>): Promise<MovieSession>;
+  touchPresence(id: string, userId: string, seenAt: number): Promise<MovieSession | null>;
   findSessionByCode(code: string): Promise<MovieSession | null>;
   getSession(id: string): Promise<MovieSession | null>;
   subscribeSession(id: string, callback: () => void): () => void;
@@ -452,6 +454,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return saved;
   }, [backend]);
 
+  const touchPresence = useCallback(async (id: string, userId: string, seenAt: number) => {
+    const saved = await backend.touchPresence(id, userId, seenAt);
+    if (saved) {
+      setSessions((prev) => prev.map((s) => (s.id === id ? { ...withPresenceSeenAt(s, userId, seenAt), updatedAt: saved.updatedAt } : s)));
+    }
+    return saved;
+  }, [backend]);
+
   const findSessionByCode = useCallback(async (code: string) => backend.getSessionByCode(code), [backend]);
   const getSession = useCallback(async (id: string) => backend.getSession(id), [backend]);
   const subscribeSession = useCallback((id: string, callback: () => void) => backend.subscribeSession(id, callback), [backend]);
@@ -752,6 +762,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     joinCouple,
     createSession,
     updateSession,
+    touchPresence,
     findSessionByCode,
     getSession,
     subscribeSession,
@@ -770,7 +781,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }), [
     backend.mode, movieSource, movieSourceReady, seedCatalogReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
     notifications, notify, dismissNotification, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
-    saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, createSession, updateSession, findSessionByCode,
+    saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, createSession, updateSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
     rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,
   ]);

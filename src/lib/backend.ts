@@ -34,6 +34,8 @@ export interface DataBackend {
   getSessionByCode(code: string): Promise<MovieSession | null>;
   createSession(session: MovieSession): Promise<MovieSession>;
   updateSession(id: string, patch: Partial<MovieSession>): Promise<MovieSession>;
+  /** Update only this user's lastSeenAt, without writing any other participant fields. */
+  touchPresence(sessionId: string, userId: string, seenAt: number): Promise<MovieSession | null>;
   addSwipe(sessionId: string, swipe: SwipeRecord & { userId: string }): Promise<MovieSession | null>;
   removeSwipe(sessionId: string, userId: string, movieId: string): Promise<MovieSession | null>;
   /** Same-device nights: save the taste change for the partner whose turn it was. */

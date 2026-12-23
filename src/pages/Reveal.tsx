@@ -20,7 +20,7 @@ import {
 } from '../lib/recommendation';
 import { getMovieFeatures } from '../lib/features';
 import { formatRuntime, formatShortDate, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
-import { isPresenceOnline, lastSeenText } from '../lib/presence';
+import { isPresenceOnline, lastSeenText, withPresenceSeenAt } from '../lib/presence';
 import { moodFeatures, moodLabel } from '../lib/moodParser';
 import { getSeedMovies, refreshMovieProviders } from '../lib/movieService';
 
@@ -133,7 +133,7 @@ export function RevealPage() {
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
     user, profile, partner, couple, engineCatalog, region, movieSource, rememberMovie,
-    confirmSelection, chooseMovie, resetSessionToSwiping, getSession, updateSession, markWatched, rateMovie, toggleWatchlist, notify,
+    confirmSelection, chooseMovie, resetSessionToSwiping, touchPresence, updateSession, markWatched, rateMovie, toggleWatchlist, notify,
   } = useApp();
 
   const [confirming, setConfirming] = useState(false);
@@ -226,9 +226,12 @@ export function RevealPage() {
     session,
     active: Boolean(session && ['ready', 'revealed', 'needs_choice'].includes(session.status)),
     blocked: () => confirming,
-    getSession,
-    updateSession,
-    onSaved: setSession,
+    touchPresence,
+    onSaved: (seenAt) => {
+      const me = user?.id;
+      if (!me) return;
+      setSession((prev) => (prev ? withPresenceSeenAt(prev, me, seenAt) : prev));
+    },
   });
 
   // Curtain intro: play once per user and room.

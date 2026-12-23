@@ -167,6 +167,53 @@ describe('local demo backend', () => {
     expect(stored?.status).toBe('revealed');
   });
 
+  it('updates only own presence and cannot overwrite partner ready or confirmation changes', async () => {
+    const storage = new MemoryStorage();
+    const clientA = createLocalBackend(storage);
+    const clientB = createLocalBackend(storage);
+    const now = Date.now();
+    const session = makeSession({
+      id: 'session-presence', code: 'PRES23', status: 'lobby',
+      hostId: DEMO_ACCOUNTS.alex.id, memberIds: [DEMO_ACCOUNTS.alex.id, DEMO_ACCOUNTS.sam.id], coupleId: 'demo-couple-001',
+      participants: {
+        [DEMO_ACCOUNTS.alex.id]: { ready: false, mood: { text: '', tags: [] }, lastSeenAt: now },
+        [DEMO_ACCOUNTS.sam.id]: { ready: false, mood: { text: '', tags: [] }, lastSeenAt: 0 },
+      },
+    });
+    await clientA.createSession(session);
+
+    // A heartbeat read an older room state before Sam marked ready.
+    const staleForAlex = await clientA.getSession(session.id);
+    expect(staleForAlex?.participants[DEMO_ACCOUNTS.sam.id].ready).toBe(false);
+    await clientB.updateSession(session.id, {
+      participants: {
+        ...staleForAlex!.participants,
+        [DEMO_ACCOUNTS.sam.id]: { ...staleForAlex!.participants[DEMO_ACCOUNTS.sam.id], ready: true, lastSeenAt: now + 100 },
+      },
+    });
+
+    const seenAt = now + 500;
+    const saved = await clientA.touchPresence(session.id, DEMO_ACCOUNTS.alex.id, seenAt);
+    expect(saved?.participants[DEMO_ACCOUNTS.alex.id].lastSeenAt).toBe(seenAt);
+    expect(saved?.participants[DEMO_ACCOUNTS.sam.id].ready).toBe(true);
+    expect(saved?.participants[DEMO_ACCOUNTS.sam.id].lastSeenAt).toBe(now + 100);
+
+    // A stale heartbeat read must not remove a partner confirmation made at the same time.
+    const staleForConfirm = await clientA.getSession(session.id);
+    await clientB.updateSession(session.id, { status: 'revealed', confirmations: [DEMO_ACCOUNTS.sam.id] });
+    await clientA.touchPresence(session.id, DEMO_ACCOUNTS.alex.id, seenAt + 500);
+    const afterConfirm = await clientA.getSession(session.id);
+    expect(afterConfirm?.status).toBe('revealed');
+    expect(afterConfirm?.confirmations).toEqual([DEMO_ACCOUNTS.sam.id]);
+    expect(afterConfirm?.participants[DEMO_ACCOUNTS.sam.id].ready).toBe(true);
+    expect(afterConfirm?.participants[DEMO_ACCOUNTS.alex.id].lastSeenAt).toBe(seenAt + 500);
+    expect(staleForConfirm?.confirmations).toEqual([]);
+
+    // Only members can send a presence update.
+    await expect(clientA.touchPresence(session.id, 'outsider', seenAt + 1000)).rejects.toThrow(/not part/i);
+    await expect(clientA.touchPresence('missing-session', DEMO_ACCOUNTS.alex.id, seenAt)).rejects.toThrow(/not found/i);
+  });
+
   it('notifies session subscribers when the room changes and supports pause/resume state', async () => {
     const backend = createLocalBackend(new MemoryStorage());
     const session = makeSession({

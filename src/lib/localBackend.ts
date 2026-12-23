@@ -401,6 +401,23 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       return clone(next);
     },
 
+    async touchPresence(sessionId, userId, seenAt) {
+      const db = readDb();
+      const existing = db.sessions[sessionId];
+      if (!existing) throw new Error('Movie night not found.');
+      if (!existing.memberIds.includes(userId)) throw new Error('You are not part of this movie night.');
+      const mine = existing.participants?.[userId];
+      if (!mine) return clone(existing);
+      const next: MovieSession = clone({
+        ...existing,
+        participants: { ...existing.participants, [userId]: { ...mine, lastSeenAt: seenAt } },
+        updatedAt: new Date().toISOString(),
+      });
+      db.sessions[sessionId] = next;
+      writeDb(db);
+      return clone(next);
+    },
+
     async addSwipe(sessionId, swipe: SwipeRecord & { userId: string }) {
       const db = readDb();
       const session = db.sessions[sessionId];

@@ -10,7 +10,7 @@ import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Modal, SectionHeader, Sp
 import { parseMoodText, describeMood, formatRuntime } from '../lib/moodParser';
 import { CONTENT_LEVELS, GENRES, defaultFilters } from '../lib/constants';
 import { appUrl } from '../lib/format';
-import { isPresenceOnline, lastSeenText, presenceDetail } from '../lib/presence';
+import { isPresenceOnline, lastSeenText, presenceDetail, withPresenceSeenAt } from '../lib/presence';
 import type { MovieSession, NightFilters, ParticipantState } from '../types';
 
 function mergeMoodIntoFilters(filters: NightFilters, text: string): NightFilters {
@@ -26,7 +26,7 @@ export function NightLobbyPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
-  const { user, profile, partner, getSession, updateSession, notify } = useApp();
+  const { user, profile, partner, touchPresence, updateSession, notify } = useApp();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingMood, setSavingMood] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -42,9 +42,12 @@ export function NightLobbyPage() {
     userId: user?.id,
     session,
     active: session?.status === 'lobby',
-    getSession,
-    updateSession,
-    onSaved: setSession,
+    touchPresence,
+    onSaved: (seenAt) => {
+      const me = user?.id;
+      if (!me) return;
+      setSession((prev) => (prev ? withPresenceSeenAt(prev, me, seenAt) : prev));
+    },
   });
 
   // Initialize mood drafts from the session once.

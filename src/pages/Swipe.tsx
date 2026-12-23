@@ -17,7 +17,7 @@ import { buildSessionResult, evaluateCompletion, participantIds, remainingForUse
 import { describeMood, formatRuntime } from '../lib/moodParser';
 import { getSeedMovies, imageUrl, posterUrl } from '../lib/movieService';
 import { formatShortDate, percentage } from '../lib/format';
-import { isPresenceOnline, lastSeenText } from '../lib/presence';
+import { isPresenceOnline, lastSeenText, withPresenceSeenAt } from '../lib/presence';
 
 type SwipeDirection = 'left' | 'right' | 'up';
 
@@ -157,7 +157,7 @@ export function SwipePage() {
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
-    user, profile, partner, couple, engineCatalog, region, submitSwipe, undoLastSwipe, finalizeSession, getSession, updateSession, notify,
+    user, profile, partner, couple, engineCatalog, region, submitSwipe, undoLastSwipe, finalizeSession, touchPresence, notify,
   } = useApp();
 
   const [submitting, setSubmitting] = useState(false);
@@ -182,9 +182,12 @@ export function SwipePage() {
     session,
     active: session?.status === 'swiping',
     blocked: () => submittingRef.current || finalizingRef.current,
-    getSession,
-    updateSession,
-    onSaved: (saved) => { if (!submittingRef.current) setSession(saved); },
+    touchPresence,
+    onSaved: (seenAt) => {
+      const me = user?.id;
+      if (!me || submittingRef.current) return;
+      setSession((prev) => (prev ? withPresenceSeenAt(prev, me, seenAt) : prev));
+    },
   });
 
   const isSolo = session?.mode === 'solo';

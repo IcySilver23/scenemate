@@ -424,6 +424,55 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- RPC: session_touch_presence
+-- Presence heartbeat. Updates only the caller's lastSeenAt inside participants,
+-- so it cannot replace a partner's ready, mood or confirmation change that
+-- lands at the same time. The row is locked for update, as with swipe RPCs.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.session_touch_presence(p_session_id uuid, p_user_id uuid, p_seen_at bigint)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_session public.sessions%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in required.';
+  end if;
+  if p_user_id is distinct from v_uid then
+    raise exception 'You can only update your own presence.';
+  end if;
+
+  select * into v_session from public.sessions where id = p_session_id for update;
+  if not found then
+    raise exception 'Movie night not found.';
+  end if;
+
+  if not exists (
+    select 1 from jsonb_array_elements_text(coalesce(v_session.member_ids, '[]'::jsonb)) m(uid) where m.uid = v_uid::text
+  ) then
+    raise exception 'You are not part of this movie night.';
+  end if;
+
+  if v_session.participants ? p_user_id::text then
+    update public.sessions
+    set participants = jsonb_set(
+          coalesce(v_session.participants, '{}'::jsonb),
+          array[p_user_id::text, 'lastSeenAt'::text],
+          to_jsonb(p_seen_at),
+          true
+        ),
+        updated_at = now()
+    where id = p_session_id;
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- RPC: delete_my_account
 -- Deletes the signed-in user's sessions, shared couple row and auth account.
 -- Related profiles, invites and couples cascade through the foreign keys.
