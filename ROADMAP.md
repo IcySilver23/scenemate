@@ -10,7 +10,7 @@ This is the build order for SceneMate after the first working version. Work from
 - Live TMDB works through the deployed Cloudflare Worker (live mode is active when `VITE_TMDB_PROXY_URL` is set). The Supabase project and schema are live. The live two-device night passed in two isolated Chrome profiles on one computer (not two physical devices): invite/join, ready, swipe sync, disconnect/reconnect, strong-match reveal, confirm and reload. First live run found a Supabase UUID error for session IDs; fixed in commit `adeeca2`.
 - Letterboxd import is built on Onboarding and Profile. It was checked in the browser in demo mode and in live TMDB mode (Profile, apply, undo, ambiguous picks). Matching has 21 unit tests.
 - Real watch links, provider refresh (12-hour cache), the "on my services" filter and watchlist sorting are built and deployed.
-- No automated browser tests yet.
+- Automated browser tests now cover the main flows in local demo mode: `npm run test:e2e` runs six Playwright tests (sign-up, join couple, same-device night, two-device night, Letterboxd import, watchlist and rating). All six pass against a local Vite server. Live TMDB, Supabase cloud and two physical devices are still manual checks.
 
 **All-free stack (target)**
 - **Hosting:** GitHub Pages. Free for public repositories. Static files only.
@@ -131,7 +131,7 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Phase 6 — Launch quality (P2)
 
-- [ ] **Automated browser tests.** Cover sign-up, join couple, same-device night, two-device night, Letterboxd import, watchlist and rating. (L)
+- [x] **Automated browser tests.** Cover sign-up, join couple, same-device night, two-device night, Letterboxd import, watchlist and rating. (L) Done. Added `/playwright.config.ts` and six Playwright tests in `tests/e2e/app.spec.ts` with `npm run test:e2e`. The config starts a local demo Vite server with empty Supabase variables. All six tests pass: sign-up and onboarding; invite code and couple join across two pages; same-device night from lobby through pass-device swipes to two confirmations; two-device night with Alex and Sam on two pages; Letterboxd ZIP import of ratings, watched films and watchlist; watchlist add/view and movie rating. Needs `npx playwright install chromium` once on a new machine.
 - [ ] **Offline behavior.** Show a clear offline state, keep cached pages working, and queue swipes only if it is safe to do so. (M)
 - [ ] **Accessibility pass.** Keyboard use, screen-reader labels, focus order, contrast, larger text and reduced motion. (M)
 - [ ] **Performance pass.** Smaller initial bundle, lazy images, faster first paint on a mid-range phone. (M)
@@ -157,11 +157,11 @@ Two-device nights are the core online feature. This phase makes them feel finish
 
 ## Start here: next five tasks
 
-1. Add automated browser tests for sign-up, joining a couple, same-device night, two-device night, Letterboxd import, watchlist and ratings.
-2. Start Phase 4 online polish: show partner online/offline and ready states, and recover smoothly after a page refresh.
-3. Make invite links work for new users so they can sign in or sign up and then enter the room.
-4. Add scheduled movie nights with date, time and time-zone display.
-5. Add room cleanup for old lobbies and unfinished nights.
+1. Start Phase 4 online polish: show partner online/offline and ready states, and recover smoothly after a page refresh.
+2. Make invite links work for new users so they can sign in or sign up and then enter the room.
+3. Add scheduled movie nights with date, time and time-zone display.
+4. Add room cleanup for old lobbies and unfinished nights.
+5. Add offline behavior: show a clear offline state and keep cached pages working.
 
 ---
 

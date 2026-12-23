@@ -45,7 +45,8 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 | `npm run build` | Typecheck and build the production PWA into `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | TypeScript check without emitting |
-| `npm test` | Vitest suite (recommendation engine, filters, completion, preferences, mood parser, local backend) |
+| `npm test` | Vitest suite (recommendation engine, filters, completion, preferences, mood parser, local backend, Letterboxd import and more) |
+| `npm run test:e2e` | Playwright browser tests in local demo mode (starts its own Vite server on port 4399) |
 | `npm run catalog` | Rebuild `src/data/catalog.json` from the public movie metadata mirror |
 | `npm run icons` | Regenerate the PWA PNG icons with `sharp` |
 
@@ -258,20 +259,33 @@ This is the required deployment path. You do not need Vercel, a paid plan or a c
 
 ```bash
 npm test
+npm run test:e2e
 ```
 
-The Vitest suite (41 tests across 4 files) covers:
+Install the Playwright Chromium browser once before the first browser test run: `npx playwright install chromium`.
 
-- **`src/lib/recommendation.test.ts`** — weight defaults/overrides/solo normalisation; runtime, year, genre, language, service/region, content and rewatch hard filters; disliked-film exclusion; ranking bounds and explanations; session-model adaptation after swipes; explicit consensus boost; fairness/lopsided penalties; cold start; solo mode; diversity; completion before evidence, at the cap (`needs_choice`), with strong confidence (`ready`), early mutual-like fast-track, and empty-eligible handling.
-- **`src/lib/preferences.test.ts`** — swipe-to-taste side effects (save/never/watched/seen), undo restoration, rating-to-dislike/favorite mapping, immutability and list toggles.
-- **`src/lib/moodParser.test.ts`** — natural-language runtime limits, tags, exclusions, example mood string and feature mapping.
-- **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync (same-device only), post-reveal lock and subscribers.
+The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has six browser tests:
 
-Cloud-only account features (password reset email, change email/password, sign out of all devices, delete account RPC) and the Cloudflare Worker need a real Supabase project, TMDB token and Cloudflare account to test end to end.
+- **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
+- **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
+- **Same-device night:** choose Same device, start from the lobby, swipe as Alex, pass the device to Sam, swipe, let SceneMate decide, skip the reveal curtain and complete both confirmations.
+- **Two-device night:** sign in as Alex on one page and Sam on a second page, start a two-device room, mark ready, swipe on both pages, reveal and confirm from both sides with live sync.
+- **Letterboxd import:** upload a generated ZIP with ratings, watched films and watchlist entries on Profile, check the preview count, apply it, close the modal, and check the imported rating count and watchlist film.
+- **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
 
-Checks run during development: `npm run typecheck`, `npm test`, `npm run build` (all passing), manual desktop + mobile walkthroughs of landing, home, discover, movie details, watchlist, history, couple, profile, setup, swipe and reveal, and an end-to-end desktop walkthrough of a same-device night (lobby, passing the phone between Alex and Sam, like/undo for each partner with taste checks, reveal, alternative choice, and both confirmations).
+The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
 
-What is **not** covered automatically: live TMDB calls and Supabase cloud/Realtime (no credentials were available in the build environment), real separate-device browser testing, and automated visual regression. Those paths follow the same interfaces as the tested local backend and proxy allowlist.
+- **`src/lib/recommendation.test.ts`** — weight defaults/overrides/solo normalisation; hard filters; disliked-film exclusion; ranking bounds and explanations; session-model adaptation; fairness; cold start; diversity; completion and empty-eligible handling.
+- **`src/lib/preferences.test.ts`** — swipe-to-taste side effects, undo restoration, rating-to-dislike/favorite mapping, immutability and list toggles.
+- **`src/lib/moodParser.test.ts`** — natural-language runtime limits, tags, exclusions and feature mapping.
+- **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
+- **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
+
+Cloud-only account features (password reset email, change email/password, sign out of all devices, delete account RPC) and live TMDB/Supabase Realtime calls need real credentials and a Supabase project to test end to end. Browser tests use local demo mode and two pages in one browser context to simulate two signed-in users.
+
+Checks run during development: `npm run typecheck`, `npm test`, `npm run test:e2e`, `npm run build`, plus manual desktop and mobile walkthroughs.
+
+What is **not** covered automatically: live TMDB calls, Supabase cloud/Realtime, real separate-device browser runs, and automated visual regression.
 
 ---
 
@@ -309,6 +323,8 @@ src/
   pages/                   Landing, Onboarding, Home, NightSetup, NightLobby, Swipe, Reveal,
                            Discover, MovieDetails, Watchlist, History, Couple, Profile, ResetPassword
   test/setup.ts            Vitest setup
+tests/e2e/                 Playwright browser tests, helpers and ZIP fixture builder
+playwright.config.ts       Browser test config (auto-starts local demo Vite server)
 worker/tmdb-proxy.js       Cloudflare Worker Free TMDB proxy (allowlist, CORS, edge cache)
 worker/wrangler.toml       Worker config (set ALLOWED_ORIGIN; token is a Worker secret)
 .github/workflows/deploy.yml  Builds and publishes dist/ to GitHub Pages

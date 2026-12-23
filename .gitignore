@@ -7,4 +7,6 @@ dist-ssr
 *.local
 .DS_Store
 coverage
+test-results
+playwright-report
 .freebuff

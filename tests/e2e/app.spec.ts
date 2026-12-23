@@ -1,0 +1,204 @@
+import { expect, test } from '@playwright/test';
+import {
+  dismissRevealCurtain,
+  enterDemoCouple,
+  finishOnboardingLater,
+  signIn,
+  signOut,
+  signUp,
+  swipeInterested,
+  uniqueEmail,
+} from './helpers';
+import { buildLetterboxdZip } from './letterboxdZip';
+
+test.describe('SceneMate browser flows', () => {
+  test('sign up and complete onboarding', async ({ page }) => {
+    const email = uniqueEmail('signup');
+    await signUp(page, 'Riley Signup', email);
+
+    await expect(page.getByText(/Step 1 of 4/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Which films stay with you/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /What are you drawn to/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /How should a story feel/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /The details that matter/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Finish my profile' }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'Riley Signup' })).toBeVisible();
+    await expect(page.getByText(email, { exact: true })).toBeVisible();
+  });
+
+  test('create an invite code and join a couple', async ({ page, context }) => {
+    const emailA = uniqueEmail('maya');
+    await signUp(page, 'Maya Test', emailA);
+    await finishOnboardingLater(page);
+    await page.goto('/couple');
+    await page.getByRole('button', { name: 'Create invite code' }).click();
+
+    const codeButton = page.getByRole('button', { name: 'Copy invite code' });
+    await expect(codeButton).toBeVisible();
+    const code = (await page.locator('button[aria-label="Copy invite code"] span.font-display').innerText()).trim();
+    expect(code).toMatch(/^[A-Z0-9]{6}$/);
+
+    const page2 = await context.newPage();
+    await signOut(page2);
+    const emailB = uniqueEmail('noah');
+    await signUp(page2, 'Noah Test', emailB);
+    await finishOnboardingLater(page2);
+
+    await page2.goto('/couple');
+    await page2.locator('#partner-code').fill(code);
+    await page2.getByRole('button', { name: 'Connect with partner' }).click();
+    await expect(page2.getByRole('heading', { level: 1, name: /Noah & Maya/ })).toBeVisible();
+    await expect(page2.getByText(/Connected/).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Maya & Noah/ })).toBeVisible();
+  });
+
+  test('same-device movie night from lobby to two confirmations', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Same device/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    await expect(page.getByRole('heading', { level: 1, name: /Settle in together/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Start swiping together' }).click();
+    await expect(page).toHaveURL(/\/swipe$/);
+
+    await expect(page.getByText(/Alex.s turn/)).toBeVisible();
+    await swipeInterested(page);
+    await page.getByRole('button', { name: /Pass device to Sam/ }).click();
+    await expect(page.getByText(/Sam.s turn/)).toBeVisible();
+    await swipeInterested(page);
+
+    await page.getByRole('button', { name: /Decide now/ }).click();
+    await expect(page).toHaveURL(/\/reveal$/);
+    await dismissRevealCurtain(page);
+
+    await page.getByRole('button', { name: /Let.s watch it/ }).click();
+    await expect(page.getByRole('button', { name: /Sam, let.s watch it/ })).toBeVisible();
+    await page.getByRole('button', { name: /Sam, let.s watch it/ }).click();
+    await expect(page.getByText('Confirmed for tonight')).toBeVisible();
+    await expect(page.getByText(/is tonight.s film\./)).toBeVisible();
+  });
+
+  test('two-device movie night syncs across two signed-in pages', async ({ page, context }) => {
+    await enterDemoCouple(page);
+    const page2 = await context.newPage();
+    await signOut(page2);
+    await signIn(page2, 'demo.sam@scenemate.app', 'scenemate-demo');
+    await page2.goto('/profile');
+    await expect(page2.getByRole('heading', { level: 1, name: 'Sam' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Start a movie night' }).first().click();
+    await expect(page).toHaveURL(/\/night\/new$/);
+    await page.getByRole('button', { name: /Two devices/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const lobbyUrl = page.url();
+
+    await page2.goto(lobbyUrl);
+    await expect(page2.getByRole('button', { name: /I.m ready/ })).toBeVisible();
+    await page2.getByRole('button', { name: /I.m ready/ }).click();
+    await Promise.all([
+      page.waitForURL(/\/swipe$/),
+      page2.waitForURL(/\/swipe$/),
+    ]);
+
+    await swipeInterested(page);
+    await swipeInterested(page2);
+    await page.getByRole('button', { name: /Decide now/ }).click();
+    await Promise.all([
+      page.waitForURL(/\/reveal$/),
+      page2.waitForURL(/\/reveal$/),
+    ]);
+
+    await dismissRevealCurtain(page);
+    await dismissRevealCurtain(page2);
+    await page.getByRole('button', { name: /Let.s watch it/ }).click();
+    await expect(page.getByRole('button', { name: /Waiting for Sam to confirm/ })).toBeVisible();
+    await page2.getByRole('button', { name: /Let.s watch it/ }).click();
+
+    for (const p of [page, page2]) {
+      await expect(p.getByText('Confirmed for tonight')).toBeVisible();
+      await expect(p.getByText(/is tonight.s film\./)).toBeVisible();
+    }
+  });
+
+  test('import ratings, watched films and watchlist from a Letterboxd ZIP', async ({ page }) => {
+    const email = uniqueEmail('letterboxd');
+    await signUp(page, 'Robin Import', email);
+    await finishOnboardingLater(page);
+    await page.goto('/profile');
+
+    await page.getByRole('button', { name: 'Import from Letterboxd' }).click();
+    const zip = buildLetterboxdZip({
+      'ratings.csv': [
+        'Date,Name,Year,Letterboxd URI,Rating',
+        '2024-01-01,Inception,2010,https://letterboxd.com/film/inception/,5',
+        '2024-01-02,Parasite,2019,https://letterboxd.com/film/parasite-2019/,4.5',
+      ].join('\n'),
+      'watched.csv': [
+        'Date,Name,Year,Letterboxd URI',
+        '2024-01-01,Inception,2010,https://letterboxd.com/film/inception/',
+        '2024-01-02,Parasite,2019,https://letterboxd.com/film/parasite-2019/',
+        '2024-01-03,Whiplash,2014,https://letterboxd.com/film/whiplash/',
+      ].join('\n'),
+      'watchlist.csv': [
+        'Date,Name,Year,Letterboxd URI',
+        '2024-02-01,Arrival,2016,https://letterboxd.com/film/arrival/',
+      ].join('\n'),
+    });
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'letterboxd-export.zip',
+      mimeType: 'application/zip',
+      buffer: zip,
+    });
+
+    const apply = page.getByRole('button', { name: 'Apply import' });
+    await expect(apply).toBeEnabled();
+    await expect(page.getByText(/4 of 4 films matched/)).toBeVisible();
+    await apply.click();
+
+    await expect(page.getByRole('heading', { name: 'Import complete' })).toBeVisible();
+    await expect(page.locator('dt', { hasText: 'Ratings applied' }).locator('xpath=following-sibling::dd')).toHaveText('2');
+    await page.getByRole('button', { name: 'Close' }).click();
+
+    await expect(page.getByText('Films rated', { exact: true }).locator('..')).toContainText('2');
+    await page.goto('/watchlist');
+    await expect(page.getByRole('button', { name: 'Remove Arrival from your watchlist' })).toBeVisible();
+  });
+
+  test('add a film to the watchlist and save a rating', async ({ page }) => {
+    const email = uniqueEmail('watchlist');
+    await signUp(page, 'Riley Watch', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/movie/tmdb-27205');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+    await expect(page.getByRole('button', { name: /In your watchlist/ })).toBeVisible();
+    await expect(page.getByText('Added to your watchlist.')).toBeVisible();
+
+    await page.goto('/watchlist');
+    await expect(page.getByRole('button', { name: 'Remove Inception from your watchlist' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Inception \(2010\)/ }).first()).toBeVisible();
+
+    await page.goto('/movie/tmdb-27205');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await page.getByRole('radio', { name: '4 stars' }).click();
+    await expect(page.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('Rating saved. Future picks will use it.')).toBeVisible();
+
+    await page.goto('/profile');
+    await expect(page.getByText('Films rated', { exact: true }).locator('..')).toContainText('1');
+    await expect(page.getByText('4.0 ★', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
+  });
+});
