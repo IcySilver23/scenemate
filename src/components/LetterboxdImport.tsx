@@ -4,11 +4,12 @@ import { useApp } from '../context/AppContext';
 import { ErrorBanner, Modal, Spinner } from './Ui';
 import type { Movie, TasteProfile } from '../types';
 import { searchMovieCandidates } from '../lib/movieService';
+import { createImportSearcher } from '../lib/importSearch';
 import { formatShortDate } from '../lib/format';
 import {
   buildImportedTaste, clearUndoSnapshot, evaluateFilmMatch, loadUndoSnapshot, mergeCandidates, parseLetterboxdFiles, readLetterboxdZipFile,
   saveUndoSnapshot, shouldRetryWithoutYear,
-  type FilmMatch, type ImportSummary, type ParsedLetterboxd, type UndoSnapshot,
+  type FilmMatch, type ImportSummary, type LetterboxdFilm, type ParsedLetterboxd, type UndoSnapshot,
 } from '../lib/letterboxd';
 
 interface LetterboxdImportProps {
@@ -34,6 +35,8 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [overwrite, setOverwrite] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failedFilms, setFailedFilms] = useState<LetterboxdFilm[]>([]);
+  const [retryNote, setRetryNote] = useState('');
   const [applied, setApplied] = useState<ImportSummary | null>(null);
   const [undoSnap, setUndoSnap] = useState<UndoSnapshot | null>(() => (persistUndo ? loadUndoSnapshot(userId) : null));
   const alive = useRef(true);
@@ -53,6 +56,8 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
     setMatches(null);
     setChoices({});
     setProgress(null);
+    setFailedFilms([]);
+    setRetryNote('');
     setApplied(null);
     setMode('merge');
     setOverwrite(false);
@@ -80,9 +85,18 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
       setBusy('matching');
       const total = data.films.length;
       setProgress({ done: 0, total });
-      const results: FilmMatch[] = new Array(total);
+      const results: (FilmMatch | undefined)[] = new Array(total);
+      const failed: LetterboxdFilm[] = [];
       let index = 0;
       let done = 0;
+      const searchFilm = createImportSearcher({
+        search: (query, year) => searchMovieCandidates(query, movieSource, region, year),
+        onRetry: ({ waitMs, message }) => {
+          if (!alive.current) return;
+          const seconds = Math.max(1, Math.ceil(waitMs / 1000));
+          setRetryNote(`${message} Waiting about ${seconds} s before retrying.`);
+        },
+      });
       const runner = async () => {
         while (alive.current && index < total) {
           const i = index;
@@ -91,19 +105,28 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
           let candidates: Movie[] = [];
           try {
             if (film.year) {
-              candidates = await searchMovieCandidates(film.name, movieSource, region, film.year);
+              candidates = await searchFilm(film.name, film.year);
               // TMDB can return unrelated titles for a year-filtered search (for example
               // apostrophes collapse to the same letters). Retry without the year
               // unless the year search already gave a confident match.
               if (shouldRetryWithoutYear(film, candidates)) {
-                const broad = await searchMovieCandidates(film.name, movieSource, region);
-                candidates = mergeCandidates(candidates, broad);
+                try {
+                  const broad = await searchFilm(film.name);
+                  candidates = mergeCandidates(candidates, broad);
+                } catch {
+                  // Keep the year results so the film can still match or show as a choice.
+                }
               }
             } else {
-              candidates = await searchMovieCandidates(film.name, movieSource, region);
+              candidates = await searchFilm(film.name);
             }
           } catch {
-            candidates = [];
+            // The movie service still did not answer after retries. Keep the film out of
+            // the "not found" list so a busy service does not look like missing movies.
+            failed.push(film);
+            done += 1;
+            if (alive.current) setProgress({ done, total });
+            continue;
           }
           results[i] = evaluateFilmMatch(film, candidates);
           done += 1;
@@ -112,7 +135,9 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
       };
       await Promise.all(Array.from({ length: Math.min(5, total) }, () => runner()));
       if (!alive.current) return;
-      setMatches(results);
+      setMatches(results.filter((item): item is FilmMatch => Boolean(item)));
+      setFailedFilms([...failed]);
+      setRetryNote('');
       setProgress({ done: total, total });
       setBusy('');
     } catch (e) {
@@ -258,6 +283,7 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
                   <span style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
                 </div>
               )}
+              {retryNote && <p role="status" className="max-w-[360px] text-[11.5px] leading-relaxed text-amber">{retryNote}</p>}
             </div>
           ) : parsed && matches && preview ? (
             <div className="space-y-4">
@@ -280,9 +306,26 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
                 <strong className="text-mint">{matches.filter((m) => m.status === 'matched').length}</strong> matched,{' '}
                 <strong className="text-amber">{ambiguous.length}</strong> need a choice
                 {chosenCount > 0 ? ` (${chosenCount} picked)` : ''}, and{' '}
-                <strong className="text-cream/70">{unmatched.length}</strong> skipped.
+                <strong className="text-cream/70">{unmatched.length}</strong> not found.
+                {failedFilms.length > 0 && <>{' '}Could not check <strong className="text-amber">{failedFilms.length}</strong>.</>}
                 {' '}Reviews read: {parsed.reviewCount}. Reviews and diary entries become history only; ratings come from ratings.csv.
               </div>
+
+              {failedFilms.length > 0 && (
+                <div role="alert" className="rounded-2xl border border-amber/25 bg-amber/10 p-3.5 text-[12px] leading-relaxed text-cream">
+                  <p className="font-bold text-amber">{failedFilms.length} film{failedFilms.length === 1 ? '' : 's'} could not be checked</p>
+                  <p className="mt-1 text-cream/75">The movie service was busy or did not answer for these films, so they are not included. Wait a moment, then choose your ZIP again to retry. Films that are already cached load faster.</p>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer font-semibold text-amber">Show films not checked</summary>
+                    <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pl-4 text-[11.5px] leading-relaxed text-cream/60">
+                      {failedFilms.slice(0, 60).map((film) => (
+                        <li key={film.key} className="list-disc">{film.name}{film.year ? ` (${film.year})` : ''}</li>
+                      ))}
+                      {failedFilms.length > 60 && <li className="list-none">…and {failedFilms.length - 60} more.</li>}
+                    </ul>
+                  </details>
+                </div>
+              )}
 
               {ambiguous.length > 0 && (
                 <div className="panel-soft p-4">
