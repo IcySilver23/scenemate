@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAllowedTmdbPath } from './tmdb-proxy.js';
+import { cacheSecondsForPath, isAllowedTmdbPath } from './tmdb-proxy.js';
 
 describe('TMDB proxy allowlist', () => {
   it('allows the new collection, person, similar/recommended and external-ID routes', () => {
@@ -23,6 +23,18 @@ describe('TMDB proxy allowlist', () => {
     }
     for (const path of ['movie/603/credits', 'person/6384/tv_credits', 'collection/abc', 'find/', 'movie/603/images', 'account']) {
       expect(isAllowedTmdbPath(path)).toBe(false);
+    }
+  });
+
+  it('uses shorter Worker cache limits for fresh lists, search and watch providers', () => {
+    for (const path of ['configuration', 'genre/movie/list', 'watch/providers/movie']) {
+      expect(cacheSecondsForPath(path)).toBe(60 * 60 * 24);
+    }
+    for (const path of ['movie/603', 'collection/2344', 'person/6384', 'person/6384/movie_credits']) {
+      expect(cacheSecondsForPath(path)).toBe(60 * 60 * 12);
+    }
+    for (const path of ['movie/603/watch/providers', 'movie/603/similar', 'trending/movie/week', 'discover/movie', 'search/movie', 'find/tt0133093']) {
+      expect(cacheSecondsForPath(path)).toBe(60 * 60 * 6);
     }
   });
 });

@@ -23,7 +23,7 @@ Open `http://127.0.0.1:5173`.
 
 No keys are needed. Without environment variables SceneMate runs in **local demo mode**:
 
-- A bundled catalog of **433 real films** (metadata from TMDB/IMDb via a Hugging Face mirror, artwork from `image.tmdb.org`).
+- A bundled catalog of **437 real films** (metadata from TMDB/IMDb via a Hugging Face mirror, artwork from `image.tmdb.org`).
 - Accounts, profiles, couples, sessions and swipes persist in `localStorage` and sync across tabs of the same browser via `BroadcastChannel`.
 - Streaming providers are **representative regional samples**, clearly labelled as such.
 - Two seeded demo accounts are ready:
@@ -147,7 +147,7 @@ Ratings of 4–5 add favorites/train positive taste; ratings of 1–2 add dislik
 
 SceneMate detects the movie source at startup by calling `/api/tmdb/configuration`.
 
-- **Demo mode** (no proxy): bundled 433-film catalog, instant search and browsing, sample regional providers, no live trailer keys or upcoming releases.
+- **Demo mode** (no proxy): bundled 437-film catalog, instant search and browsing, sample regional providers, no live trailer keys or upcoming releases.
 - **Live TMDB mode** (token set server-side): real search, popular/top-rated/now-playing/trending/upcoming lists, full movie details (runtime, cast, crew, keywords, trailer keys, content ratings) and **real region-aware watch providers** (JustWatch data via TMDB). Live results are cached in `localStorage`; movie details discovered in live mode are resolved by ID for watchlist/history views and remembered in memory. Live mode needs network access; errors fall back to clear error states rather than crashing.
 
 The TMDB read access token is **never sent to the browser**. Requests go through an allowlisted proxy:
@@ -305,7 +305,7 @@ src/
     movieService.ts        Source detection, demo/live catalog, TMDB fetch/normalisation, caching
     demoSeed.ts            Demo couple, taste histories, joint watches, paused session
     format.ts              Formatting helpers
-  data/catalog.json        433 real movies with poster/backdrop paths and sample providers
+  data/catalog.json        437 real movies with poster/backdrop paths and sample providers
   pages/                   Landing, Onboarding, Home, NightSetup, NightLobby, Swipe, Reveal,
                            Discover, MovieDetails, Watchlist, History, Couple, Profile, ResetPassword
   test/setup.ts            Vitest setup
@@ -326,6 +326,6 @@ vercel.json                Legacy optional config (not used on the free path)
 - Separate-device realtime sync requires Supabase; local demo sync works across tabs of the same browser profile.
 - The free deployment uses GitHub Pages (static only), Supabase Free (pauses after about 7 days of low activity, no automatic backups) and a Cloudflare Worker Free (daily request limit). `VITE_TMDB_PROXY_URL`, `VITE_BASE_PATH`, the generated `404.html` fallback, the Worker source in `worker/`, the Pages workflow in `.github/workflows/deploy.yml`, password reset and cloud account security are implemented. They have not run against a live Supabase project, Cloudflare account or GitHub Pages site in this build environment.
 - The recommendations are computed in the browser for privacy and zero cost; very large live catalogs are capped per session (the demo catalog is small enough to rank fully).
-- The production JS bundle is around 1.5 MB uncompressed (~450 KB gzip) because the real 433-film catalog and embeddings code ship with the app; the PWA caches assets after first load.
+- The production build is split: the main JS is about 730 KB uncompressed (~224 KB gzip), and the 437-film catalog loads separately (~744 KB uncompressed). The PWA caches assets after first load.
 - No paid AI services are used. Semantic similarity comes from deterministic local feature-hash embeddings; an optional FastAPI/sentence-transformer service could be added behind the same `features.ts` interface without changing the engine logic.
 - Local demo accounts live only in this browser; clearing site data resets the demo.

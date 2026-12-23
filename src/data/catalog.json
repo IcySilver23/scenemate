@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-22T18:01:36.030Z",
+ "generatedAt": "2026-12-23T00:43:29.571Z",
  "attribution": "Movie metadata and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.",
  "movies": [
   {
@@ -146,6 +146,167 @@
      },
      {
       "name": "Netflix"
+     }
+    ]
+   },
+   "source": "seed"
+  },
+  {
+   "id": "tmdb-915935",
+   "tmdbId": 915935,
+   "title": "Anatomy of a Fall",
+   "originalTitle": "Anatomie d’une chute",
+   "year": 2023,
+   "releaseDate": "2023-08-23",
+   "runtime": 151,
+   "genres": [
+    "Drama",
+    "Crime",
+    "Mystery"
+   ],
+   "keywords": [
+    "husband wife relationship",
+    "winter",
+    "bisexuality",
+    "autopsy",
+    "blind",
+    "courtroom",
+    "lgbt",
+    "death of husband",
+    "questioning",
+    "woman director",
+    "aggressive",
+    "candid",
+    "courtroom drama",
+    "reflective",
+    "mother son relationship",
+    "bisexual woman",
+    "grenoble",
+    "ambivalent"
+   ],
+   "overview": "Sandra, Samuel and their visually impaired son Daniel have been living in a remote mountain location for the past year. When Samuel is found dead outside the house, an investigation for death in suspicious circumstances is launched. Amidst the uncertainty, Sandra is indicted: was it suicide or homicide? A year later Daniel attends his mother’s trial, a veritable dissection of his parents’ relationship.",
+   "tagline": "Did she do it?",
+   "voteAverage": 7.9,
+   "voteCount": 193,
+   "audienceScore": 7.6,
+   "popularity": 20.1,
+   "posterPath": "/AlbySG5o87A3gEkeaMhUADeDpvZ.jpg",
+   "backdropPath": "/kszooR7v1TLFM4pzx6IkKq2jDAN.jpg",
+   "originalLanguage": "fr",
+   "spokenLanguages": [
+    "english",
+    "french",
+    "german"
+   ],
+   "director": "Justine Triet",
+   "directors": [
+    "Justine Triet"
+   ],
+   "cast": [
+    "Sandra Hüller",
+    "Swann Arlaud",
+    "Milo Machado-Graner",
+    "Antoine Reinartz",
+    "Samuel Theis",
+    "Jehnny Beth",
+    "Saadia Bentaïeb",
+    "Camille Rutherford"
+   ],
+   "writers": [
+    "Justine Triet",
+    "Arthur Harari"
+   ],
+   "contentRating": null,
+   "trailerKey": "",
+   "providers": {
+    "US": [
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "GB": [
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "CA": [
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Apple TV+"
+     }
+    ],
+    "AU": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "DE": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "FR": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Max"
+     }
+    ],
+    "IN": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "JP": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "BR": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Max"
      }
     ]
    },
@@ -1839,8 +2000,8 @@
    ],
    "overview": "When oil is discovered in 1920s Oklahoma under Osage Nation land, the Osage people are murdered one by one—until the FBI steps in to unravel the mystery.",
    "tagline": "Greed is an animal that hungers for blood.",
-   "voteAverage": 0,
-   "voteCount": 0,
+   "voteAverage": 7.5,
+   "voteCount": 298971,
    "audienceScore": 7.5,
    "popularity": 90.7,
    "posterPath": "/dB6Krk806zeqd0YNp2ngQ9zXteH.jpg",
@@ -2701,6 +2862,166 @@
      },
      {
       "name": "Apple TV+"
+     }
+    ]
+   },
+   "source": "seed"
+  },
+  {
+   "id": "tmdb-792307",
+   "tmdbId": 792307,
+   "title": "Poor Things",
+   "originalTitle": "Poor Things",
+   "year": 2023,
+   "releaseDate": "2023-10-11",
+   "runtime": 141,
+   "genres": [
+    "Science Fiction",
+    "Romance",
+    "Comedy"
+   ],
+   "keywords": [
+    "ship",
+    "london",
+    "england",
+    "experiment",
+    "paris",
+    "france",
+    "based on novel or book",
+    "obsession",
+    "lisbon",
+    "portugal",
+    "crooked lawyer",
+    "love",
+    "domestic abuse",
+    "female protagonist",
+    "doctor",
+    "prostitution",
+    "cruelty",
+    "scientist",
+    "masturbation",
+    "disfigured face",
+    "sexual awakening",
+    "exploring sexuality",
+    "sex worker",
+    "female empowerment",
+    "female sexuality",
+    "brain transplant",
+    "absurdism",
+    "quest for knowledge"
+   ],
+   "overview": "Bella Baxter is brought back to life by the brilliant and unorthodox scientist Dr. Godwin Baxter. Hungry for the worldliness she is lacking, Bella runs off with Duncan Wedderburn, a slick and debauched lawyer, on a whirlwind adventure across the continents.",
+   "tagline": "She's like nothing you've ever seen.",
+   "voteAverage": 7.8,
+   "voteCount": 380854,
+   "audienceScore": 7.8,
+   "popularity": 27.8,
+   "posterPath": "/IFQXRyH6EP3DCqEIMKuYnohaEo.jpg",
+   "backdropPath": "/nnawgliAWyUFAjRywkXWiCK3b5E.jpg",
+   "originalLanguage": "en",
+   "spokenLanguages": [
+    "english"
+   ],
+   "director": "Yorgos Lanthimos",
+   "directors": [
+    "Yorgos Lanthimos"
+   ],
+   "cast": [
+    "Emma Stone",
+    "Mark Ruffalo",
+    "Willem Dafoe",
+    "Ramy Youssef",
+    "Christopher Abbott",
+    "Suzy Bemba",
+    "Jerrod Carmichael",
+    "Kathryn Hunter"
+   ],
+   "writers": [
+    "Tony McNamara",
+    "Alasdair Gray"
+   ],
+   "contentRating": null,
+   "trailerKey": "",
+   "providers": {
+    "US": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "GB": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Max"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "CA": [
+     {
+      "name": "Paramount+"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "AU": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "DE": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "FR": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "IN": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "JP": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "BR": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
      }
     ]
    },
@@ -3782,6 +4103,160 @@
     "BR": [
      {
       "name": "Apple TV+"
+     },
+     {
+      "name": "Max"
+     },
+     {
+      "name": "Netflix"
+     }
+    ]
+   },
+   "source": "seed"
+  },
+  {
+   "id": "tmdb-840430",
+   "tmdbId": 840430,
+   "title": "The Holdovers",
+   "originalTitle": "The Holdovers",
+   "year": 2023,
+   "releaseDate": "2023-10-27",
+   "runtime": 133,
+   "genres": [
+    "Comedy",
+    "Drama"
+   ],
+   "keywords": [
+    "vietnam war",
+    "winter",
+    "boarding school",
+    "holiday",
+    "boston",
+    "massachusetts",
+    "1970s",
+    "alcoholism",
+    "grief",
+    "misfit",
+    "mental illness",
+    "teacher student relationship",
+    "new england",
+    "boys' boarding school",
+    "christmas",
+    "winter break",
+    "troubled youth",
+    "loss of son",
+    "introspective",
+    "christmas time",
+    "cook"
+   ],
+   "overview": "A curmudgeonly instructor at a New England prep school is forced to remain on campus during Christmas break to babysit the handful of students with nowhere to go. Eventually, he forms an unlikely bond with one of them — a damaged, brainy troublemaker — and with the school’s head cook, who has just lost a son in Vietnam.",
+   "tagline": "",
+   "voteAverage": 7.9,
+   "voteCount": 239960,
+   "audienceScore": 7.9,
+   "popularity": 6.1,
+   "posterPath": "/uS8RWKswotSSojHkvsHage05Ifr.jpg",
+   "backdropPath": "/57fhbxl9is7W7ur5v6UuvlNsoSg.jpg",
+   "originalLanguage": "en",
+   "spokenLanguages": [
+    "english"
+   ],
+   "director": "Alexander Payne",
+   "directors": [
+    "Alexander Payne"
+   ],
+   "cast": [
+    "Paul Giamatti",
+    "Dominic Sessa",
+    "Da'Vine Joy Randolph",
+    "Carrie Preston",
+    "Brady Hepner",
+    "Ian Dolley",
+    "Jim Kaplan",
+    "Michael Provost"
+   ],
+   "writers": [
+    "David Hemingson"
+   ],
+   "contentRating": null,
+   "trailerKey": "",
+   "providers": {
+    "US": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Peacock"
+     }
+    ],
+    "GB": [
+     {
+      "name": "Max"
+     },
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "CA": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "AU": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "DE": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "FR": [
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Max"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "IN": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Apple TV+"
+     }
+    ],
+    "JP": [
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Apple TV+"
+     }
+    ],
+    "BR": [
+     {
+      "name": "Prime Video"
      },
      {
       "name": "Max"
@@ -52586,6 +53061,147 @@
      },
      {
       "name": "Prime Video"
+     },
+     {
+      "name": "Apple TV+"
+     }
+    ]
+   },
+   "source": "seed"
+  },
+  {
+   "id": "tmdb-639",
+   "tmdbId": 639,
+   "title": "When Harry Met Sally...",
+   "originalTitle": "When Harry Met Sally...",
+   "year": 1989,
+   "releaseDate": "1989-07-21",
+   "runtime": 96,
+   "genres": [
+    "Comedy",
+    "Romance",
+    "Drama"
+   ],
+   "keywords": [
+    "new york city",
+    "friendship",
+    "husband wife relationship",
+    "orgasm",
+    "restaurant",
+    "platonic love",
+    "diner",
+    "central park",
+    "central park",
+    "new york city"
+   ],
+   "overview": "During their travel from Chicago to New York, Harry and Sally debate whether or not sex ruins a friendship between a man and a woman. Eleven years later, and they're still no closer to finding the answer.",
+   "tagline": "Can two friends sleep together and still love each other in the morning?",
+   "voteAverage": 7.4,
+   "voteCount": 3655,
+   "audienceScore": 7.7,
+   "popularity": 27,
+   "posterPath": "/3wkbKeowUp1Zpkw1KkBqMWbt0P9.jpg",
+   "backdropPath": "/kMeDACpkeCBYhWnkrdQvgCsOIgG.jpg",
+   "originalLanguage": "en",
+   "spokenLanguages": [
+    "english"
+   ],
+   "director": "Rob Reiner",
+   "directors": [
+    "Rob Reiner"
+   ],
+   "cast": [
+    "Meg Ryan",
+    "Billy Crystal",
+    "Bruno Kirby",
+    "Carrie Fisher",
+    "Steven Ford",
+    "Lisa Jane Persky",
+    "Michelle Nicastro",
+    "Gretchen Palmer"
+   ],
+   "writers": [
+    "Nora Ephron"
+   ],
+   "contentRating": null,
+   "trailerKey": "",
+   "providers": {
+    "US": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "GB": [
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "CA": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Netflix"
+     }
+    ],
+    "AU": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Apple TV+"
+     }
+    ],
+    "DE": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "FR": [
+     {
+      "name": "Max"
+     },
+     {
+      "name": "Prime Video"
+     },
+     {
+      "name": "Apple TV+"
+     }
+    ],
+    "IN": [
+     {
+      "name": "Apple TV+"
+     },
+     {
+      "name": "Prime Video"
+     }
+    ],
+    "JP": [
+     {
+      "name": "Netflix"
+     },
+     {
+      "name": "Apple TV+"
+     }
+    ],
+    "BR": [
+     {
+      "name": "Max"
+     },
+     {
+      "name": "Netflix"
      },
      {
       "name": "Apple TV+"

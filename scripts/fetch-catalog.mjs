@@ -15,8 +15,8 @@ const CURATED_TITLES = [
   'Marriage Story', 'Her', 'Hereditary', 'Midsommar', 'Zodiac', 'Gone Girl', 'The Notebook', 'Paddington 2',
   'The Mitchells vs. the Machines', 'Wolfwalkers', 'The Worst Person in the World', 'Little Miss Sunshine',
   'Lost in Translation', 'The Silence of the Lambs', 'No Country for Old Men', 'There Will Be Blood',
-  'The Social Network', 'The Departed', 'Inglourious Basterds', 'Once Upon a Time in Hollywood',
-  '12 Angry Men', 'Rear Window', 'Vertigo', 'Casablanca', 'When Harry Met Sally', 'Notting Hill',
+  'The Social Network', 'The Departed', 'Inglourious Basterds', 'Once Upon a Time… in Hollywood',
+  '12 Angry Men', 'Rear Window', 'Vertigo', 'Casablanca', 'When Harry Met Sally...', 'Notting Hill',
   'Call Me by Your Name', 'Pan\'s Labyrinth', 'Coraline', 'Soul', 'Encanto', 'The Batman', 'Poor Things',
   'The Holdovers', 'The Sixth Sense', 'The Usual Suspects', 'Ex Machina', 'Tenet', 'Dunkirk',
   'How to Train Your Dragon', 'Kung Fu Panda', 'Weathering with You', 'Suzume', 'Jujutsu Kaisen 0',
@@ -74,10 +74,27 @@ async function fetchQuery(q) {
     dataset: DATASET, config: 'default', split: 'train',
     where: q.where, orderby: q.order, limit: String(q.limit), offset: '0',
   });
-  const res = await fetch(`${ENDPOINT}?${params}`);
-  if (!res.ok) throw new Error(`Dataset query failed (${res.status}): ${await res.text()}`);
-  const json = await res.json();
-  return (json.rows || []).map((r) => r.row);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(`${ENDPOINT}?${params}`);
+    if (res.status === 503 || res.status === 429) {
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+      continue;
+    }
+    if (!res.ok) throw new Error(`Dataset query failed (${res.status}): ${await res.text()}`);
+    const json = await res.json();
+    return (json.rows || []).map((r) => r.row);
+  }
+  throw new Error(`Dataset query failed after retries: ${q.where}`);
+}
+
+// Recent releases can have low or zero TMDB votes in the mirror but plenty of IMDb votes.
+function effectiveVotes(row) {
+  return Math.max(Number(row.vote_count) || 0, Number(row.numVotes) || 0);
+}
+
+function hasReliableVotes(row) {
+  const rating = Number(row.vote_average) > 0 ? Number(row.vote_average) : Number(row.averageRating) || 0;
+  return effectiveVotes(row) > 200 && rating > 0;
 }
 
 function hash(str) {
@@ -124,6 +141,8 @@ function normalize(raw) {
   if (!raw.runtime || raw.runtime < 55 || raw.runtime > 260) return null;
   if (raw.adult) return null;
   const lang = raw.original_language || 'en';
+  const voteCount = Number(raw.vote_count) > 0 ? Number(raw.vote_count) : Number(raw.numVotes) || 0;
+  const voteAverage = Number(raw.vote_average) > 0 ? Number(raw.vote_average) : Number(raw.averageRating) || 0;
   const movie = {
     id: `tmdb-${raw.id}`,
     tmdbId: raw.id,
@@ -136,8 +155,8 @@ function normalize(raw) {
     keywords: splitList(raw.keywords).slice(0, 28),
     overview: raw.overview,
     tagline: raw.tagline || '',
-    voteAverage: Math.round((raw.vote_average || 0) * 10) / 10,
-    voteCount: raw.vote_count || 0,
+    voteAverage: Math.round(voteAverage * 10) / 10,
+    voteCount,
     audienceScore: raw.averageRating || null,
     popularity: Math.round((raw.popularity || 0) * 10) / 10,
     posterPath: raw.poster_path,
@@ -158,19 +177,17 @@ function normalize(raw) {
 
 const rawById = new Map();
 for (const q of QUERIES) {
-  try {
-    const rows = await fetchQuery(q);
-    console.log(`Query returned ${rows.length}: ${q.where}`);
-    for (const row of rows) if (!rawById.has(row.id)) rawById.set(row.id, row);
-  } catch (error) {
-    console.error(String(error));
-  }
+  const rows = await fetchQuery(q);
+  console.log(`Query returned ${rows.length}: ${q.where}`);
+  for (const row of rows) if (!rawById.has(row.id)) rawById.set(row.id, row);
 }
 
 for (const title of CURATED_TITLES) {
-  if ([...rawById.values()].some((row) => row.title === title && row.vote_count > 200)) continue;
+  if ([...rawById.values()].some((row) => row.title === title && hasReliableVotes(row))) continue;
   const rows = await fetchCurated(title);
-  const best = rows.filter((row) => row.vote_count > 200).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0];
+  const best = rows
+    .filter((row) => row.title === title && hasReliableVotes(row))
+    .sort((a, b) => effectiveVotes(b) - effectiveVotes(a))[0];
   if (best) rawById.set(best.id, best);
   else console.warn(`Curated title not found: ${title}`);
   await new Promise((resolve) => setTimeout(resolve, 120));

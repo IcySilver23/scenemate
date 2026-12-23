@@ -11,6 +11,9 @@ const CACHE_PREFIX = 'scenemate.moviecache.v3.';
 const DETAIL_TTL = 1000 * 60 * 60 * 24;
 const PROVIDER_TTL = 1000 * 60 * 60 * 24 * 7;
 const MOVIE_PROVIDER_TTL = 1000 * 60 * 60 * 12;
+// Keep the browser cache well inside the localStorage quota; entries are removed by expiry first.
+const MAX_CACHE_ENTRIES = 160;
+const MAX_CACHE_CHARS = 1_500_000;
 
 const GENRE_BY_ID: Record<number, string> = {
   28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary',
@@ -79,24 +82,75 @@ export function setMovieSourceForTests(mode: MovieSourceMode | null): void {
 
 function readCache<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(CACHE_PREFIX + key);
+    const fullKey = CACHE_PREFIX + key;
+    const raw = localStorage.getItem(fullKey);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { expires: number; value: T };
-    if (parsed.expires < Date.now()) {
-      localStorage.removeItem(CACHE_PREFIX + key);
+    const parsed = JSON.parse(raw) as { expires?: unknown; value?: T };
+    if (!parsed || typeof parsed.expires !== 'number' || parsed.expires <= Date.now() || !('value' in parsed)) {
+      localStorage.removeItem(fullKey);
       return null;
     }
-    return parsed.value;
+    return parsed.value as T;
   } catch {
     return null;
   }
 }
 
-function writeCache<T>(key: string, value: T, ttl: number): void {
+/** Removes expired cache entries, then the entries closest to expiry until the limits fit. */
+function pruneCache(protectKey: string | null = null, maxEntries = MAX_CACHE_ENTRIES, maxChars = MAX_CACHE_CHARS): void {
   try {
-    localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ expires: Date.now() + ttl, value }));
+    if (typeof localStorage === 'undefined' || typeof localStorage.length !== 'number' || typeof localStorage.key !== 'function') return;
+    const now = Date.now();
+    const entries: { key: string; expires: number; chars: number }[] = [];
+    let totalChars = 0;
+    for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+      const fullKey = localStorage.key(i);
+      if (!fullKey || !fullKey.startsWith(CACHE_PREFIX)) continue;
+      const raw = localStorage.getItem(fullKey);
+      if (raw === null) continue;
+      let expires = 0;
+      try {
+        const parsed = JSON.parse(raw) as { expires?: unknown };
+        if (typeof parsed?.expires === 'number') expires = parsed.expires;
+      } catch {
+        expires = 0;
+      }
+      if (expires <= now) {
+        localStorage.removeItem(fullKey);
+        continue;
+      }
+      entries.push({ key: fullKey, expires, chars: raw.length });
+      totalChars += raw.length;
+    }
+    entries.sort((a, b) => a.expires - b.expires);
+    let remaining = entries.length;
+    for (const entry of entries) {
+      if (remaining <= maxEntries && totalChars <= maxChars) break;
+      if (entry.key === protectKey) continue;
+      localStorage.removeItem(entry.key);
+      remaining -= 1;
+      totalChars -= entry.chars;
+    }
   } catch {
-    // Storage may be full or blocked. The app still works without the cache.
+    // Storage may be blocked or unavailable. The app still works without the cache.
+  }
+}
+
+function writeCache<T>(key: string, value: T, ttl: number): void {
+  const fullKey = CACHE_PREFIX + key;
+  const raw = JSON.stringify({ expires: Date.now() + ttl, value });
+  try {
+    pruneCache(fullKey);
+    localStorage.setItem(fullKey, raw);
+    pruneCache(fullKey);
+  } catch {
+    // Quota may be full from other browser data; free older cache entries and retry once.
+    pruneCache(fullKey, Math.floor(MAX_CACHE_ENTRIES / 2), Math.floor(MAX_CACHE_CHARS / 2));
+    try {
+      localStorage.setItem(fullKey, raw);
+    } catch {
+      // Storage may be full or blocked. The app still works without the cache.
+    }
   }
 }
 

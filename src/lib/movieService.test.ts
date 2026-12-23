@@ -112,4 +112,43 @@ describe('fetchLiveMovie backfill', () => {
     await fetchLiveMovie('tmdb-603', 'US');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('prunes expired and oldest browser cache entries and keeps the new entry', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://example.test' } });
+    const prefix = 'scenemate.moviecache.v3.';
+    const now = Date.now();
+    localStorage.setItem(prefix + 'expired:US', JSON.stringify({ expires: now - 1000, value: completeMovie }));
+    localStorage.setItem(prefix + 'invalid:US', 'not-json');
+    for (let i = 0; i < 165; i += 1) {
+      localStorage.setItem(prefix + `old:${i}:US`, JSON.stringify({ expires: now + 60_000 + i, value: completeMovie }));
+    }
+
+    const details = {
+      id: 604,
+      title: 'Pruning Test',
+      release_date: '2020-01-01',
+      runtime: 100,
+      genres: [{ id: 18, name: 'Drama' }],
+      overview: 'A real overview long enough to store in the live movie cache.',
+      credits: { crew: [{ job: 'Director', name: 'A Director' }], cast: [{ name: 'An Actor' }] },
+      videos: { results: [] },
+      release_dates: { results: [] },
+      'watch/providers': { results: {} },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(details), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const movie = await fetchLiveMovie('tmdb-604', 'US');
+    expect(movie.title).toBe('Pruning Test');
+    expect(localStorage.getItem(prefix + 'expired:US')).toBeNull();
+    expect(localStorage.getItem(prefix + 'invalid:US')).toBeNull();
+    expect(localStorage.getItem(prefix + 'old:0:US')).toBeNull();
+    expect(localStorage.getItem(prefix + 'movie:604:US')).not.toBeNull();
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+    expect(keys.length).toBeLessThanOrEqual(160);
+  });
 });

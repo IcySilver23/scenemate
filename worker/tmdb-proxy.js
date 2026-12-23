@@ -24,9 +24,20 @@ const ALLOWED_TMDB = [
   /^watch\/providers\/movie$/,
 ];
 const CACHE_SECONDS = 60 * 60 * 6;
+const CACHE_TTL_RULES = [
+  // Stable reference data changes rarely; keep it at the edge longer.
+  [/^(configuration|genre\/movie\/list|watch\/providers\/movie)$/, 60 * 60 * 24],
+  // Film, collection and person details change slowly. Watch providers, lists, discover and search use 6 hours.
+  [/^(movie\/\d+|collection\/\d+|person\/\d+(\/(movie_credits|combined_credits|external_ids))?)$/, 60 * 60 * 12],
+];
 
 export function isAllowedTmdbPath(path) {
   return ALLOWED_TMDB.some((rule) => rule.test(path));
+}
+
+export function cacheSecondsForPath(path) {
+  for (const [rule, seconds] of CACHE_TTL_RULES) if (rule.test(path)) return seconds;
+  return CACHE_SECONDS;
 }
 
 function corsHeaders(request, env) {
@@ -71,9 +82,11 @@ export default {
     }
 
     const target = new URL(`${TMDB_BASE}/${path}`);
-    incoming.searchParams.forEach((value, key) => {
-      if (key !== 'api_key') target.searchParams.set(key, value);
-    });
+    // Sort query parameters so the same request always maps to one edge cache entry.
+    [...incoming.searchParams.entries()]
+      .filter(([key]) => key !== 'api_key')
+      .sort(([aKey, aValue], [bKey, bValue]) => aKey.localeCompare(bKey) || aValue.localeCompare(bValue))
+      .forEach(([key, value]) => target.searchParams.append(key, value));
 
     // Cache upstream responses at the edge to stay well inside the free daily request limit.
     const cache = caches.default;
@@ -95,7 +108,7 @@ export default {
       const body = await upstream.text();
       const headers = new Headers({
         'Content-Type': 'application/json',
-        'Cache-Control': upstream.ok ? `public, max-age=${CACHE_SECONDS}` : 'no-store',
+        'Cache-Control': upstream.ok ? `public, max-age=${cacheSecondsForPath(path)}` : 'no-store',
         ...cors,
       });
       const response = new Response(body, { status: upstream.status, headers });

@@ -5,7 +5,7 @@ This is the build order for SceneMate after the first working version. Work from
 **Size guide:** S = a few hours, M = 1–2 days, L = 3–5 days.
 
 **Current baseline**
-- Local demo mode works with 433 real films and two demo accounts. The app is live on GitHub Pages at `https://IcySilver23.github.io/scenemate/`.
+- Local demo mode works with 437 real films and two demo accounts. The app is live on GitHub Pages at `https://IcySilver23.github.io/scenemate/`.
 - Eight required flows are built, including the same-device night (lobby, phone passing, undo, reveal, two confirmations).
 - Live TMDB works through the deployed Cloudflare Worker (live mode is active when `VITE_TMDB_PROXY_URL` is set). The Supabase project and schema are live. The live two-device night passed in two isolated Chrome profiles on one computer (not two physical devices): invite/join, ready, swipe sync, disconnect/reconnect, strong-match reveal, confirm and reload. First live run found a Supabase UUID error for session IDs; fixed in commit `adeeca2`.
 - Letterboxd import is built on Onboarding and Profile. It was checked in the browser in demo mode and in live TMDB mode (Profile, apply, undo, ambiguous picks). Matching has 21 unit tests.
@@ -48,7 +48,7 @@ The online features are mostly written. This phase proves them with free service
 
 ## Phase 1 — Add every movie (P0)
 
-Today only 433 films are bundled for demo mode. Live mode should make the whole TMDB catalog available.
+Today only 437 films are bundled for demo mode. Live mode should make the whole TMDB catalog available.
 
 - [x] **Make live TMDB the default when the Worker URL is set.** Keep the bundled catalog as the offline/demo fallback. (S) Verified in the browser: when `VITE_TMDB_PROXY_URL` is set, the app detects live mode through `/configuration` and fetches TMDB lists from the Worker.
 - [x] **Expand the Worker proxy allowlist** for all needed TMDB reads: full search pages, discover with filters and sorting, collections, person credits, similar and recommended films, external IDs. (M) Done and deployed (commit `2f218cf`, Worker version `60249855-fc55-4bab-952a-0557bad520ce`). Added `collection/:id`, `person/:id`, `person/:id/movie_credits`, `combined_credits`, `external_ids`, `movie/:id/similar`, `recommendations`, `external_ids`, and `find/:external_id` to the Worker, Vercel and local dev proxies. Live Worker checks passed for all new routes with the correct CORS origin; `movie/603/credits` still returns `400`.
@@ -56,7 +56,7 @@ Today only 433 films are bundled for demo mode. Live mode should make the whole 
 - [ ] **Cache movie details and lists** in browser storage with a short time limit, cache posters/backdrops through the service worker, and cache common TMDB responses in the Worker. This keeps usage inside the free Worker daily limit. (M)
 - [x] **Fix missing or thin metadata.** Backfill runtime, genres, overview, certification, director, cast and providers when a live result is opened. Hide or block films that cannot be scored honestly. (M) Done (commit `2f218cf`). `fetchLiveMovie` refetches full TMDB details when cached metadata is thin (runtime, genres, overview, directors, cast, certification or provider data missing), and candidate generation already drops films without runtime, poster/backdrop or genres. Live check: a thin `tmdb-603` cache entry refetched from the Worker and then showed and stored runtime, rating `R`, director, cast and providers; reload used the enriched cache without another detail request.
 - [ ] **Add missing curated demo films** (for example *Poor Things* and *The Holdovers*) by refreshing the catalog script, or retire the fixed demo list once live mode is default. (S)
-- [x] **Shrink the app download.** Split routes and the catalog into lazy-loaded chunks so the first load does not ship all 433 films and every page. (M) Done. All pages load lazily with a boot splash fallback, and the 433-film catalog is a separate lazy chunk loaded only in demo mode or after sign-in. The landing hero uses 6 fixed poster records. The service worker precaches only the entry script and caches lazy chunks on demand. Build: main JS fell from about 1.8 MB to 730 KB, the catalog is a separate 737 KB chunk, and page chunks are 4–41 KB. Local live-mode guest landing loaded only the Landing chunk and did not request the catalog.
+- [x] **Shrink the app download.** Split routes and the catalog into lazy-loaded chunks so the first load does not ship all 433 films and every page. (M) Done. All pages load lazily with a boot splash fallback, and the 437-film catalog is a separate lazy chunk loaded only in demo mode or after sign-in. The landing hero uses 6 fixed poster records. The service worker precaches only the entry script and caches lazy chunks on demand. Build: main JS fell from about 1.8 MB to 730 KB, the catalog is a separate 744 KB chunk, and page chunks are 4–41 KB. Local live-mode guest landing loaded only the Landing chunk and did not request the catalog.
 - [ ] **Test with odd cases.** Very old films, very new releases, documentaries, anime, non-English titles, films with no providers, films with no runtime. (S)
 
 **Finish line:** Any film in TMDB can be searched, opened, added to a watchlist, swiped, revealed, rated and seen in history. New releases appear without rebuilding the app. The demo fallback still works offline.
