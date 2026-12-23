@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createLocalBackend } from './localBackend';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from './demoSeed';
 import { defaultFilters } from './constants';
+import { loadSeedCatalog } from './seedCatalog';
 import type { MovieSession } from '../types';
+
+await loadSeedCatalog();
 
 class MemoryStorage implements Storage {
   private data = new Map<string, string>();

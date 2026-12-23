@@ -8,7 +8,7 @@ import { isCloudConfigured } from '../lib/supabase';
 import { createSupabaseBackend } from '../lib/supabaseBackend';
 import { createLocalBackend } from '../lib/localBackend';
 import { makeSessionId, type DataBackend, type SignUpResult } from '../lib/backend';
-import { detectMovieSource, getSeedMovieMap, type MovieSourceMode } from '../lib/movieService';
+import { detectMovieSource, getSeedMovieMap, loadSeedCatalog, type MovieSourceMode } from '../lib/movieService';
 import {
   applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
 } from '../lib/preferences';
@@ -38,6 +38,7 @@ interface AppContextValue {
   backendMode: 'demo' | 'cloud';
   movieSource: MovieSourceMode;
   movieSourceReady: boolean;
+  seedCatalogReady: boolean;
   booting: boolean;
   passwordRecovery: boolean;
   user: AuthUser | null;
@@ -93,8 +94,6 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const seedMap = getSeedMovieMap();
-
 export function AppProvider({ children }: { children: ReactNode }) {
   const backendRef = useRef<DataBackend | null>(null);
   if (!backendRef.current) backendRef.current = isCloudConfigured ? createSupabaseBackend() : createLocalBackend();
@@ -102,6 +101,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [movieSource, setMovieSource] = useState<MovieSourceMode>('demo');
   const [movieSourceReady, setMovieSourceReady] = useState(false);
+  const [seedMap, setSeedMap] = useState<MovieMap>({});
+  const [seedCatalogReady, setSeedCatalogReady] = useState(false);
   const [booting, setBooting] = useState(true);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -196,16 +197,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [backend, notify, setCoupleBoth, setPartnerBoth, setProfileBoth]);
 
+  const loadCatalog = useCallback(async () => {
+    await loadSeedCatalog();
+    setSeedMap(getSeedMovieMap());
+    setSeedCatalogReady(true);
+  }, []);
+
   const adoptAuthUser = useCallback((next: AuthUser | null) => {
     if (!next) {
       clearAuthState();
       return;
     }
+    if (!seedCatalogReady) void loadCatalog().catch((error) => console.error('Seed catalog load failed', error));
     const changed = userRef.current?.id !== next.id;
     userRef.current = next;
     setUser(next);
     if (changed) void refreshUserData(next.id);
-  }, [clearAuthState, refreshUserData]);
+  }, [clearAuthState, refreshUserData, loadCatalog, seedCatalogReady]);
 
   // Boot: detect movie source and restore the signed-in user.
   useEffect(() => {
@@ -216,11 +224,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         detectMovieSource(),
         (async () => {
           try {
+            if (backend.mode === 'demo') await loadCatalog();
             const existing = await backend.init();
             if (!alive) return;
             if (existing) {
               userRef.current = existing;
               setUser(existing);
+              await loadCatalog();
               await refreshUserData(existing.id);
             }
           } catch (error) {
@@ -704,12 +714,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
   }, [backend, enqueue, setProfileBoth]);
 
-  const engineCatalog = useMemo<MovieMap>(() => ({ ...seedMap, ...knownMovies }), [knownMovies]);
+  const engineCatalog = useMemo<MovieMap>(() => ({ ...seedMap, ...knownMovies }), [seedMap, knownMovies]);
 
   const value = useMemo<AppContextValue>(() => ({
     backendMode: backend.mode,
     movieSource,
     movieSourceReady,
+    seedCatalogReady,
     booting,
     passwordRecovery,
     user,
@@ -757,7 +768,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toggleDislike,
     setWatched,
   }), [
-    backend.mode, movieSource, movieSourceReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
+    backend.mode, movieSource, movieSourceReady, seedCatalogReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
     notifications, notify, dismissNotification, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, createSession, updateSession, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,

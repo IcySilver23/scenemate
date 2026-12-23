@@ -1,17 +1,10 @@
-import catalogJson from '../data/catalog.json';
 import type { Movie, NightFilters, Provider } from '../types';
 import { normalizeTitle } from './letterboxd';
+import { getSeedMovieMap, getSeedMovies } from './seedCatalog';
+
+export { getSeedMovieMap, getSeedMovies, isSeedCatalogLoaded, loadSeedCatalog, seedCatalogAttribution } from './seedCatalog';
 
 export type MovieSourceMode = 'live' | 'demo';
-
-interface CatalogFile {
-  generatedAt: string;
-  attribution: string;
-  movies: Movie[];
-}
-
-const catalogFile = catalogJson as CatalogFile;
-export const seedCatalogAttribution = catalogFile.attribution;
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 const CACHE_PREFIX = 'scenemate.moviecache.v3.';
@@ -53,14 +46,6 @@ export function backdropUrl(movie: Movie, size: 'w780' | 'w1280' | 'original' = 
 
 export function providerLogoUrl(provider: Provider): string {
   return provider.logoPath ? imageUrl(provider.logoPath, 'w92') : '';
-}
-
-export function getSeedMovies(): Movie[] {
-  return catalogFile.movies;
-}
-
-export function getSeedMovieMap(): Record<string, Movie> {
-  return Object.fromEntries(catalogFile.movies.map((m) => [m.id, m]));
 }
 
 export function instantSource(): MovieSourceMode {
@@ -571,7 +556,7 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
 
 export async function getMovieById(id: string, mode: MovieSourceMode, region: string): Promise<Movie> {
   if (mode === 'demo') {
-    const found = catalogFile.movies.find((m) => m.id === id);
+    const found = getSeedMovies().find((m) => m.id === id);
     if (!found) throw new Error('This film is not in the demo catalog. Add a TMDB key to load live movie data.');
     return found;
   }

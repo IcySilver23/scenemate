@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Couple, MovieSession, SwipeRecord, UserProfile } from '../types';
 import { DEFAULT_WEIGHTS, defaultFilters, emptyTaste } from './constants';
 import { buildDemoSeed } from './demoSeed';
-import { getSeedMovies, getSeedMovieMap } from './movieService';
+import { getSeedMovies, getSeedMovieMap, loadSeedCatalog } from './movieService';
 import {
   buildFilterContext, effectiveWeights, evaluateCompletion, passesHardFilters, remainingForUser, rankMovies,
 } from './recommendation';
 import type { MovieMap, RankParams } from './recommendation';
 
+await loadSeedCatalog();
 const movies = getSeedMovies();
 const catalog: MovieMap = getSeedMovieMap();
 const seed = buildDemoSeed();

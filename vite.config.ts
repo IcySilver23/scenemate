@@ -141,9 +141,25 @@ export default defineConfig(({ mode }) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          // Precache only the entry script; lazy page chunks and the seed catalog stay on demand.
+          manifestTransforms: [
+            (entries) => ({
+              manifest: entries.filter((entry) => !entry.url.endsWith('.js') || /(^|\/)(assets\/index-[^/]+|registerSW)\.js$/.test(entry.url)),
+              warnings: [],
+            }),
+          ],
           navigateFallback: `${base}index.html`,
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.js$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-js-v1',
+                expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
             {
               urlPattern: /^https:\/\/image\.tmdb\.org\/t\/p\/.*/i,
               handler: 'CacheFirst',

@@ -1,11 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, HeartHandshake, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 import { ErrorBanner, Spinner } from '../components/Ui';
-import { getSeedMovies, imageUrl } from '../lib/movieService';
+import { imageUrl } from '../lib/movieService';
 
 function takeRedirect(): string | null {
   try {
@@ -17,13 +17,25 @@ function takeRedirect(): string | null {
   }
 }
 
+interface HeroMovie {
+  title: string;
+  year: number;
+  genres: string[];
+  posterPath: string;
+  backdropPath?: string;
+}
+
+const HERO_POSTERS: HeroMovie[] = [
+  { title: 'Inception', year: 2010, genres: ['Action', 'Science Fiction', 'Adventure'], posterPath: '/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg', backdropPath: '/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg' },
+  { title: 'Eternal Sunshine of the Spotless Mind', year: 2004, genres: ['Science Fiction', 'Drama', 'Romance'], posterPath: '/5MwkWH9tYHv3mV9OdYTMR5qreIz.jpg', backdropPath: '/jz9Kep0xWjiA6QDHSsd43ASxNfj.jpg' },
+  { title: 'Parasite', year: 2019, genres: ['Comedy', 'Thriller', 'Drama'], posterPath: '/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg', backdropPath: '/hiKmpZMGZsrkA3cdce8a7Dpos1j.jpg' },
+  { title: 'Spirited Away', year: 2001, genres: ['Animation', 'Family', 'Fantasy'], posterPath: '/39wmItIWsg5sZMyRUHLkWBcuVCM.jpg', backdropPath: '/Ab8mkHmkYADjU7wQiOkia9BzGvS.jpg' },
+  { title: 'La La Land', year: 2016, genres: ['Comedy', 'Drama', 'Romance', 'Music'], posterPath: '/uDO8zWDhfWwoFdKS4fzkUJt0Rf0.jpg', backdropPath: '/qJeU7KM4nT2C1WpOrwPcSDGFUWE.jpg' },
+  { title: 'Arrival', year: 2016, genres: ['Drama', 'Science Fiction', 'Mystery'], posterPath: '/x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg', backdropPath: '/5B14ls1dftgOyTSRdzV9EPCa5pR.jpg' },
+];
+
 function HeroPosters() {
-  const movies = useMemo(() => {
-    const all = getSeedMovies();
-    const titles = ['Inception', 'Eternal Sunshine of the Spotless Mind', 'Parasite', 'Spirited Away', 'La La Land', 'Arrival'];
-    return titles.map((t) => all.find((m) => m.title === t)).filter(Boolean) as ReturnType<typeof getSeedMovies>;
-  }, []);
-  const [a, b, c] = movies;
+  const [a, b, c] = HERO_POSTERS;
   if (!a || !b || !c) return null;
   return (
     <div className="relative mx-auto h-[430px] w-full max-w-[520px] select-none sm:h-[520px] lg:h-[590px]" aria-hidden="true">

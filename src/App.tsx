@@ -1,25 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useApp } from './context/AppContext';
 import { cancelDissolve, dissolve } from './lib/dissolve';
 import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts } from './components/Layout';
 import { LogoMark } from './components/Logo';
 import { Spinner } from './components/Ui';
-import { LandingPage } from './pages/Landing';
-import { OnboardingPage } from './pages/Onboarding';
-import { HomePage } from './pages/Home';
-import { DiscoverPage } from './pages/Discover';
-import { MovieDetailsPage } from './pages/MovieDetails';
-import { WatchlistPage } from './pages/Watchlist';
-import { HistoryPage } from './pages/History';
-import { CouplePage } from './pages/Couple';
-import { ProfilePage } from './pages/Profile';
-import { NightSetupPage } from './pages/NightSetup';
-import { NightLobbyPage } from './pages/NightLobby';
-import { SwipePage } from './pages/Swipe';
-import { RevealPage } from './pages/Reveal';
-import { ResetPasswordPage } from './pages/ResetPassword';
+
+const LandingPage = lazy(() => import('./pages/Landing').then((m) => ({ default: m.LandingPage })));
+const OnboardingPage = lazy(() => import('./pages/Onboarding').then((m) => ({ default: m.OnboardingPage })));
+const HomePage = lazy(() => import('./pages/Home').then((m) => ({ default: m.HomePage })));
+const DiscoverPage = lazy(() => import('./pages/Discover').then((m) => ({ default: m.DiscoverPage })));
+const MovieDetailsPage = lazy(() => import('./pages/MovieDetails').then((m) => ({ default: m.MovieDetailsPage })));
+const WatchlistPage = lazy(() => import('./pages/Watchlist').then((m) => ({ default: m.WatchlistPage })));
+const HistoryPage = lazy(() => import('./pages/History').then((m) => ({ default: m.HistoryPage })));
+const CouplePage = lazy(() => import('./pages/Couple').then((m) => ({ default: m.CouplePage })));
+const ProfilePage = lazy(() => import('./pages/Profile').then((m) => ({ default: m.ProfilePage })));
+const NightSetupPage = lazy(() => import('./pages/NightSetup').then((m) => ({ default: m.NightSetupPage })));
+const NightLobbyPage = lazy(() => import('./pages/NightLobby').then((m) => ({ default: m.NightLobbyPage })));
+const SwipePage = lazy(() => import('./pages/Swipe').then((m) => ({ default: m.SwipePage })));
+const RevealPage = lazy(() => import('./pages/Reveal').then((m) => ({ default: m.RevealPage })));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPasswordPage })));
 
 function BootSplash() {
   return (
@@ -35,7 +36,7 @@ function BootSplash() {
  * (with the home page as its index) to signed-in users.
  */
 function RootGate() {
-  const { booting, user } = useApp();
+  const { booting, user, seedCatalogReady } = useApp();
   const location = useLocation();
   const [readyUser, setReadyUser] = useState(user);
   const prevUser = useRef(user);
@@ -61,7 +62,7 @@ function RootGate() {
     setReadyUser(user);
   }, [user, booting, location.pathname]);
 
-  if (booting) return <BootSplash />;
+  if (booting || (user && !seedCatalogReady)) return <BootSplash />;
   if (!user) {
     if (location.pathname !== '/') {
       try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
@@ -83,7 +84,8 @@ export default function App() {
   return (
     <BrowserRouter basename={routerBase}>
       <Toasts />
-      <Routes>
+      <Suspense fallback={<BootSplash />}>
+        <Routes>
         <Route element={<RootGate />}>
           <Route index element={<HomePage />} />
           <Route path="discover" element={<DiscoverPage />} />
@@ -105,7 +107,8 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

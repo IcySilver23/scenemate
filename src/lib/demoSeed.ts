@@ -1,6 +1,6 @@
-import catalogJson from '../data/catalog.json';
-import type { Couple, JointWatch, Movie, MovieSession, SwipeRecord, TasteProfile, UserProfile, NightFilters } from '../types';
+import type { Couple, JointWatch, MovieSession, SwipeRecord, TasteProfile, UserProfile, NightFilters } from '../types';
 import { defaultFilters, emptyTaste, normalizeTaste } from './constants';
+import { getSeedMovies } from './seedCatalog';
 
 export const DEMO_SEED_VERSION = 3;
 export const DEMO_ACCOUNTS = {
@@ -9,21 +9,6 @@ export const DEMO_ACCOUNTS = {
 };
 export const DEMO_PASSWORD = 'scenemate-demo';
 export const DEMO_COUPLE_ID = 'demo-couple-001';
-
-const seedMovies = (catalogJson as { movies: Movie[] }).movies;
-
-function idsByTitles(titles: string[]): string[] {
-  const out: string[] = [];
-  for (const title of titles) {
-    const match = seedMovies.find((m) => m.title.toLowerCase() === title.toLowerCase());
-    if (match && !out.includes(match.id)) out.push(match.id);
-  }
-  return out;
-}
-
-function id(title: string): string {
-  return idsByTitles([title])[0] || '';
-}
 
 function tasteFrom(partial: Partial<TasteProfile>): TasteProfile {
   return normalizeTaste({ ...emptyTaste(), ...partial });
@@ -37,6 +22,16 @@ export interface DemoSeedResult {
 }
 
 export function buildDemoSeed(): DemoSeedResult {
+  const seedMovies = getSeedMovies();
+  const idsByTitles = (titles: string[]): string[] => {
+    const out: string[] = [];
+    for (const title of titles) {
+      const match = seedMovies.find((m) => m.title.toLowerCase() === title.toLowerCase());
+      if (match && !out.includes(match.id)) out.push(match.id);
+    }
+    return out;
+  };
+  const id = (title: string): string => idsByTitles([title])[0] || '';
   const now = Date.now();
   const day = 24 * 60 * 60 * 1000;
   const alexFavorites = ['Inception', 'Interstellar', 'Parasite', 'Blade Runner 2049', 'The Dark Knight', 'Everything Everywhere All at Once'];

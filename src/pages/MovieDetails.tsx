@@ -12,7 +12,7 @@ import { TrailerModal } from '../components/MovieBits';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Spinner } from '../components/Ui';
 import type { Movie } from '../types';
-import { getMovieById, getSeedMovieMap, refreshMovieProviders } from '../lib/movieService';
+import { getMovieById, refreshMovieProviders } from '../lib/movieService';
 import { cosine, getMovieFeatures } from '../lib/features';
 import { buildUserModel, fitUser } from '../lib/recommendation';
 import { appUrl, formatLongDate, formatRuntime, formatShortDate, percentage, safeWatchUrl } from '../lib/format';
@@ -25,7 +25,7 @@ export function MovieDetailsPage() {
     profile, partner, couple, engineCatalog, movieSource, region, rememberMovie,
     toggleWatchlist, toggleFavorite, toggleDislike, setWatched, rateMovie, notify,
   } = useApp();
-  const [movie, setMovie] = useState<Movie | null>(() => (id ? engineCatalog[id] || getSeedMovieMap()[id] || null : null));
+  const [movie, setMovie] = useState<Movie | null>(() => (id ? engineCatalog[id] || null : null));
   const [loading, setLoading] = useState(!movie);
   const [error, setError] = useState('');
   const [trailerOpen, setTrailerOpen] = useState(false);
@@ -36,7 +36,7 @@ export function MovieDetailsPage() {
   const load = useCallback(async () => {
     if (!id) return;
     setError('');
-    const cached = engineCatalog[id] || getSeedMovieMap()[id] || null;
+    const cached = engineCatalog[id] || null;
     if (movieSource === 'demo') {
       if (cached) { setMovie(cached); setLoading(false); return; }
       try {
@@ -74,7 +74,7 @@ export function MovieDetailsPage() {
   }, [id, movieSource, region, rememberMovie]);
 
   useEffect(() => {
-    setMovie(id ? engineCatalog[id] || getSeedMovieMap()[id] || null : null);
+    setMovie(id ? engineCatalog[id] || null : null);
     setLoading(true);
     void load();
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
