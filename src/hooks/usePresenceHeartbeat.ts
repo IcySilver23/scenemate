@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRESENCE_FRESH_MS, PRESENCE_HEARTBEAT_MS } from '../lib/presence';
+import { isOnlineNow } from '../lib/offline';
 import type { MovieSession } from '../types';
 
 interface UsePresenceHeartbeatOptions {
@@ -37,7 +38,7 @@ export function usePresenceHeartbeat(options: UsePresenceHeartbeatOptions): void
       const cur = latest.current;
       const userId = cur.userId;
       const sessionId = cur.sessionId;
-      if (!userId || !sessionId || !cur.active || cur.blocked?.() || inFlight.current) return;
+      if (!userId || !sessionId || !cur.active || cur.blocked?.() || inFlight.current || !isOnlineNow()) return;
       const mine = cur.session?.participants?.[userId];
       if (!mine) return;
       if (Date.now() - mine.lastSeenAt < PRESENCE_FRESH_MS) return;
@@ -58,11 +59,13 @@ export function usePresenceHeartbeat(options: UsePresenceHeartbeatOptions): void
     touch();
     const onVisible = () => { if (document.visibilityState === 'visible') touch(); };
     window.addEventListener('focus', onVisible);
+    window.addEventListener('online', onVisible);
     document.addEventListener('visibilitychange', onVisible);
     const interval = window.setInterval(touch, PRESENCE_HEARTBEAT_MS);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [options.sessionId, options.userId, sessionKey, options.active]);

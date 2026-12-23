@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, HeartHandshake, Link2, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { ErrorBanner, Spinner } from '../components/Ui';
 import { captureNextParam, inviteDestinationLabel, peekRedirect, takeRedirect } from '../lib/authRedirect';
 import { imageUrl } from '../lib/movieService';
@@ -181,6 +182,7 @@ export function LandingPage() {
           <Logo />
           <span className="badge badge-amber hidden sm:inline-flex">{backendMode === 'demo' ? 'Local demo mode' : 'Cloud sync enabled'}</span>
         </header>
+        <OfflineBanner className="mt-4" />
 
         <main className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-14 lg:py-8">
           <div className="max-w-[590px]">

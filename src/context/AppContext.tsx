@@ -15,6 +15,7 @@ import {
 import type { MovieMap } from '../lib/recommendation';
 import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
 import { withPresenceSeenAt } from '../lib/presence';
+import { clearOfflineSnapshot, isOnlineNow, readOfflineSnapshot, saveOfflineSnapshot } from '../lib/offline';
 import { browserTimeZone, normalizeTimeZone } from '../lib/schedule';
 
 interface SwipeInput {
@@ -158,6 +159,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearAuthState = useCallback(() => {
+    const previousId = userRef.current?.id;
+    if (previousId) clearOfflineSnapshot(previousId);
     userRef.current = null;
     setPasswordRecovery(false);
     setUser(null);
@@ -194,21 +197,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCoupleBoth(c);
         setPartnerBoth(null);
         setSessions(list);
+        let otherPartner: UserProfile | null = null;
         if (c && c.memberIds.length === 2) {
           const otherId = c.memberIds.find((id) => id !== userId);
           if (otherId) {
             try {
-              const other = await backend.getProfile(otherId);
-              if (userRef.current?.id === userId) setPartnerBoth(other);
+              otherPartner = await backend.getProfile(otherId);
+              if (userRef.current?.id === userId) setPartnerBoth(otherPartner);
             } catch {
+              otherPartner = null;
               if (userRef.current?.id === userId) setPartnerBoth(null);
             }
           }
         }
+        if (userRef.current?.id === userId && backend.mode === 'cloud') {
+          saveOfflineSnapshot(userId, { profile: p, couple: c, partner: otherPartner, sessions: list });
+        }
       });
       await writeChain.current;
     } catch (error) {
-      if (userRef.current?.id === userId) notify(error instanceof Error ? error.message : 'Could not refresh your data.', 'error');
+      if (userRef.current?.id !== userId) return;
+      if (!isOnlineNow()) {
+        const snapshot = readOfflineSnapshot(userId);
+        if (snapshot) {
+          setProfileBoth(snapshot.profile);
+          setCoupleBoth(snapshot.couple);
+          setPartnerBoth(snapshot.partner);
+          setSessions(snapshot.sessions);
+          return;
+        }
+      }
+      notify(error instanceof Error ? error.message : 'Could not refresh your data.', 'error');
     }
   }, [backend, notify, setCoupleBoth, setPartnerBoth, setProfileBoth]);
 
@@ -266,10 +285,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Refresh on focus and on a short interval so partner joins appear even without an open room.
   useEffect(() => {
     if (!user) return;
-    const onFocus = () => { if (document.visibilityState === 'visible' && userRef.current) void refreshUserData(userRef.current.id); };
-    const onVisible = () => { if (document.visibilityState === 'visible' && userRef.current) void refreshUserData(userRef.current.id); };
+    const onFocus = () => { if (document.visibilityState === 'visible' && userRef.current && isOnlineNow()) void refreshUserData(userRef.current.id); };
+    const onVisible = () => { if (document.visibilityState === 'visible' && userRef.current && isOnlineNow()) void refreshUserData(userRef.current.id); };
+    const onReconnect = () => { if (userRef.current) void refreshUserData(userRef.current.id); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onReconnect);
     const interval = window.setInterval(onFocus, 15000);
     let unsubscribeBackend: (() => void) | undefined;
     if (backend.mode === 'demo') {
@@ -282,6 +303,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onReconnect);
       window.clearInterval(interval);
       unsubscribeBackend?.();
     };

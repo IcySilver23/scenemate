@@ -6,6 +6,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { rememberRedirect } from '../lib/authRedirect';
 import { Logo, LogoMark } from './Logo';
+import { OfflineBanner } from './OfflineBanner';
 import { Avatar, Spinner } from './Ui';
 
 const NAV_ITEMS = [
@@ -144,6 +145,7 @@ export function MainLayout() {
       </header>
 
       <div className="lg:pl-[248px]">
+        <OfflineBanner className="mx-4 mt-3 sm:mx-6 lg:mx-10" />
         <main className="min-h-[100dvh] pb-24 lg:pb-0">
           <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}>
             <Outlet />
@@ -196,6 +198,7 @@ export function FocusLayout() {
           <NavLink to="/" className="btn btn-ghost btn-sm hidden sm:inline-flex">Home</NavLink>
         </div>
       </header>
+      <OfflineBanner className="mx-4 mt-3 md:mx-7" />
       <Outlet />
     </div>
   );

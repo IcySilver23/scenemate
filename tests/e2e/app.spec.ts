@@ -390,6 +390,30 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByRole('button', { name: 'Remove Arrival from your watchlist' })).toBeVisible();
   });
 
+  test('shows a clear offline state and keeps cached pages working', async ({ page, context }) => {
+    await enterDemoCouple(page);
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await nav.getByRole('link', { name: 'Discover' }).click();
+    await expect(page).toHaveURL(/\/discover$/);
+    await expect(page.getByRole('heading', { name: 'Find something worth staying up for.' })).toBeVisible();
+    await nav.getByRole('link', { name: 'Home', exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    const banner = page.getByRole('status').filter({ hasText: /You.re offline/i });
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('Cached pages still work.');
+
+    await nav.getByRole('link', { name: 'Discover' }).click();
+    await expect(page).toHaveURL(/\/discover$/);
+    await expect(page.getByRole('heading', { name: 'Find something worth staying up for.' })).toBeVisible();
+
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(banner).toHaveCount(0);
+  });
+
   test('add a film to the watchlist and save a rating', async ({ page }) => {
     const email = uniqueEmail('watchlist');
     await signUp(page, 'Riley Watch', email);
