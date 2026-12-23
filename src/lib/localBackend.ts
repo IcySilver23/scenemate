@@ -70,7 +70,7 @@ async function hashPassword(email: string, password: string): Promise<string> {
 
 function toPublicAccount(account: LocalAccount): UserProfile {
   const { passwordHash: _hash, isDemo: _demo, ...profile } = account;
-  return clone(profile);
+  return { ...clone(profile), evaluationConsent: Boolean(profile.evaluationConsent) };
 }
 
 function toAuthUser(account: LocalAccount): AuthUser {
@@ -213,7 +213,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       const now = new Date().toISOString();
       const account: LocalAccount = {
         id, email: cleanEmail, displayName: displayName.trim(), createdAt: now,
-        onboardingComplete: false, region: 'US', taste: normalizeTaste({}),
+        onboardingComplete: false, region: 'US', evaluationConsent: false, taste: normalizeTaste({}),
         passwordHash: await hashPassword(cleanEmail, password),
       };
       db.accounts[id] = account;
@@ -291,6 +291,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       if (patch.onboardingComplete !== undefined) account.onboardingComplete = patch.onboardingComplete;
       if (patch.region !== undefined) account.region = patch.region;
       if (patch.email !== undefined) account.email = normalizeEmail(patch.email);
+      if (patch.evaluationConsent !== undefined) account.evaluationConsent = Boolean(patch.evaluationConsent);
       if (patch.taste !== undefined) account.taste = normalizeTaste(patch.taste);
       db.accounts[userId] = account;
       writeDb(db);
@@ -522,7 +523,9 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       const session = db.sessions[sessionId];
       if (!session) throw new Error('Movie night not found.');
       if (session.memberIds.includes(userId)) {
+        const before = session.swipes.length;
         session.swipes = session.swipes.filter((s) => !(s.userId === userId && s.movieId === movieId));
+        if (session.swipes.length < before) session.undoCount = (session.undoCount || 0) + 1;
         if (session.status === 'ready' || session.status === 'needs_choice') session.status = 'swiping';
         session.updatedAt = new Date().toISOString();
         db.sessions[sessionId] = session;

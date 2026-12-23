@@ -273,6 +273,8 @@ describe('intelligent completion', () => {
     expect(decision.status).toBe('ready');
     expect(decision.result!.swipesA).toBe(12);
     expect(decision.result!.swipesB).toBe(12);
+    expect(decision.result!.topPickId).toBe(decision.result!.movieId);
+    expect(typeof decision.result!.fairnessPenalty).toBe('number');
     expect(decision.result!.reasons.length).toBeGreaterThan(0);
   });
 

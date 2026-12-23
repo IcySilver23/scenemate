@@ -47,6 +47,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 | `npm run typecheck` | TypeScript check without emitting |
 | `npm test` | Vitest suite (recommendation engine, filters, completion, preferences, mood parser, local backend, Letterboxd import and more) |
 | `npm run test:e2e` | Playwright browser tests in local demo mode (starts its own Vite server on port 4399) |
+| `npm run evaluation:report` | Compute recommendation quality metrics from consented evaluation logs (input JSON or Supabase service role) |
 | `npm run catalog` | Rebuild `src/data/catalog.json` from the public movie metadata mirror |
 | `npm run icons` | Regenerate the PWA PNG icons with `sharp` |
 
@@ -76,6 +77,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 - Shared watchlist and ratings update in real time: Supabase Realtime sends profile and couple row changes, and the app refreshes the partner's watchlist, ratings and shared history without a manual reload.
 - Optional notifications: turn them on in Profile to get a notification when a partner connects with your invite, invites you to or joins a room, starts a night, or confirms a film. Browser notifications work while SceneMate is open. With cloud accounts, Web Push also delivers notifications through the service worker when SceneMate is closed or in the background. The switch asks for browser permission and saves a push subscription for the signed-in user.
 - Privacy and data controls: Profile exports your account data, explains what is stored in this browser and in the cloud, clears local browser data, and deletes your cloud account.
+- Evaluation logs: Profile has an off-by-default "Share anonymous session logs" switch. When both partners opt in, finished nights keep an anonymous snapshot (no names, emails, room code or user IDs) for measuring top-pick like rate, both-like rate, mutual-match rate, undo rate, time to pick and fairness penalty. Turn it off to remove logs from your sessions.
 - Legal and trust pages: public Terms of use, Privacy policy, Cookies and storage notice, TMDB attribution and Contact pages, with links in the landing footer, signed-in app footer and Profile Privacy & data dialog.
 - Accessibility: a skip link jumps to main content, page changes move focus to main content, dialogs trap focus and return it to the trigger, star ratings support arrow keys plus Home and End, controls have labels and visible focus rings, text and form borders meet contrast targets, and reduced motion is respected.
 - Offline state: a clear banner appears when the browser goes offline. Cached pages stay usable, background refreshes wait for a connection, and the last loaded cloud data is saved so cached pages can render after an offline reload. Solo and two-device cloud swipes made offline are queued locally and synced in order after reconnect; each queued swipe is checked against the fresh room first, and stale or unsafe swipes are dropped. Same-device swipes and swipes made for a partner need a connection and are not queued.
@@ -286,6 +288,23 @@ Your connected partner can read your profile and taste data and shared couple da
 ### Export, clear and delete
 - **Export my data** in Profile downloads a JSON file (format version 2) with your account, profile and taste data, partner name/ID, couple data, movie nights, push notification devices, notification preference and pending offline swipes. Partner taste data is not included.
 - **Clear browser data** in the Privacy & data dialog removes local personal data on this device. For cloud accounts it clears offline copies, pending offline swipes, notification setup and its cloud push row, streaming-service choices, the Letterboxd undo snapshot, local error reports and movie caches. Your cloud account stays. For local demo mode it erases all demo accounts and data and signs you out.
+
+### Evaluation report
+
+Evaluation logs stay off until both members of a room (or the solo member) turn on **Share anonymous session logs** in Profile. The app saves a snapshot when a night reaches a pick and updates it on confirmation; reopening the deck clears it. Turning the switch off removes evaluation logs from that user's sessions. `src/lib/evaluation.ts` builds the logs and computes the report, and `scripts/evaluation-report.mjs` is the command-line reader:
+
+```bash
+# From a downloaded Profile > Export my data JSON (demo or cloud)
+npm run evaluation:report -- --input scenemate-data-2026-12-23.json
+
+# From Supabase with the service role key (consented logs only)
+SUPABASE_URL=https://your-project.supabase.co SUPABASE_SERVICE_ROLE_KEY=... npm run evaluation:report
+
+# Also write a JSON snapshot or print JSON
+npm run evaluation:report -- --input export.json --out snapshot.json --json
+```
+
+The report measures top-pick like rate (chosen engine top pick rated 4+ by at least one partner), both-like rate (picked film rated 4+ by both partners), mutual-match rate (two-person nights with a shared like/super like), undo rate (undos / final swipes + undos), median and mean time to pick, average fairness penalty, and a strong-pick vs close-call breakdown. The live SceneMate Supabase project has the evaluation columns and updated `session_remove_swipe` RPC from `supabase/schema.sql`; new projects should run that schema first. A live check with two temporary accounts verified the report against a real consented session, then deleted the test data.
 - **Sign out** removes personal local data for that user, including offline copies, pending swipes, notification setup, service choices, the Letterboxd undo snapshot and local error reports.
 - **Error reports:** in cloud mode the app may send a short sanitized error report (source, message, route shape, stack and a few status fields; no email, tokens or passwords) to the Cloudflare Worker log. Demo mode keeps reports only in this browser (newest 20). Error reports never include partner or taste data.
 - **Delete account** in Account & security permanently removes your Supabase Auth account, profile and taste data, sessions, invite codes, shared couple row and push subscriptions. Your partner keeps their own account, but shared lists and history are deleted. The browser clears local data for that user too.

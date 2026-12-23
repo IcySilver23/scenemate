@@ -49,7 +49,7 @@ function toggle<T>(list: T[], value: T): T[] {
 
 export function ProfilePage() {
   const {
-    profile, partner, couple, user, region, updateProfile, saveTaste, signOut, signOutAll, updatePassword, updateEmail, deleteAccount, exportMyData,
+    profile, partner, couple, user, region, updateProfile, setEvaluationConsent, saveTaste, signOut, signOutAll, updatePassword, updateEmail, deleteAccount, exportMyData,
     backendMode, notify, movieSource, enablePushNotifications, disablePushNotifications, clearBrowserData,
   } = useApp();
   const navigate = useNavigate();
@@ -76,6 +76,8 @@ export function ProfilePage() {
   const [notificationError, setNotificationError] = useState('');
   const [pushActive, setPushActive] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [evaluationConsentBusy, setEvaluationConsentBusy] = useState(false);
+  const [evaluationConsentError, setEvaluationConsentError] = useState('');
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
   const [clearError, setClearError] = useState('');
@@ -293,6 +295,23 @@ export function ProfilePage() {
       setClearError(error instanceof Error ? error.message : 'Could not clear browser data.');
     } finally {
       setClearBusy(false);
+    }
+  }
+
+  async function handleToggleEvaluationConsent() {
+    if (!profile || evaluationConsentBusy) return;
+    setEvaluationConsentBusy(true);
+    setEvaluationConsentError('');
+    const next = !profile.evaluationConsent;
+    try {
+      await setEvaluationConsent(next);
+      notify(next
+        ? 'Anonymous session logs are on. Future nights are logged when both partners agree.'
+        : 'Anonymous session logs are off. Evaluation logs were removed from your sessions.', 'info');
+    } catch (error) {
+      setEvaluationConsentError(error instanceof Error ? error.message : 'Could not update the evaluation setting.');
+    } finally {
+      setEvaluationConsentBusy(false);
     }
   }
 
@@ -609,6 +628,25 @@ export function ProfilePage() {
             </div>
 
             <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-4">
+              <p className="eyebrow">Evaluation</p>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(profile.evaluationConsent)}
+                onClick={() => void handleToggleEvaluationConsent()}
+                disabled={evaluationConsentBusy}
+                className="btn btn-secondary btn-sm w-full justify-between"
+              >
+                <span className="flex items-center gap-2">{evaluationConsentBusy ? <Spinner className="h-3.5 w-3.5" /> : <Sparkles size={14} />} Share anonymous session logs</span>
+                <span className={profile.evaluationConsent ? 'text-mint' : 'text-faint'}>{profile.evaluationConsent ? 'On' : 'Off'}</span>
+              </button>
+              <p className="text-[11px] leading-relaxed text-faint">
+                When you and your partner both turn this on, SceneMate saves an anonymous summary of finished movie nights: film choices, swipe decisions, confidence, timing and undo counts. We use it to measure top-pick and mutual-match rates and to tune weights. It has no names, emails or partner names. Turn it off to stop logging and remove logs from your sessions.
+              </p>
+              {evaluationConsentError && <p className="text-[11px] leading-relaxed text-red-300">{evaluationConsentError}</p>}
+            </div>
+
+            <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-4">
               <p className="eyebrow">Your data</p>
               {exportError && <ErrorBanner message={exportError} />}
               <button type="button" onClick={() => void handleExportData()} disabled={exportBusy} className="btn btn-ghost btn-sm w-full">
@@ -862,7 +900,8 @@ export function ProfilePage() {
                 <li>Account email and sign-in data in Supabase Auth. Supabase handles your password; SceneMate never stores it.</li>
                 <li>Your profile: display name, email, region, time zone, taste profile, ratings, favorites, dislikes, watchlist and watched films.</li>
                 <li>Couple data: shared watchlist, joint watched history, successful picks and member IDs.</li>
-                <li>Movie nights: filters, mood notes, swipes, results, confirmations and schedule times.</li>
+                <li>Movie nights: filters, mood notes, swipes, results, confirmations and schedule times. If you and your partner both opt in, a session also keeps an anonymous evaluation log with film choices, swipe decisions, confidence, timing and undo counts.</li>
+                <li>Your evaluation consent choice in Profile.</li>
                 <li>Short-lived invite codes and push subscriptions for devices where notifications are on (device endpoint, browser encryption keys and timestamps).</li>
               </ul>
               <p className="mt-3 text-[11px] leading-relaxed text-faint">Your connected partner can read your profile and taste data and shared couple data. Other users cannot. The push sender uses the service role only on the server to deliver notifications. In cloud mode, sanitized error reports without emails, tokens or passwords may be sent to the Cloudflare Worker log.</p>
@@ -870,7 +909,7 @@ export function ProfilePage() {
           ) : (
             <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
               <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">In local demo mode</h3>
-              <p className="mt-2 text-[12px] leading-relaxed text-muted">There is no cloud account. Demo accounts (with password hashes), tastes, couple data, movie nights and error reports stay in this browser only. Nothing is sent to Supabase or the error-report endpoint.</p>
+              <p className="mt-2 text-[12px] leading-relaxed text-muted">There is no cloud account. Demo accounts (with password hashes), tastes, couple data, movie nights and error reports stay in this browser only. Anonymous evaluation logs, when both partners opt in, stay in this browser too. Nothing is sent to Supabase or the error-report endpoint.</p>
             </section>
           )}
 

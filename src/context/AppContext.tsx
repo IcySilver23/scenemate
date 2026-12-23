@@ -13,6 +13,8 @@ import {
   applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
 } from '../lib/preferences';
 import type { MovieMap } from '../lib/recommendation';
+import { effectiveWeights } from '../lib/weights';
+import { buildEvaluationLog, type EvaluationLog } from '../lib/evaluation';
 import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
 import { withPresenceSeenAt } from '../lib/presence';
 import { isOnlineNow, readOfflineSnapshot, saveOfflineSnapshot } from '../lib/offline';
@@ -80,6 +82,7 @@ interface AppContextValue {
   enterDemoCouple(): Promise<void>;
   refresh(): Promise<void>;
   updateProfile(patch: Partial<UserProfile>): Promise<void>;
+  setEvaluationConsent(enabled: boolean): Promise<void>;
   saveTaste(taste: TasteProfile, onboardingComplete?: boolean): Promise<void>;
   setRegion(region: string): Promise<void>;
   rememberMovie(movie: Movie): void;
@@ -544,6 +547,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [backend, enqueue, refreshUserData, setProfileBoth]);
 
+  // Turning consent off removes evaluation snapshots from this user's sessions.
+  const setEvaluationConsent = useCallback(async (enabled: boolean) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    await updateProfile({ evaluationConsent: enabled });
+    if (!enabled) {
+      const logged = sessionsRef.current.filter((s) => s.evaluationLog && s.memberIds.includes(curUser.id));
+      for (const session of logged) {
+        const saved = await backend.updateSession(session.id, { evaluationLog: undefined });
+        setSessions((prev) => prev.map((item) => (item.id === session.id ? saved : item)));
+      }
+    }
+  }, [backend, updateProfile]);
+
   const saveTaste = useCallback(async (taste: TasteProfile, onboardingComplete?: boolean) => {
     const cur = profileRef.current;
     if (!cur) throw new Error('Sign in first.');
@@ -646,12 +664,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return saved;
   }, [backend, sendPush]);
 
+  const evaluationPatch = useCallback((session: MovieSession): Pick<Partial<MovieSession>, 'evaluationLog'> => {
+    const memberIds = session.memberIds || [];
+    if (!memberIds.length || memberIds.length > 2) return {};
+    const me = profileRef.current;
+    const partnerProfile = partnerRef.current;
+    const allConsented = memberIds.every((id) => {
+      if (id === me?.id) return Boolean(me.evaluationConsent);
+      if (id === partnerProfile?.id) return Boolean(partnerProfile.evaluationConsent);
+      return false;
+    });
+    if (!allConsented) return {};
+    if (!session.result && !session.selectedMovieId) return {};
+    if (!['ready', 'revealed', 'confirmed', 'needs_choice'].includes(session.status)) return {};
+    const log: EvaluationLog = buildEvaluationLog(session, effectiveWeights(session));
+    return { evaluationLog: log };
+  }, []);
+
   const updateSession = useCallback(async (id: string, patch: Partial<MovieSession>) => {
     let previous = sessionsRef.current.find((s) => s.id === id);
     if (!previous && backend.mode === 'cloud' && patch.status === 'swiping') {
       try { previous = (await backend.getSession(id)) || undefined; } catch { previous = undefined; }
     }
-    const saved = await backend.updateSession(id, patch);
+    const cleanPatch = { ...patch };
+    // A reopened deck starts a new evaluation snapshot.
+    if (cleanPatch.status === 'swiping' && !('evaluationLog' in cleanPatch)) cleanPatch.evaluationLog = undefined;
+    const saved = await backend.updateSession(id, cleanPatch);
     setSessions((prev) => {
       const exists = prev.some((s) => s.id === id);
       const next = exists ? prev.map((s) => (s.id === id ? saved : s)) : [saved, ...prev];
@@ -872,6 +910,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       status: allConfirmed ? 'confirmed' : 'revealed',
     };
     if (selected !== fresh.selectedMovieId) patch.result = fresh.result ? { ...fresh.result, movieId: selected } : fresh.result;
+    Object.assign(patch, evaluationPatch({ ...fresh, ...patch }));
     const newlyConfirmed = !(fresh.confirmations || []).includes(confirmer);
     const saved = await backend.updateSession(sessionId, patch);
     setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
@@ -879,7 +918,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sendPush({ event: 'confirmation', sessionId });
     }
     return saved;
-  }, [backend, sendPush]);
+  }, [backend, evaluationPatch, sendPush]);
 
   const chooseMovie = useCallback(async (sessionId: string, movieId: string) => {
     const fresh = await backend.getSession(sessionId);
@@ -890,16 +929,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       status: 'revealed',
     };
     if (fresh.result) patch.result = { ...fresh.result, movieId };
+    Object.assign(patch, evaluationPatch({ ...fresh, ...patch }));
     const saved = await backend.updateSession(sessionId, patch);
     setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
     return saved;
-  }, [backend]);
+  }, [backend, evaluationPatch]);
 
   const resetSessionToSwiping = useCallback(async (sessionId: string) => {
     const fresh = await backend.getSession(sessionId);
     const saved = await backend.updateSession(sessionId, {
       status: 'swiping', confirmations: [], result: undefined, selectedMovieId: undefined, alternatives: undefined, shortlist: undefined,
-      reopenedAtSwipes: fresh?.swipes.length ?? 0,
+      reopenedAtSwipes: fresh?.swipes.length ?? 0, evaluationLog: undefined,
     });
     setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
     return saved;
@@ -910,13 +950,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!fresh) throw new Error('Movie night not found.');
     // Once a session is confirmed, a late recompute must not reopen it.
     if (fresh.status === 'confirmed' && patch.status !== 'confirmed') return fresh;
-    const saved = await backend.updateSession(sessionId, patch);
+    const nextPatch = { ...patch, ...evaluationPatch({ ...fresh, ...patch }) };
+    const saved = await backend.updateSession(sessionId, nextPatch);
     if (saved.status === 'confirmed') {
       // No automatic taste updates here; ratings handle the feedback loop.
     }
     setSessions((prev) => prev.map((s) => (s.id === sessionId ? saved : s)));
     return saved;
-  }, [backend]);
+  }, [backend, evaluationPatch]);
 
   const markWatched = useCallback(async (movieId: string, sessionId?: string) => {
     const cur = profileRef.current;
@@ -1052,6 +1093,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     enterDemoCouple,
     refresh,
     updateProfile,
+    setEvaluationConsent,
     saveTaste,
     setRegion,
     rememberMovie,
@@ -1079,7 +1121,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setWatched,
   }), [
     backend.mode, movieSource, movieSourceReady, seedCatalogReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
-    notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
+    notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile, setEvaluationConsent,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
     rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,

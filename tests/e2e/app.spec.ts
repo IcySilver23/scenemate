@@ -768,4 +768,149 @@ test.describe('SceneMate browser flows', () => {
     expect(saveBox).not.toBeNull();
     expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(viewport!.height + 1);
   });
+
+  test('does not save an evaluation log when only one partner has opted in', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/profile');
+    const alexSwitch = page.getByRole('switch', { name: /Share anonymous session logs/ });
+    await expect(alexSwitch).toHaveAttribute('aria-checked', 'false');
+    await alexSwitch.click();
+    await expect(alexSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Same device/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const sessionId = new URL(page.url()).pathname.split('/')[2];
+    await page.getByRole('button', { name: 'Start swiping together' }).click();
+    await expect(page).toHaveURL(/\/swipe$/);
+
+    await expect(page.getByText(/Alex.s turn/)).toBeVisible();
+    await swipeInterested(page);
+    await page.getByRole('button', { name: /Pass device to Sam/ }).click();
+    await expect(page.getByText(/Sam.s turn/)).toBeVisible();
+    await swipeInterested(page);
+
+    await page.getByRole('button', { name: /Decide now/ }).click();
+    await expect(page).toHaveURL(/\/reveal$/);
+    await dismissRevealCurtain(page);
+    await page.getByRole('button', { name: /Let.s watch it/ }).click();
+    await expect(page.getByRole('button', { name: /Sam, let.s watch it/ })).toBeVisible();
+    await page.getByRole('button', { name: /Sam, let.s watch it/ }).click();
+    await expect(page.getByText('Confirmed for tonight')).toBeVisible();
+
+    const state = await page.evaluate((id) => {
+      const raw = localStorage.getItem('scenemate.demo.db.v1');
+      const db = raw ? JSON.parse(raw) : null;
+      const session = db?.sessions?.[id];
+      return {
+        alexConsent: Boolean(db?.accounts?.['demo-user-alex']?.evaluationConsent),
+        samConsent: Boolean(db?.accounts?.['demo-user-sam']?.evaluationConsent),
+        status: session?.status,
+        hasLog: Boolean(session?.evaluationLog),
+      };
+    }, sessionId);
+
+    expect(state).toEqual({
+      alexConsent: true,
+      samConsent: false,
+      status: 'confirmed',
+      hasLog: false,
+    });
+  });
+
+  test('stores anonymous evaluation logs only with both partners opted in and removes them on opt-out', async ({ page, context }) => {
+    await enterDemoCouple(page);
+    const page2 = await context.newPage();
+    await signOut(page2);
+    await signIn(page2, 'demo.sam@scenemate.app', 'scenemate-demo');
+
+    await setDemoSessionUser(page2, 'demo-user-sam');
+    await page2.goto('/profile');
+    await expect(page2.getByRole('heading', { level: 1, name: 'Sam' })).toBeVisible();
+    const samSwitch = page2.getByRole('switch', { name: /Share anonymous session logs/ });
+    await expect(samSwitch).toHaveAttribute('aria-checked', 'false');
+    await samSwitch.click();
+    await expect(samSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await setDemoSessionUser(page, 'demo-user-alex');
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'Alex' })).toBeVisible();
+    const alexSwitch = page.getByRole('switch', { name: /Share anonymous session logs/ });
+    await expect(alexSwitch).toHaveAttribute('aria-checked', 'false');
+    await alexSwitch.click();
+    await expect(alexSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Two devices/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const sessionId = new URL(page.url()).pathname.split('/')[2];
+    const lobbyUrl = page.url();
+
+    await setDemoSessionUser(page2, 'demo-user-sam');
+    await page2.goto(lobbyUrl);
+    await expect(page2.getByRole('button', { name: /I.m ready/ })).toBeVisible();
+    await page2.getByRole('button', { name: /I.m ready/ }).click();
+    await Promise.all([
+      page.waitForURL(/\/swipe$/),
+      page2.waitForURL(/\/swipe$/),
+    ]);
+
+    // One undo by Alex must show up in the evaluation log.
+    await swipeInterested(page);
+    await page.getByRole('button', { name: 'Undo last swipe' }).click();
+    await expect(page.getByRole('button', { name: 'Undo last swipe' })).toBeDisabled();
+    await swipeInterested(page);
+    await swipeInterested(page2);
+    await page2.getByRole('button', { name: /Decide now/ }).click();
+    await Promise.all([
+      page.waitForURL(/\/reveal$/),
+      page2.waitForURL(/\/reveal$/),
+    ]);
+    await dismissRevealCurtain(page);
+    await dismissRevealCurtain(page2);
+    await page.getByRole('button', { name: /Let.s watch it/ }).click();
+    await expect(page2.getByText('Alex confirmed', { exact: true })).toBeVisible();
+    await page2.getByRole('button', { name: /Let.s watch it/ }).click();
+    await expect(page.getByText('Confirmed for tonight')).toBeVisible();
+    await expect(page2.getByText('Confirmed for tonight')).toBeVisible();
+
+    const stored = await page.evaluate((id) => {
+      const raw = localStorage.getItem('scenemate.demo.db.v1');
+      const db = raw ? JSON.parse(raw) : null;
+      const log = db?.sessions?.[id]?.evaluationLog;
+      return log ? { log, raw: JSON.stringify(log) } : null;
+    }, sessionId);
+    expect(stored).not.toBeNull();
+    expect(stored!.log).toMatchObject({
+      version: 1,
+      sessionId,
+      mode: 'couple',
+      memberCount: 2,
+      status: 'confirmed',
+      topPickChosen: true,
+      undoCount: 1,
+    });
+    expect(Array.isArray(stored!.log.swipes)).toBe(true);
+    expect(typeof stored!.log.timeToPickMs).toBe('number');
+    expect(stored!.raw).not.toContain('demo-user-alex');
+    expect(stored!.raw).not.toContain('demo-user-sam');
+    expect(stored!.raw).not.toContain('ROOM');
+
+    // Turning consent off as either partner removes the evaluation log from the room.
+    await setDemoSessionUser(page, 'demo-user-alex');
+    await page.goto('/profile');
+    const alexSwitchAfter = page.getByRole('switch', { name: /Share anonymous session logs/ });
+    await expect(alexSwitchAfter).toHaveAttribute('aria-checked', 'true');
+    await alexSwitchAfter.click();
+    await expect(alexSwitchAfter).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByText('Anonymous session logs are off.')).toBeVisible();
+
+    await expect.poll(async () => page.evaluate((id) => {
+      const raw = localStorage.getItem('scenemate.demo.db.v1');
+      const db = raw ? JSON.parse(raw) : null;
+      return Boolean(db?.sessions?.[id]?.evaluationLog);
+    }, sessionId)).toBe(false);
+  });
 });

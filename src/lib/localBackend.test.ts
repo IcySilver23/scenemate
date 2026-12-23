@@ -101,6 +101,20 @@ describe('local demo backend', () => {
     expect(reloaded.taste.watchlist).toEqual(['tmdb-1']);
   });
 
+  it('keeps evaluation consent off by default, updates it and counts undo actions', async () => {
+    const backend = createLocalBackend(new MemoryStorage());
+    const { user } = await backend.signUp('eval@example.com', 'secret1', 'Eval User');
+    expect((await backend.getProfile(user!.id)).evaluationConsent).toBe(false);
+    expect((await backend.updateProfile(user!.id, { evaluationConsent: true })).evaluationConsent).toBe(true);
+
+    const session = makeSession({ id: 'session-eval-undo', code: 'EVAL23', hostId: user!.id, memberIds: [user!.id], mode: 'solo', status: 'swiping' });
+    await backend.createSession(session);
+    await backend.addSwipe(session.id, { movieId: 'tmdb-27205', userId: user!.id, decision: 'like', at: 1000 });
+    expect((await backend.removeSwipe(session.id, user!.id, 'tmdb-27205'))?.undoCount).toBe(1);
+    expect((await backend.removeSwipe(session.id, user!.id, 'tmdb-27205'))?.undoCount).toBe(1);
+    expect((await backend.updateProfile(user!.id, { evaluationConsent: false })).evaluationConsent).toBe(false);
+  });
+
   it('synchronizes session state and swipes between two clients, with undo and deduplication', async () => {
     const storage = new MemoryStorage();
     const clientA = createLocalBackend(storage);

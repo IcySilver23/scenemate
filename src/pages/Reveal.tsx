@@ -414,7 +414,7 @@ export function RevealPage() {
     try {
       const nextFilters = { ...defaultFilters(), ...session.filters, ...changes };
       await updateSession(session.id, {
-        filters: nextFilters, status: 'swiping', result: undefined, selectedMovieId: undefined, alternatives: undefined, shortlist: undefined, confirmations: [], reopenedAtSwipes: session.swipes.length,
+        filters: nextFilters, status: 'swiping', result: undefined, selectedMovieId: undefined, alternatives: undefined, shortlist: undefined, confirmations: [], reopenedAtSwipes: session.swipes.length, evaluationLog: undefined,
       });
       navigate(`/night/${session.id}/swipe`);
     } catch (e) {

@@ -30,6 +30,7 @@ function rowToProfile(row: any): UserProfile {
     onboardingComplete: Boolean(row.onboarding_complete),
     region: row.region || 'US',
     timezone: row.timezone || undefined,
+    evaluationConsent: Boolean(row.evaluation_consent),
     taste: normalizeTaste(row.taste),
   };
 }
@@ -66,6 +67,8 @@ function rowToSession(row: any): MovieSession {
     surprise: Boolean(row.surprise),
     weights: row.weights || undefined,
     reopenedAtSwipes: row.reopened_at_swipes ?? undefined,
+    undoCount: row.undo_count ?? 0,
+    evaluationLog: row.evaluation_log || undefined,
     scheduledFor: row.scheduled_for || undefined,
     scheduledBy: row.scheduled_by || undefined,
     scheduledTimeZones: row.scheduled_time_zones || undefined,
@@ -95,6 +98,8 @@ function sessionToRow(session: MovieSession): Record<string, unknown> {
     surprise: Boolean(session.surprise),
     weights: session.weights || null,
     reopened_at_swipes: session.reopenedAtSwipes ?? null,
+    undo_count: session.undoCount ?? 0,
+    evaluation_log: session.evaluationLog || null,
     scheduled_for: session.scheduledFor || null,
     scheduled_by: session.scheduledBy || null,
     scheduled_time_zones: session.scheduledTimeZones || {},
@@ -110,13 +115,14 @@ function patchToRow(patch: Partial<MovieSession>): Record<string, unknown> {
     participants: 'participants', swipes: 'swipes', catalog: 'catalog', selectedMovieId: 'selected_movie_id',
     alternatives: 'alternatives', shortlist: 'shortlist', result: 'result', confirmations: 'confirmations',
     surprise: 'surprise', weights: 'weights', code: 'code', mode: 'mode', reopenedAtSwipes: 'reopened_at_swipes',
+    undoCount: 'undo_count', evaluationLog: 'evaluation_log',
     scheduledFor: 'scheduled_for', scheduledBy: 'scheduled_by', scheduledTimeZones: 'scheduled_time_zones',
   };
   for (const key of Object.keys(patch) as (keyof MovieSession)[]) {
     const column = map[key as string];
     if (!column) continue;
     const value = (patch as any)[key];
-    if (['catalog', 'selectedMovieId', 'result', 'weights', 'coupleId', 'scheduledFor', 'scheduledBy'].includes(key as string)) row[column] = value ?? null;
+    if (['catalog', 'selectedMovieId', 'result', 'weights', 'coupleId', 'scheduledFor', 'scheduledBy', 'evaluationLog'].includes(key as string)) row[column] = value ?? null;
     else row[column] = value;
   }
   return row;
@@ -243,6 +249,7 @@ export function createSupabaseBackend(): DataBackend {
       if (patch.onboardingComplete !== undefined) row.onboarding_complete = patch.onboardingComplete;
       if (patch.region !== undefined) row.region = patch.region;
       if (patch.timezone !== undefined) row.timezone = patch.timezone;
+      if (patch.evaluationConsent !== undefined) row.evaluation_consent = Boolean(patch.evaluationConsent);
       if (patch.taste !== undefined) row.taste = normalizeTaste(patch.taste);
       if (patch.email !== undefined) row.email = normalizeEmail(patch.email);
       const { data, error } = await sb().from('profiles').update(row).eq('id', userId).select('*').single();

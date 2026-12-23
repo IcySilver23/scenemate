@@ -26,12 +26,14 @@ create table if not exists public.profiles (
   onboarding_complete boolean not null default false,
   region text not null default 'US',
   timezone text not null default 'UTC',
+  evaluation_consent boolean not null default false,
   taste jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 alter table public.profiles add column if not exists timezone text not null default 'UTC';
+alter table public.profiles add column if not exists evaluation_consent boolean not null default false;
 
 create table if not exists public.couples (
   id uuid primary key default gen_random_uuid(),
@@ -83,6 +85,8 @@ create table if not exists public.sessions (
   surprise boolean not null default false,
   weights jsonb,
   reopened_at_swipes integer,
+  undo_count integer not null default 0,
+  evaluation_log jsonb,
   scheduled_for timestamptz,
   scheduled_by uuid references public.profiles(id) on delete set null,
   scheduled_time_zones jsonb not null default '{}'::jsonb,
@@ -93,6 +97,8 @@ create table if not exists public.sessions (
 alter table public.sessions add column if not exists scheduled_for timestamptz;
 alter table public.sessions add column if not exists scheduled_by uuid references public.profiles(id) on delete set null;
 alter table public.sessions add column if not exists scheduled_time_zones jsonb not null default '{}'::jsonb;
+alter table public.sessions add column if not exists undo_count integer not null default 0;
+alter table public.sessions add column if not exists evaluation_log jsonb;
 
 create index if not exists sessions_updated_idx on public.sessions (updated_at desc);
 create index if not exists sessions_host_idx on public.sessions (host_id);
@@ -398,6 +404,8 @@ begin
 
   update public.sessions
   set swipes = v_remaining,
+      undo_count = coalesce(undo_count, 0) + case
+        when jsonb_array_length(v_remaining) < jsonb_array_length(coalesce(v_session.swipes, '[]'::jsonb)) then 1 else 0 end,
       updated_at = now()
   where id = p_session_id;
 end;

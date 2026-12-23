@@ -1,3 +1,5 @@
+import type { EvaluationLog } from './lib/evaluation';
+
 export type Decision = 'like' | 'pass' | 'super' | 'maybe' | 'watched' | 'never' | 'save';
 export type RejectReason =
   | 'too_long'
@@ -111,6 +113,8 @@ export interface UserProfile {
   region: string;
   /** Browser IANA time zone, used to show scheduled nights in each partner's local time. */
   timezone?: string;
+  /** Opt-in consent for anonymous session evaluation logs. Defaults to false. */
+  evaluationConsent?: boolean;
   taste: TasteProfile;
 }
 
@@ -203,6 +207,10 @@ export interface CandidateScore {
 
 export interface SessionResult {
   movieId: string;
+  /** Original engine top pick. Remains set when the user chooses an alternative. */
+  topPickId?: string;
+  /** Fairness penalty applied to the original top pick. */
+  fairnessPenalty?: number;
   alternatives: string[];
   shortlist: string[];
   confidence: ConfidenceComponents;
@@ -243,6 +251,10 @@ export interface MovieSession {
   scheduledBy?: string;
   /** IANA time zone of each member when the night was scheduled. */
   scheduledTimeZones?: Record<string, string>;
+  /** Number of swipes undone in this room. Used by evaluation metrics. */
+  undoCount?: number;
+  /** Anonymous evaluation snapshot, stored only when every member has opted in. */
+  evaluationLog?: EvaluationLog;
   createdAt: string;
   updatedAt: string;
 }

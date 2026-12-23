@@ -145,13 +145,14 @@ export function PrivacyPolicyPage() {
           'Demo mode keeps accounts and personal data in this browser only.',
           'Cloud mode stores your account and movie-night data in Supabase so you and your partner can sync.',
           'Recommendations run in your browser. We do not send your taste profile to an AI service.',
+          'Anonymous session evaluation logs are saved only when you and your partner both turn them on in Profile. You can turn this off at any time, and we then remove the logs from your sessions.',
           'You can export your data, clear browser data, sign out or delete your cloud account in Profile.',
           'Cloud mode can send a short sanitized error report to the SceneMate Worker log. It has no email, tokens, passwords, query strings or route IDs.',
         ]} />
       </Section>
 
       <Section title="2. Local demo mode">
-        <p>Demo mode has no cloud account. Demo accounts (with password-like hashes), tastes, couple data, movie nights and settings stay in <code className="text-cream">localStorage</code> on this browser. Nothing is sent to Supabase or the SceneMate error-report endpoint.</p>
+        <p>Demo mode has no cloud account. Demo accounts (with password-like hashes), tastes, couple data, movie nights and settings stay in <code className="text-cream">localStorage</code> on this browser. If both demo partners turn on evaluation logs, anonymous session logs also stay in this browser only. Nothing is sent to Supabase or the SceneMate error-report endpoint.</p>
         <p>The app may still make public requests for movie configuration, artwork and live data to TMDB or the movie proxy, and service-worker caches store app files and movie images. Clear browser data in Profile or clear site data in your browser to remove local demo data.</p>
       </Section>
 
@@ -159,15 +160,15 @@ export function PrivacyPolicyPage() {
         <p>When cloud sync is enabled, Supabase stores:</p>
         <Bullets items={[
           <><strong className="text-cream">Account:</strong> email address, sign-in data and password handling. Supabase handles your password; SceneMate never stores it.</>,
-          <><strong className="text-cream">Profile:</strong> display name, email, region, time zone, taste answers, ratings, favourites, dislikes, watchlist and watched films.</>,
+          <><strong className="text-cream">Profile:</strong> display name, email, region, time zone, taste answers, ratings, favourites, dislikes, watchlist and watched films. It also stores your evaluation consent switch, which is off by default.</>,
           <><strong className="text-cream">Couple data:</strong> shared watchlist, joint watched history, successful picks and member IDs.</>,
-          <><strong className="text-cream">Movie nights:</strong> room code, filters, mood notes, swipes, results, confirmations and schedule times.</>,
+          <><strong className="text-cream">Movie nights:</strong> room code, filters, mood notes, swipes, results, confirmations, undo count, schedule times and, only when both members opt in, an anonymous evaluation log (film IDs, swipe decisions, confidence signals, weights, timing and fairness penalty; no names, emails, room code or user IDs).</>,
           <><strong className="text-cream">Invites and push:</strong> short-lived invite codes, and for devices where notifications are on, the push endpoint, browser encryption keys and timestamps.</>,
         ]} />
       </Section>
 
       <Section title="4. Browser storage on your device">
-        <p>SceneMate keeps an offline copy of your profile, partner name, couple and recent nights, plus pending offline swipes. It also stores your notification choice, streaming-service choices, your choice to hide the install banner, a 24-hour Letterboxd import undo snapshot, local error reports (newest 20, sanitized), movie caches and service-worker app files.</p>
+        <p>SceneMate keeps an offline copy of your profile, partner name, couple and recent nights, plus pending offline swipes. It also stores your notification choice, evaluation consent choice, streaming-service choices, your choice to hide the install banner, a 24-hour Letterboxd import undo snapshot, local error reports (newest 20, sanitized), movie caches and service-worker app files.</p>
         <p>Supabase stores your cloud sign-in session in browser storage so you stay signed in. See the <Link to="/storage" className="link">Cookies and storage notice</Link> for the keys, purposes and removal rules.</p>
       </Section>
 
@@ -180,6 +181,7 @@ export function PrivacyPolicyPage() {
         <Bullets items={[
           'Run SceneMate: sign you in, save your taste, sync couple data and movie nights, and show shared rooms.',
           'Make recommendations: ranking and taste models run in your browser with your profile and session data.',
+          'Evaluate recommendation quality: if you and your partner both opt in, we measure top-pick like rate, both-like rate, mutual-match rate, undo rate and time to pick from anonymous session logs, then use the aggregate numbers to tune scoring weights and the fairness penalty.',
           'Send notifications: only if you turn them on, using the browser push subscription for that device.',
           'Keep the service safe and reliable: rate limits, abuse prevention and sanitized error logs.',
           'Respond to you: answer support, privacy or legal requests that you send through the contact page.',
@@ -191,7 +193,7 @@ export function PrivacyPolicyPage() {
         <Bullets items={[
           'You can see and export your own account, profile, taste, sessions, push devices and pending offline swipes.',
           'Your connected partner can see your profile and taste data, shared couple data and shared movie nights. Partner taste data is not included in your export.',
-          'Other signed-in users cannot read your rows. Supabase row-level security limits access.',
+          'Other signed-in users cannot read your rows. Supabase row-level security limits access. The project owner uses the service role only to read consented anonymous evaluation logs and aggregate the metrics.',
           'Service providers process data to run the service: Supabase (database, auth and realtime), Cloudflare (movie proxy, rate limits and error logs), TMDB and JustWatch (movie and provider data), YouTube (trailers) and GitHub Pages (static hosting).',
           'We may disclose data if the law requires it or if needed to protect users, the service or its providers.',
         ]} />
@@ -212,7 +214,7 @@ export function PrivacyPolicyPage() {
       <Section title="9. How long data is kept">
         <Bullets items={[
           'Local browser data stays until you sign out, clear browser data, delete your account or clear site data in your browser. The Letterboxd undo snapshot expires after 24 hours. Movie caches are pruned and kept at most 7 days past freshness for downtime fallback. Local error reports are capped at 20.',
-          'Cloud account data stays while your account exists. Deleting your cloud account removes your Supabase Auth account, profile and taste data, sessions, invite codes, shared couple row and push subscriptions. Your partner keeps their own account, but shared lists and history are deleted.',
+          'Cloud account data stays while your account exists. Deleting your cloud account removes your Supabase Auth account, profile and taste data, sessions, invite codes, shared couple row and push subscriptions. Your partner keeps their own account, but shared lists and history are deleted. Turning evaluation logs off removes evaluation logs from your sessions; a new night is logged only after both partners opt in again.',
           'Push subscriptions are removed when you turn notifications off, sign out, delete your account or clear browser data.',
           'Old lobbies and unfinished movie nights expire after 7 days. Invite codes expire and are marked used after connection.',
           'Sanitized error reports sent to the Worker appear in Worker logs and are kept under Cloudflare’s log retention settings. SceneMate does not store them in its own database.',
@@ -226,6 +228,7 @@ export function PrivacyPolicyPage() {
           <>Use <strong className="text-cream">Clear browser data</strong> in the Privacy &amp; data dialog to remove local personal data and caches on this device. For cloud accounts, your cloud account stays active.</>,
           <>Use <strong className="text-cream">Delete account</strong> in Account &amp; security to permanently delete your cloud account and related data.</>,
           <>Turn browser notifications off in Profile to remove the push subscription.</>,
+          <>Turn <strong className="text-cream">Share anonymous session logs</strong> off in Profile to stop evaluation logging and remove evaluation logs from your sessions.</>,
           <>In local demo mode, use <strong className="text-cream">Clear browser data</strong> to erase all demo data.</>,
         ]} />
         <p>If you are in the EEA or UK, you may have rights to access, correct, export, delete, restrict or object to processing. You can use the Profile controls or contact us. We may need to confirm that a request relates to you before we act on it. Do not send passwords or tokens in a public request.</p>
@@ -323,7 +326,7 @@ export function StorageNoticePage() {
             <tbody className="divide-y divide-white/[0.06] text-cream/75">
               <tr>
                 <td className="px-4 py-3 font-mono text-[11.5px] text-cream/90">scenemate.demo.db.v1<br />scenemate.demo.session.v1</td>
-                <td className="px-4 py-3">Demo accounts (with password-like hashes), demo tastes, couple data, movie nights and the signed-in demo user.</td>
+                <td className="px-4 py-3">Demo accounts (with password-like hashes), demo tastes, couple data, movie nights, optional anonymous evaluation logs and the signed-in demo user.</td>
                 <td className="px-4 py-3">Clear browser data, or clear site data in your browser.</td>
               </tr>
               <tr>
