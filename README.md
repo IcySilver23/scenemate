@@ -73,6 +73,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 **Supporting behaviour**
 
 - Shared presence heartbeat (45-second online window, 12-second heartbeat, focus/visibility refresh) used by the lobby, Swipe and Reveal so partners see online/offline state without manual refreshes.
+- Shared watchlist and ratings update in real time: Supabase Realtime sends profile and couple row changes, and the app refreshes the partner's watchlist, ratings and shared history without a manual reload.
 - Offline state: a clear banner appears when the browser goes offline. Cached pages stay usable, background refreshes wait for a connection, and the last loaded cloud data is saved so cached pages can render after an offline reload. Solo and two-device cloud swipes made offline are queued locally and synced in order after reconnect; each queued swipe is checked against the fresh room first, and stale or unsafe swipes are dropped. Same-device swipes and swipes made for a partner need a connection and are not queued.
 - Optimistic preference updates with persistence and undo.
 - Post-movie ratings update the long-term taste model, disliked list / favorites, and couple "successful picks", which feeds future rankings.
@@ -266,7 +267,7 @@ npm run test:e2e
 
 Install the Playwright Chromium browser once before the first browser test run: `npx playwright install chromium`.
 
-The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has thirteen browser tests:
+The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has fourteen browser tests:
 
 - **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
 - **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
@@ -275,6 +276,7 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 - **Partner invite link:** create a partner invite link, open it signed out, sign up as a new user, finish onboarding later, return to the couple form with the code prefilled and connect.
 - **Same-device night:** choose Same device, start from the lobby, swipe as Alex, pass the device to Sam, refresh and check Sam keeps the turn, swipe, let SceneMate decide, skip the reveal curtain and complete both confirmations.
 - **Two-device night:** sign in as Alex on one page and Sam on a second page, start a two-device room, check Sam shows offline/not ready and Alex shows online/ready, mark ready, swipe on both pages, reveal and confirm from both sides with live sync. Also refreshes Alex in the lobby, Swipe and Reveal and checks ready state, saved swipe, confirmation and partner presence remain.
+- **Realtime shared watchlist and ratings:** with Alex and Sam open on two pages, Alex saves a shared watchlist film and changes a rating; Sam sees the shared film appear and the partner rating update without a reload.
 - **Scheduled night:** create a two-device room with a future date and time, check both partner time zones in the lobby, then open Home and check the next scheduled night card with both time zones.
 - **Scheduled early start:** open a scheduled room on two pages, mark ready, check both stay in the lobby after the scheduled start is blocked, then check only the host sees Start early and both pages move to Swipe after the host clicks it.
 - **Room cleanup:** host deletes an unfinished room from the lobby after confirming, and Home no longer shows it as active.
@@ -294,6 +296,7 @@ The Vitest suite covers the recommendation engine, filters, completion, preferen
 - **`src/lib/offline.test.ts`** — browser online flag, saving and reading the last cloud data snapshot for offline pages, and rejecting broken snapshots.
 - **`src/lib/offlineQueue.test.ts`** — safe offline swipe rules (own solo/two-device cloud swipes only), queue dedupe/remove/clear per user, ordered reconnect sync with taste update, dropping stale rooms, and keeping the queue on network failure.
 - **`src/context/AppContext.offline.test.tsx`** — cloud app provider queues an own swipe while offline, keeps the session and taste updated, then flushes it with taste and clears the queue on reconnect.
+- **`src/lib/supabaseBackend.realtime.test.ts`** — cloud user subscription listens to the signed-in profile, partner profile and couple row, skips duplicate partner IDs, and removes the channel on cleanup.
 - **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
 - **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
 

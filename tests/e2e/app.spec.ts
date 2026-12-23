@@ -271,6 +271,32 @@ test.describe('SceneMate browser flows', () => {
     }
   });
 
+  test('shared watchlist and partner ratings update in real time', async ({ page, context }) => {
+    await enterDemoCouple(page);
+    const page2 = await context.newPage();
+    await signOut(page2);
+    await signIn(page2, 'demo.sam@scenemate.app', 'scenemate-demo');
+
+    await page2.goto('/movie/tmdb-27205');
+    await expect(page2.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await expect(page2.getByRole('img', { name: '5 out of 5 stars' })).toBeVisible();
+    await page2.goto('/watchlist?tab=shared');
+    await expect(page2.getByRole('link', { name: /Inception \(2010\)/ })).toHaveCount(0);
+
+    await setDemoSessionUser(page, 'demo-user-alex');
+    await page.goto('/movie/tmdb-27205');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await page.getByRole('button', { name: 'Shared watchlist' }).click();
+    await expect(page.getByRole('button', { name: 'Saved for both' })).toBeVisible();
+    await expect(page2.getByRole('link', { name: /Inception \(2010\)/ }).first()).toBeVisible();
+
+    await setDemoSessionUser(page2, 'demo-user-sam');
+    await page2.goto('/movie/tmdb-27205');
+    await expect(page2.getByRole('img', { name: '5 out of 5 stars' })).toBeVisible();
+    await page.getByRole('radio', { name: '2 stars' }).click();
+    await expect(page2.getByRole('img', { name: '2 out of 5 stars' })).toBeVisible();
+  });
+
   test('schedule a movie night and show it in both time zones on Home', async ({ page }) => {
     await enterDemoCouple(page);
     await page.goto('/night/new');

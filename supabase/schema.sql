@@ -1,6 +1,6 @@
 -- SceneMate — Supabase / PostgreSQL schema
 -- Run this once in the Supabase SQL editor (or with `supabase db push`).
--- It creates tables, row-level security, realtime for sessions, profile bootstrap,
+-- It creates tables, row-level security, realtime for sessions, profiles and couples, profile bootstrap,
 -- and the security-definer RPCs used by src/lib/supabaseBackend.ts.
 --
 -- Private data model:
@@ -758,19 +758,36 @@ grant execute on function public.delete_my_account() to authenticated;
 grant execute on function public.join_couple_with_code(text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Realtime: broadcast session row changes (swipes, status, reveal, confirmations)
+-- Realtime: broadcast session changes (swipes, status, reveal, confirmations),
+-- profile taste changes (personal watchlist and ratings), and couple updates
+-- (shared watchlist, joint ratings and successful picks).
 -- ---------------------------------------------------------------------------
 
 alter table public.sessions replica identity full;
+alter table public.profiles replica identity full;
+alter table public.couples replica identity full;
 
 do $$
 begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
-     and not exists (
-       select 1 from pg_publication_tables
-       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'sessions'
-     ) then
-    alter publication supabase_realtime add table public.sessions;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'sessions'
+    ) then
+      alter publication supabase_realtime add table public.sessions;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles'
+    ) then
+      alter publication supabase_realtime add table public.profiles;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'couples'
+    ) then
+      alter publication supabase_realtime add table public.couples;
+    end if;
   end if;
 end;
 $$;

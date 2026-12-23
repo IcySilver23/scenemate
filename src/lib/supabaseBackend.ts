@@ -388,9 +388,18 @@ export function createSupabaseBackend(): DataBackend {
       return () => { void sb().removeChannel(channel); };
     },
 
-    subscribeUser() {
-      // The app refreshes couple and session lists on focus and on a short interval.
-      return () => undefined;
+    subscribeUser(userId, callback, scope) {
+      // RLS lets each member read their own profile, their partner's profile, and their couple row.
+      const channel = sb().channel(`user-${userId}-${Math.random().toString(36).slice(2)}`);
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` }, () => callback());
+      if (scope?.partnerId && scope.partnerId !== userId) {
+        channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${scope.partnerId}` }, () => callback());
+      }
+      if (scope?.coupleId) {
+        channel.on('postgres_changes', { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${scope.coupleId}` }, () => callback());
+      }
+      channel.subscribe();
+      return () => { void sb().removeChannel(channel); };
     },
   };
 

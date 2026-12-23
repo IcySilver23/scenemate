@@ -54,6 +54,7 @@ function makeBackend() {
       return profile;
     }),
     subscribeSession: vi.fn(() => () => undefined),
+    subscribeUser: vi.fn(() => () => undefined),
   };
   return backend;
 }

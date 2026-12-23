@@ -5,6 +5,11 @@ export interface SignUpResult {
   needsConfirmation: boolean;
 }
 
+export interface UserRealtimeScope {
+  coupleId?: string | null;
+  partnerId?: string | null;
+}
+
 export interface DataBackend {
   mode: 'demo' | 'cloud';
   init(): Promise<AuthUser | null>;
@@ -47,7 +52,7 @@ export interface DataBackend {
 
   subscribeSession(sessionId: string, callback: () => void): () => void;
   /** Called when couple, partner, or session lists may have changed. */
-  subscribeUser(userId: string, callback: () => void): () => void;
+  subscribeUser(userId: string, callback: () => void, scope?: UserRealtimeScope): () => void;
 }
 
 export function makeId(prefix = ''): string {

@@ -351,22 +351,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onReconnect);
     const interval = window.setInterval(onFocus, 15000);
-    let unsubscribeBackend: (() => void) | undefined;
-    if (backend.mode === 'demo') {
-      let timer: number | undefined;
-      unsubscribeBackend = backend.subscribeUser(user.id, () => {
-        window.clearTimeout(timer);
-        timer = window.setTimeout(() => { if (userRef.current) void refreshUserData(userRef.current.id); }, 180);
-      });
-    }
     return () => {
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onReconnect);
       window.clearInterval(interval);
-      unsubscribeBackend?.();
     };
   }, [user, backend, refreshUserData, flushQueuedOfflineSwipes]);
+
+  // Realtime updates for shared watchlist and partner ratings. Demo uses BroadcastChannel; cloud uses Supabase Realtime.
+  useEffect(() => {
+    if (!user) return;
+    let timer: number | undefined;
+    const unsubscribe = backend.subscribeUser(user.id, () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (userRef.current && isOnlineNow()) void refreshUserData(userRef.current.id);
+      }, 180);
+    }, { coupleId: couple?.id ?? null, partnerId: partner?.id ?? null });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [user, backend, couple?.id, partner?.id, refreshUserData]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const auth = await backend.signIn(email, password);
