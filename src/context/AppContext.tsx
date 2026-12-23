@@ -71,6 +71,7 @@ interface AppContextValue {
 
   createInviteCode(): Promise<string>;
   joinCouple(code: string): Promise<Couple>;
+  joinSessionByInvite(sessionId: string): Promise<MovieSession>;
   leaveCouple?(): Promise<void>;
 
   createSession(input: CreateSessionInput): Promise<MovieSession>;
@@ -400,6 +401,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return result;
   }, [backend, refreshUserData]);
 
+  const joinSessionByInvite = useCallback(async (sessionId: string) => {
+    const curUser = userRef.current;
+    if (!curUser) throw new Error('Sign in first.');
+    const saved = await backend.joinSessionByInvite(sessionId, curUser.id);
+    await refreshUserData(curUser.id);
+    setSessions((prev) => [saved, ...prev.filter((s) => s.id !== saved.id)].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()));
+    return saved;
+  }, [backend, refreshUserData]);
+
   const createSession = useCallback(async (input: CreateSessionInput) => {
     const curUser = userRef.current;
     const curProfile = profileRef.current;
@@ -409,7 +419,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const memberIds = input.mode === 'solo' || !curCouple || curCouple.memberIds.length < 2
       ? [curUser.id]
       : curCouple.memberIds;
-    if (input.mode !== 'solo' && memberIds.length < 2) throw new Error('Connect your partner before starting a two-person movie night.');
+    if (input.mode === 'same_device' && memberIds.length < 2) throw new Error('Connect your partner before starting a same-device movie night.');
     const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
     const participants: MovieSession['participants'] = {};
     for (const id of memberIds) {
@@ -760,6 +770,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     rememberMovie,
     createInviteCode,
     joinCouple,
+    joinSessionByInvite,
     createSession,
     updateSession,
     touchPresence,
@@ -781,7 +792,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }), [
     backend.mode, movieSource, movieSourceReady, seedCatalogReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
     notifications, notify, dismissNotification, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile,
-    saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, createSession, updateSession, touchPresence, findSessionByCode,
+    saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
     rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,
   ]);

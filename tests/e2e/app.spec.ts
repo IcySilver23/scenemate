@@ -60,6 +60,93 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByRole('heading', { level: 1, name: /Maya & Noah/ })).toBeVisible();
   });
 
+  test('room invite link sends a signed-out partner back into the room after sign-in', async ({ page, context }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Two devices/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const lobbyPath = new URL(page.url()).pathname;
+
+    const guest = await context.newPage();
+    await signOut(guest);
+    await guest.goto(lobbyPath);
+    await expect(guest).toHaveURL(/\/$/);
+    await expect(guest.getByText('Continue to your movie night room')).toBeVisible();
+
+    await signIn(guest, 'demo.sam@scenemate.app', 'scenemate-demo');
+    await expect(guest).toHaveURL(new RegExp(`${lobbyPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    await expect(guest.getByRole('button', { name: /I.m ready/ })).toBeVisible();
+    await expect(guest.getByRole('heading', { level: 1, name: 'Alex is ready. Your turn.' })).toBeVisible();
+  });
+
+  test('partner invite link sends a new user through sign-up to the couple join form', async ({ page }) => {
+    const emailHost = uniqueEmail('harper');
+    await signUp(page, 'Harper Host', emailHost);
+    await finishOnboardingLater(page);
+    await page.goto('/couple');
+    await page.getByRole('button', { name: 'Create invite code' }).click();
+    const codeButton = page.getByRole('button', { name: 'Copy invite code' });
+    await expect(codeButton).toBeVisible();
+    const code = (await page.locator('button[aria-label="Copy invite code"] span.font-display').innerText()).trim();
+    expect(code).toMatch(/^[A-Z0-9]{6}$/);
+
+    await signOut(page);
+    await page.goto(`/couple?code=${code}`);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText('Continue to your partner invite')).toBeVisible();
+
+    await page.locator('#auth-name').fill('Riley Invited');
+    await page.locator('#auth-email').fill(uniqueEmail('riley'));
+    await page.locator('#auth-password').fill('test-password-123');
+    await page.getByRole('button', { name: 'Create my account' }).click();
+    await expect(page).toHaveURL(/\/onboarding$/);
+
+    await page.getByRole('button', { name: 'Finish later' }).click();
+    await expect(page).toHaveURL(new RegExp(`/couple\\?code=${code}$`));
+    await expect(page.locator('#partner-code')).toHaveValue(code);
+    await page.getByRole('button', { name: 'Connect with partner' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /Riley & Harper/ })).toBeVisible();
+  });
+
+  test('new user signs up from a room link, connects and enters the room', async ({ page, context }) => {
+    await signUp(page, 'Harper Host', uniqueEmail('harper'));
+    await finishOnboardingLater(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Two devices/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const lobbyPath = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { level: 1, name: 'Waiting for your partner to join.' })).toBeVisible();
+
+    const guest = await context.newPage();
+    await signOut(guest);
+    await guest.goto(lobbyPath);
+    await expect(guest).toHaveURL(/\/$/);
+    await expect(guest.getByText('Continue to your movie night room')).toBeVisible();
+
+    await guest.locator('#auth-name').fill('Riley Invited');
+    await guest.locator('#auth-email').fill(uniqueEmail('riley'));
+    await guest.locator('#auth-password').fill('test-password-123');
+    await guest.getByRole('button', { name: 'Create my account' }).click();
+    await expect(guest).toHaveURL(/\/onboarding$/);
+    await guest.getByRole('button', { name: 'Finish later' }).click();
+
+    await expect(guest).toHaveURL(new RegExp(`${lobbyPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    await expect(guest.getByRole('heading', { level: 1, name: 'Harper is ready. Your turn.' })).toBeVisible();
+    await expect(guest.getByText('Harper is online', { exact: true })).toBeVisible();
+    await expect(guest.getByText('Harper is ready', { exact: true })).toBeVisible();
+    await expect(page.getByText('Riley is online', { exact: true })).toBeVisible();
+    await expect(page.getByText('Riley is not ready', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Waiting for Riley to get ready.' })).toBeVisible();
+
+    await guest.getByRole('button', { name: /I.m ready/ }).click();
+    await Promise.all([
+      page.waitForURL(/\/swipe$/),
+      guest.waitForURL(/\/swipe$/),
+    ]);
+  });
+
   test('same-device movie night from lobby to two confirmations', async ({ page }) => {
     await enterDemoCouple(page);
     await page.goto('/night/new');

@@ -15,6 +15,7 @@ import {
   DECADES, EMOTIONS, GENRES, LANGUAGES, LANGUAGE_LABELS, LENGTH_OPTIONS, PACING_OPTIONS, REGIONS, THEMES,
 } from '../lib/constants';
 import { formatLongDate, formatShortDate } from '../lib/format';
+import { clearRedirect } from '../lib/authRedirect';
 
 interface FormState {
   displayName: string;
@@ -170,6 +171,7 @@ export function ProfilePage() {
     setSignError('');
     try {
       await signOut();
+      clearRedirect();
       navigate('/', { replace: true });
     } catch (e) {
       setSignError(e instanceof Error ? e.message : 'Could not sign out.');
@@ -183,6 +185,7 @@ export function ProfilePage() {
     setSignError('');
     try {
       await signOutAll();
+      clearRedirect();
       navigate('/', { replace: true });
     } catch (e) {
       setSignError(e instanceof Error ? e.message : 'Could not sign out of all devices.');
@@ -235,6 +238,7 @@ export function ProfilePage() {
     setSecurityBusy('delete');
     try {
       await deleteAccount();
+      clearRedirect();
       navigate('/', { replace: true });
     } catch (e) {
       setSecurityError(e instanceof Error ? e.message : 'Could not delete the account.');

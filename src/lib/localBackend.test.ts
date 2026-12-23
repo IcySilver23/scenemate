@@ -167,6 +167,32 @@ describe('local demo backend', () => {
     expect(stored?.status).toBe('revealed');
   });
 
+  it('joins a lobby room invite, connects the new user as partner and keeps the host ready', async () => {
+    const backend = createLocalBackend(new MemoryStorage());
+    const host = (await backend.signUp('host.room@example.com', 'secret-host', 'Harper Host')).user!;
+    const guest = (await backend.signUp('guest.room@example.com', 'secret-guest', 'Riley Guest')).user!;
+    const now = Date.now();
+    await backend.createSession(makeSession({
+      id: 'session-invite-join', code: 'INVITE', hostId: host.id, memberIds: [host.id], coupleId: null, status: 'lobby', mode: 'couple',
+      participants: { [host.id]: { ready: true, mood: { text: 'cozy', tags: ['cozy'] }, lastSeenAt: now } },
+    }));
+
+    const joined = await backend.joinSessionByInvite('session-invite-join', guest.id);
+    expect(joined.memberIds).toEqual([host.id, guest.id]);
+    expect(joined.coupleId).toBeTruthy();
+    expect(joined.status).toBe('lobby');
+    expect(joined.participants[host.id]).toEqual({ ready: true, mood: { text: 'cozy', tags: ['cozy'] }, lastSeenAt: now });
+    expect(joined.participants[guest.id]).toEqual({ ready: false, mood: { text: '', tags: [] }, lastSeenAt: expect.any(Number) });
+    const couple = await backend.getCoupleForUser(guest.id);
+    expect(couple?.memberIds.slice().sort()).toEqual([host.id, guest.id].sort());
+    expect((await backend.getCoupleForUser(host.id))?.id).toBe(couple?.id);
+
+    // A second new user cannot take a room that already has both partners.
+    const third = (await backend.signUp('third.room@example.com', 'secret-third', 'Third User')).user!;
+    await expect(backend.joinSessionByInvite('session-invite-join', third.id)).rejects.toThrow(/both partners/i);
+    await expect(backend.joinSessionByInvite('missing-room', guest.id)).rejects.toThrow(/not found/i);
+  });
+
   it('updates only own presence and cannot overwrite partner ready or confirmation changes', async () => {
     const storage = new MemoryStorage();
     const clientA = createLocalBackend(storage);

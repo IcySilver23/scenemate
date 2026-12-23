@@ -473,6 +473,105 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- RPC: join_session_by_invite
+-- A signed-in user opens a two-device lobby link. If the host has no partner
+-- yet, connect the caller to the host and add the caller to the lobby room in
+-- one transaction. A room that already has two members stays closed.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.join_session_by_invite(p_session_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_session public.sessions%rowtype;
+  v_couple public.couples%rowtype;
+  v_couple_id uuid;
+  v_host uuid;
+  v_member_count integer;
+begin
+  if v_uid is null then
+    raise exception 'Sign in required.';
+  end if;
+
+  select * into v_session from public.sessions where id = p_session_id for update;
+  if not found then
+    raise exception 'Movie night not found.';
+  end if;
+
+  if exists (
+    select 1 from jsonb_array_elements_text(coalesce(v_session.member_ids, '[]'::jsonb)) m(uid)
+    where m.uid = v_uid::text
+  ) then
+    return;
+  end if;
+
+  if v_session.mode <> 'couple' then
+    raise exception 'This room cannot take a new partner.';
+  end if;
+  if v_session.status <> 'lobby' then
+    raise exception 'This room is no longer open for a new partner.';
+  end if;
+
+  select count(*) into v_member_count
+  from jsonb_array_elements_text(coalesce(v_session.member_ids, '[]'::jsonb));
+  if v_member_count >= 2 then
+    raise exception 'This room already has both partners.';
+  end if;
+
+  v_host := v_session.host_id;
+  if v_uid = v_host then
+    return;
+  end if;
+
+  if exists (
+    select 1 from public.couples c
+    where (c.member_a = v_uid and c.member_b is not null) or c.member_b = v_uid
+  ) then
+    raise exception 'You already have a partner connected.';
+  end if;
+
+  -- Remove the caller's own empty pending couple and its unused invites.
+  delete from public.couples where member_a = v_uid and member_b is null;
+
+  select * into v_couple from public.couples c
+  where c.member_a = v_host or c.member_b = v_host
+  limit 1
+  for update;
+  if found then
+    if v_couple.member_b is not null then
+      raise exception 'This room already has both partners.';
+    end if;
+    update public.couples set member_b = v_uid where id = v_couple.id;
+    v_couple_id := v_couple.id;
+  else
+    insert into public.couples (member_a, member_b, created_by)
+    values (v_host, v_uid, v_host)
+    returning id into v_couple_id;
+  end if;
+
+  update public.sessions
+  set member_ids = coalesce(v_session.member_ids, '[]'::jsonb) || jsonb_build_array(v_uid::text),
+      couple_id = v_couple_id,
+      participants = jsonb_set(
+        coalesce(v_session.participants, '{}'::jsonb),
+        array[v_uid::text],
+        jsonb_build_object(
+          'ready', false,
+          'mood', jsonb_build_object('text', '', 'tags', jsonb_build_array()),
+          'lastSeenAt', (extract(epoch from now()) * 1000)::bigint
+        ),
+        true
+      ),
+      updated_at = now()
+  where id = p_session_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- RPC: delete_my_account
 -- Deletes the signed-in user's sessions, shared couple row and auth account.
 -- Related profiles, invites and couples cascade through the foreign keys.
@@ -592,6 +691,8 @@ revoke all on function public.is_couple_member(uuid) from public, anon;
 revoke all on function public.session_add_swipe(uuid, jsonb) from public, anon;
 revoke all on function public.session_remove_swipe(uuid, uuid, text) from public, anon;
 revoke all on function public.session_sync_partner_taste(uuid, uuid, jsonb) from public, anon;
+revoke all on function public.session_touch_presence(uuid, uuid, bigint) from public, anon;
+revoke all on function public.join_session_by_invite(uuid) from public, anon;
 revoke all on function public.delete_my_account() from public, anon;
 revoke all on function public.join_couple_with_code(text) from public, anon;
 
@@ -600,6 +701,8 @@ grant execute on function public.is_couple_member(uuid) to authenticated;
 grant execute on function public.session_add_swipe(uuid, jsonb) to authenticated;
 grant execute on function public.session_remove_swipe(uuid, uuid, text) to authenticated;
 grant execute on function public.session_sync_partner_taste(uuid, uuid, jsonb) to authenticated;
+grant execute on function public.session_touch_presence(uuid, uuid, bigint) to authenticated;
+grant execute on function public.join_session_by_invite(uuid) to authenticated;
 grant execute on function public.delete_my_account() to authenticated;
 grant execute on function public.join_couple_with_code(text) to authenticated;
 

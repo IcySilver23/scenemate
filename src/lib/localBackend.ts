@@ -418,6 +418,51 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       return clone(next);
     },
 
+    async joinSessionByInvite(sessionId, userId) {
+      const db = readDb();
+      getAccountOrThrow(db, userId);
+      const session = db.sessions[sessionId];
+      if (!session) throw new Error('Movie night not found.');
+      if (session.memberIds.includes(userId)) return clone(session);
+      if (session.mode !== 'couple') throw new Error('This room cannot take a new partner.');
+      if (session.status !== 'lobby') throw new Error('This room is no longer open for a new partner.');
+      if (session.memberIds.length >= 2) throw new Error('This room already has both partners.');
+      const hostId = session.hostId;
+      if (hostId === userId) return clone(session);
+      if (db.couples.some((c) => c.memberIds.includes(userId) && c.memberIds.length >= 2)) {
+        throw new Error('You already have a partner connected.');
+      }
+      const hostCouple = db.couples.find((c) => c.memberIds.includes(hostId));
+      if (hostCouple && hostCouple.memberIds.length >= 2) throw new Error('This room already has both partners.');
+      // Remove an unfinished one-person couple created by the joining user.
+      db.couples = db.couples.filter((c) => !(c.memberIds.length === 1 && c.memberIds[0] === userId));
+      let couple = hostCouple;
+      if (!couple) {
+        couple = {
+          id: makeId('couple-'),
+          memberIds: [hostId, userId],
+          createdAt: new Date().toISOString(),
+          sharedWatchlist: [],
+          jointWatched: [],
+          successful: [],
+        };
+        db.couples.push(couple);
+      } else if (!couple.memberIds.includes(userId)) {
+        couple.memberIds.push(userId);
+      }
+      const now = Date.now();
+      session.memberIds = [hostId, userId];
+      session.coupleId = couple.id;
+      session.participants = {
+        ...session.participants,
+        [userId]: { ready: false, mood: { text: '', tags: [] }, lastSeenAt: now },
+      };
+      session.updatedAt = new Date(now).toISOString();
+      db.sessions[sessionId] = session;
+      writeDb(db);
+      return clone(session);
+    },
+
     async addSwipe(sessionId, swipe: SwipeRecord & { userId: string }) {
       const db = readDb();
       const session = db.sessions[sessionId];

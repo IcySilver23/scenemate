@@ -26,7 +26,7 @@ export function NightLobbyPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
-  const { user, profile, partner, touchPresence, updateSession, notify } = useApp();
+  const { user, profile, partner, touchPresence, updateSession, joinSessionByInvite, notify } = useApp();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingMood, setSavingMood] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -34,6 +34,10 @@ export function NightLobbyPage() {
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [prefsDraft, setPrefsDraft] = useState<NightFilters>(() => defaultFilters());
   const [actionError, setActionError] = useState('');
+  const [joiningInvite, setJoiningInvite] = useState(false);
+  const [joinError, setJoinError] = useState('');
+  const [joinRetry, setJoinRetry] = useState(0);
+  const joinAttemptRef = useRef<string | null>(null);
   const initialized = useRef(false);
   const startingRef = useRef(false);
 
@@ -50,6 +54,30 @@ export function NightLobbyPage() {
     },
   });
 
+  // A signed-in guest opening a room invite link joins the lobby here.
+  useEffect(() => {
+    if (!user || !id) return;
+    if (session?.memberIds.includes(user.id)) return;
+    if (loading && !session) return;
+    const attemptKey = `${id}:${user.id}:${joinRetry}`;
+    if (joinAttemptRef.current === attemptKey) return;
+    joinAttemptRef.current = attemptKey;
+    let alive = true;
+    setJoiningInvite(true);
+    setJoinError('');
+    void joinSessionByInvite(id).then((joined) => {
+      if (!alive) return;
+      setSession(joined);
+      void refresh(true);
+    }).catch((e) => {
+      if (!alive) return;
+      setJoinError(e instanceof Error ? e.message : 'Could not join this room.');
+    }).finally(() => {
+      if (alive) setJoiningInvite(false);
+    });
+    return () => { alive = false; };
+  }, [user, id, session, loading, joinSessionByInvite, setSession, refresh, joinRetry]);
+
   // Initialize mood drafts from the session once.
   useEffect(() => {
     if (!session || initialized.current) return;
@@ -62,7 +90,7 @@ export function NightLobbyPage() {
 
   // When everyone is ready in a two-device room, open the swipe page.
   useEffect(() => {
-    if (!session || !id || session.status !== 'lobby' || session.mode !== 'couple') return;
+    if (!session || !id || session.status !== 'lobby' || session.mode !== 'couple' || session.memberIds.length < 2) return;
     const allReady = session.memberIds.every((uid) => session.participants?.[uid]?.ready);
     if (allReady && !startingRef.current) {
       startingRef.current = true;
@@ -87,20 +115,31 @@ export function NightLobbyPage() {
 
   if (!user) return null;
   if (loading && !session) return <LoadingBlock label="Opening the room…" />;
-  if (error || !session) {
+  if (!session) {
+    if (joiningInvite || !joinError) return <LoadingBlock label="Joining the room…" />;
     return (
       <div className="mx-auto max-w-[720px] px-4 py-16">
         <EmptyState
           icon={Radio}
-          title="This room is not available"
-          text={error || 'The movie night may have ended, or you are not part of it.'}
-          action={<button type="button" onClick={() => void refresh()} className="btn btn-primary">Try again</button>}
+          title="Could not join this room"
+          text={joinError}
+          action={<button type="button" onClick={() => setJoinRetry((n) => n + 1)} className="btn btn-primary">Try again</button>}
         />
       </div>
     );
   }
   if (!session.memberIds.includes(user.id)) {
-    return <Navigate to="/" replace />;
+    if (joiningInvite || !joinError) return <LoadingBlock label="Joining the room…" />;
+    return (
+      <div className="mx-auto max-w-[720px] px-4 py-16">
+        <EmptyState
+          icon={Users}
+          title="Could not join this room"
+          text={joinError}
+          action={<button type="button" onClick={() => setJoinRetry((n) => n + 1)} className="btn btn-primary">Try again</button>}
+        />
+      </div>
+    );
   }
   if (session.status === 'swiping') return <Navigate to={`/night/${session.id}/swipe`} replace />;
   if (['ready', 'revealed', 'needs_choice', 'confirmed'].includes(session.status)) return <Navigate to={`/night/${session.id}/reveal`} replace />;
@@ -275,7 +314,9 @@ export function NightLobbyPage() {
                     </div>
                   </div>
                   <p className="mt-4 text-[12px] leading-relaxed text-muted">
-                    {partnerName} can also open the room from Home. The link works after you are connected as partners. {!partnerProfile && 'Your partner profile is still loading.'}
+                    {partnerProfile
+                      ? `${partnerName} can open this link to enter the room, or find it on Home after signing in.`
+                      : 'Send this link to your partner. They can sign in or create an account, then join the room.'}
                   </p>
                   <div className="mt-3 truncate rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2 text-[11px] text-faint">{shareLink}</div>
                 </>

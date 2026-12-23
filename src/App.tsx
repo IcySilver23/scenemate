@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { motion } from 'framer-motion';
 import { useApp } from './context/AppContext';
 import { cancelDissolve, dissolve } from './lib/dissolve';
+import { rememberRedirect } from './lib/authRedirect';
 import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts } from './components/Layout';
 import { LogoMark } from './components/Logo';
 import { Spinner } from './components/Ui';
@@ -65,7 +66,7 @@ function RootGate() {
   if (booting || (user && !seedCatalogReady)) return <BootSplash />;
   if (!user) {
     if (location.pathname !== '/') {
-      try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
+      rememberRedirect(location.pathname + location.search + location.hash);
       return <Navigate to="/" replace />;
     }
     return <LandingPage />;

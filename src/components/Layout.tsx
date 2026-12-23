@@ -4,6 +4,7 @@ import {
   Bookmark, ChevronLeft, Compass, HeartHandshake, History, Home, LogIn, SearchX, Sparkles, UserRound, X, CheckCircle2, AlertCircle, Info,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { rememberRedirect } from '../lib/authRedirect';
 import { Logo, LogoMark } from './Logo';
 import { Avatar, Spinner } from './Ui';
 
@@ -30,7 +31,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
   if (!user) {
-    try { sessionStorage.setItem('scenemate.redirect', location.pathname + location.search); } catch { /* private mode */ }
+    rememberRedirect(location.pathname + location.search + location.hash);
     return <Navigate to="/" replace />;
   }
   return <>{children}</>;

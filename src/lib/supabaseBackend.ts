@@ -328,6 +328,14 @@ export function createSupabaseBackend(): DataBackend {
       return backend.getSession(sessionId);
     },
 
+    async joinSessionByInvite(sessionId, _userId) {
+      const { error } = await sb().rpc('join_session_by_invite', { p_session_id: sessionId });
+      if (error) throw new Error(error.message);
+      const session = await backend.getSession(sessionId);
+      if (!session) throw new Error('Could not load this movie night after joining.');
+      return session;
+    },
+
     async addSwipe(sessionId, swipe: SwipeRecord & { userId: string }) {
       const { error } = await sb().rpc('session_add_swipe', { p_session_id: sessionId, p_swipe: swipe });
       if (error) throw new Error(error.message);

@@ -36,6 +36,8 @@ export interface DataBackend {
   updateSession(id: string, patch: Partial<MovieSession>): Promise<MovieSession>;
   /** Update only this user's lastSeenAt, without writing any other participant fields. */
   touchPresence(sessionId: string, userId: string, seenAt: number): Promise<MovieSession | null>;
+  /** Join a lobby room from its invite link, connecting the caller to the host as partner when needed. */
+  joinSessionByInvite(sessionId: string, userId: string): Promise<MovieSession>;
   addSwipe(sessionId: string, swipe: SwipeRecord & { userId: string }): Promise<MovieSession | null>;
   removeSwipe(sessionId: string, userId: string, movieId: string): Promise<MovieSession | null>;
   /** Same-device nights: save the taste change for the partner whose turn it was. */

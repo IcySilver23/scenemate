@@ -14,6 +14,7 @@ import {
   DECADES, EMOTIONS, GENRES, LANGUAGES, LENGTH_OPTIONS, PACING_OPTIONS, THEMES, emptyTaste, normalizeTaste,
 } from '../lib/constants';
 import type { AffinityLevel, LengthPref, Movie, Pacing, TasteProfile } from '../types';
+import { clearRedirect, takeRedirect } from '../lib/authRedirect';
 import { getMovieById, getQuickPickMovies, searchMovies } from '../lib/movieService';
 
 const STEPS = [
@@ -153,14 +154,12 @@ export function OnboardingPage() {
         };
         await saveTaste(cleaned, true);
         notify('Your taste profile is ready.', 'success');
-        let redirect: string | null = null;
-        try { redirect = sessionStorage.getItem('scenemate.redirect'); sessionStorage.removeItem('scenemate.redirect'); } catch { /* ignore */ }
-        navigate(redirect || '/', { replace: true });
       } else {
         await saveTaste(taste, false);
         notify('Draft saved. You can finish your taste profile any time.', 'info');
-        navigate('/');
       }
+      // Continue to the invite link or page that sent the user here, if any.
+      navigate(takeRedirect() || '/', { replace: true });
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save your taste profile.');
     } finally {
@@ -184,6 +183,7 @@ export function OnboardingPage() {
       setStep((s) => s - 1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
+      clearRedirect();
       navigate('/');
     }
   }

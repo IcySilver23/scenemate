@@ -102,8 +102,8 @@ export function NightSetupPage() {
   }, [services]);
 
   function setModeSafe(next: SessionMode) {
-    if (next !== 'solo' && !partner) {
-      setError('Connect your partner first to start a two-person movie night.');
+    if (next === 'same_device' && !partner) {
+      setError('Connect your partner first to use Same device. Choose Two devices to send a room link, or start a solo night.');
       return;
     }
     setError('');
@@ -153,8 +153,8 @@ export function NightSetupPage() {
       setError('That runtime limit is very short. Give us at least 60 minutes so we can find a film.');
       return;
     }
-    if (mode !== 'solo' && !partner) {
-      setError('Connect your partner first to start a two-person movie night.');
+    if (mode === 'same_device' && !partner) {
+      setError('Connect your partner first to use Same device. Choose Two devices to send a room link, or start a solo night.');
       return;
     }
     setBusy(true);
@@ -219,12 +219,12 @@ export function NightSetupPage() {
           <section className="panel p-5">
             <h2 className="font-display mb-1 text-[1.35rem] font-medium tracking-[-0.02em] text-cream">Who is watching?</h2>
             <p className="mb-4 text-[12.5px] leading-relaxed text-muted">
-              {partner ? `You are connected with ${partner.displayName}.` : 'You do not have a partner connected yet, so solo night is ready for you.'}
+              {partner ? `You are connected with ${partner.displayName}.` : 'You do not have a partner connected yet. Choose Two devices to create a room and invite them with a link, or start a solo night.'}
             </p>
             <div className="grid gap-2.5 sm:grid-cols-3">
               {MODE_INFO.map((info) => {
                 const Icon = info.icon;
-                const disabled = info.id !== 'solo' && !partner;
+                const disabled = info.id === 'same_device' && !partner;
                 const active = mode === info.id;
                 return (
                   <button
@@ -244,7 +244,7 @@ export function NightSetupPage() {
             </div>
             {!partner && (
               <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
-                <HeartHandshake size={14} className="text-brand" /> Want to watch together? <Link to="/couple" className="link">Connect your partner</Link> first.
+                <HeartHandshake size={14} className="text-brand" /> Choose Two devices to create a room, then share the link. Your partner can create an account and join you. <Link to="/couple" className="link">Connect with a code</Link> instead.
               </p>
             )}
           </section>

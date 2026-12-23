@@ -1,21 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Eye, EyeOff, HeartHandshake, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, HeartHandshake, Link2, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 import { ErrorBanner, Spinner } from '../components/Ui';
+import { captureNextParam, inviteDestinationLabel, peekRedirect, takeRedirect } from '../lib/authRedirect';
 import { imageUrl } from '../lib/movieService';
-
-function takeRedirect(): string | null {
-  try {
-    const target = sessionStorage.getItem('scenemate.redirect');
-    sessionStorage.removeItem('scenemate.redirect');
-    return target;
-  } catch {
-    return null;
-  }
-}
 
 interface HeroMovie {
   title: string;
@@ -117,6 +108,13 @@ export function LandingPage() {
   const [busy, setBusy] = useState<'form' | 'demo' | null>(null);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [invitePath, setInvitePath] = useState<string | null>(() => peekRedirect());
+  const inviteLabel = inviteDestinationLabel(invitePath);
+
+  useEffect(() => {
+    captureNextParam(location.search);
+    setInvitePath(peekRedirect());
+  }, [location.search]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -130,18 +128,19 @@ export function LandingPage() {
         setMode('signin');
         return;
       }
-      const redirect = takeRedirect();
       if (mode === 'signup') {
         const result = await signUp(email, password, name);
         if (result.needsConfirmation) {
-          setInfo('Check your inbox to confirm your email, then sign in here.');
+          // Keep the invite destination until the confirmed user signs in.
+          setInfo('Check your inbox to confirm your email, then sign in here. Your invite link will still be waiting.');
           setMode('signin');
         } else {
+          // Onboarding reads the saved invite destination after the profile is saved.
           navigate('/onboarding', { replace: true });
         }
       } else {
         const result = await signIn(email, password);
-        const target = redirect || (result.profile.onboardingComplete ? '/' : '/onboarding');
+        const target = takeRedirect() || (result.profile.onboardingComplete ? '/' : '/onboarding');
         navigate(target, { replace: true });
       }
     } catch (e) {
@@ -155,9 +154,8 @@ export function LandingPage() {
     setError('');
     setBusy('demo');
     try {
-      const redirect = takeRedirect();
       await enterDemoCouple();
-      navigate(redirect || '/', { replace: true });
+      navigate(takeRedirect() || '/', { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Demo mode is not available.');
     } finally {
@@ -169,12 +167,6 @@ export function LandingPage() {
     setMode(next);
     setError('');
     setInfo('');
-  }
-
-  // Keep the location read so a redirect param in the URL is respected even when sessionStorage is blocked.
-  const urlRedirect = new URLSearchParams(location.search).get('next');
-  if (urlRedirect) {
-    try { sessionStorage.setItem('scenemate.redirect', urlRedirect); } catch { /* ignore */ }
   }
 
   return (
@@ -218,6 +210,13 @@ export function LandingPage() {
                     Sign in
                   </button>
                 </div>
+
+                {inviteLabel && (
+                  <div className="notice mb-4 flex items-center gap-2 border-brand/25 bg-brand/10 text-cream">
+                    <Link2 size={15} className="shrink-0 text-brand" />
+                    <span><strong className="font-bold">{inviteLabel}</strong> after you sign in or create an account.</span>
+                  </div>
+                )}
 
                 <form onSubmit={handleSubmit} className="space-y-3.5">
                   {mode === 'signup' && (
