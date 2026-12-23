@@ -333,14 +333,14 @@ test.describe('SceneMate browser flows', () => {
     await expect(page2.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
     await expect(page2.getByRole('img', { name: '5 out of 5 stars' })).toBeVisible();
     await page2.goto('/watchlist?tab=shared');
-    await expect(page2.getByRole('link', { name: /Inception \(2010\)/ })).toHaveCount(0);
+    await expect(page2.getByRole('link', { name: /Inception\s+2010/ })).toHaveCount(0);
 
     await setDemoSessionUser(page, 'demo-user-alex');
     await page.goto('/movie/tmdb-27205');
     await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
     await page.getByRole('button', { name: 'Shared watchlist' }).click();
     await expect(page.getByRole('button', { name: 'Saved for both' })).toBeVisible();
-    await expect(page2.getByRole('link', { name: /Inception \(2010\)/ }).first()).toBeVisible();
+    await expect(page2.getByRole('link', { name: /Inception\s+2010/ }).first()).toBeVisible();
 
     await setDemoSessionUser(page2, 'demo-user-sam');
     await page2.goto('/movie/tmdb-27205');
@@ -505,7 +505,7 @@ test.describe('SceneMate browser flows', () => {
 
     await page.goto('/watchlist');
     await expect(page.getByRole('button', { name: 'Remove Inception from your watchlist' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Inception \(2010\)/ }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Inception\s+2010/ }).first()).toBeVisible();
 
     await page.goto('/movie/tmdb-27205');
     await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();

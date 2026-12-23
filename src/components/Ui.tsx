@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, Loader2, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { avatarGradient, initials } from '../lib/format';
 
@@ -165,7 +166,7 @@ export function Modal({ open, onClose, title, eyebrow, children, className = '',
   }, [open]);
 
   return (
-    open && (
+    open && createPortal(
       <>
         <div className="overlay modal-overlay-enter" onClick={onClose} aria-hidden="true" />
         <div className="modal-host">
@@ -183,7 +184,7 @@ export function Modal({ open, onClose, title, eyebrow, children, className = '',
                 <div className="mb-4 flex items-start justify-between gap-4">
                   <div>
                     {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-                    {title && <h3 id={titleId} className="font-display text-2xl font-medium leading-tight tracking-[-0.02em] text-cream">{title}</h3>}
+                    {title && <h2 id={titleId} className="font-display text-2xl font-medium leading-tight tracking-[-0.02em] text-cream">{title}</h2>}
                   </div>
                   {!hideClose && (
                     <button type="button" className="btn btn-ghost btn-icon -mr-1 -mt-1 !h-9 !w-9" onClick={onClose} aria-label="Close dialog">
@@ -195,7 +196,8 @@ export function Modal({ open, onClose, title, eyebrow, children, className = '',
             {children}
           </div>
         </div>
-      </>
+      </>,
+      document.body,
     )
   );
 }

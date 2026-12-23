@@ -17,7 +17,7 @@ interface TrustLinksProps {
 /** Shared footer and dialog links to the public legal and trust pages. */
 export function TrustLinks({
   className = '',
-  linkClassName = 'text-muted underline decoration-white/20 underline-offset-4 transition-colors hover:text-cream hover:decoration-brand',
+  linkClassName = 'inline-flex min-h-6 items-center text-muted underline decoration-white/20 underline-offset-4 transition-colors hover:text-cream hover:decoration-brand',
   ariaLabel = 'Legal and trust',
 }: TrustLinksProps) {
   return (

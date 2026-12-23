@@ -47,7 +47,7 @@ export function MovieCard({ movie, className = '', badge, showRating = true, onC
   if (onClick) {
     return <button type="button" onClick={onClick} className={classes}>{inner}</button>;
   }
-  return <Link to={`/movie/${movie.id}`} className={classes} aria-label={`${movie.title} (${movie.year})`}>{inner}</Link>;
+  return <Link to={`/movie/${movie.id}`} className={classes}>{inner}</Link>;
 }
 
 export function MovieRow({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode }) {

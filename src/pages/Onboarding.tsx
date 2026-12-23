@@ -600,7 +600,7 @@ export function OnboardingPage() {
         {saveError && <div className="mt-5"><ErrorBanner message={saveError} /></div>}
       </main>
 
-      <div className="glass safe-bottom fixed inset-x-0 bottom-0 z-40">
+      <footer aria-label="Onboarding actions" className="glass safe-bottom fixed inset-x-0 bottom-0 z-40">
         <div className="mx-auto flex w-full max-w-[1080px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <button type="button" onClick={goBack} className="btn btn-ghost" disabled={saving}>
             <ArrowLeft size={16} /> {step === 0 ? 'Home' : 'Back'}
@@ -613,7 +613,7 @@ export function OnboardingPage() {
             </button>
           </div>
         </div>
-      </div>
+      </footer>
     </div>
   );
 }

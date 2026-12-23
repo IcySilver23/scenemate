@@ -372,8 +372,8 @@ export function ProfilePage() {
       <section className="relative overflow-hidden rounded-[1.8rem] border border-white/[0.07] bg-[#111118] p-6 sm:p-8">
         <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-brand/15 blur-[90px]" />
         <div className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-plum/15 blur-[90px]" />
-        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4 sm:gap-5">
+        <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <div className="rounded-full p-[3px]" style={{ background: 'linear-gradient(135deg, rgba(255,138,168,.85), rgba(154,117,255,.85))' }}>
               <div className="rounded-full bg-[#111118] p-1"><Avatar name={profile.displayName} size="xl" /></div>
             </div>
@@ -392,7 +392,7 @@ export function ProfilePage() {
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2.5">
+          <div className="flex shrink-0 flex-wrap gap-2.5 md:justify-end">
             <button type="button" onClick={openEdit} className="btn btn-primary btn-sm"><Pencil size={14} /> Edit preferences</button>
             <button type="button" onClick={() => void handleSignOut()} disabled={signingOut} className="btn btn-secondary btn-sm">
               {signingOut ? <Spinner className="h-3.5 w-3.5" /> : <LogOut size={14} />} Sign out

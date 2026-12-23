@@ -135,6 +135,7 @@ export function HistoryPage() {
             {/* Joint watched */}
             {couple && joint.length > 0 && (
               <section>
+                <h2 className="sr-only">Watched together</h2>
                 <div className="space-y-3">
                   {joint.map((entry) => {
                     const movie = engineCatalog[entry.movieId];
@@ -233,6 +234,7 @@ export function HistoryPage() {
             </div>
           ) : (
             <div className="space-y-3">
+              <h2 className="sr-only">Movie nights</h2>
               {pastSessions.map((session) => {
                 const picked = session.selectedMovieId || session.result?.movieId;
                 const movie = picked ? engineCatalog[picked] : null;

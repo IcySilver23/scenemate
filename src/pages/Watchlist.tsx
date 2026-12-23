@@ -165,6 +165,7 @@ export function WatchlistPage() {
       )}
 
       <div className="mt-7">
+        <h2 className="sr-only">{tab === 'shared' ? 'Shared saved films' : 'Your saved films'}</h2>
         {tab === 'shared' && !couple ? (
           <div className="panel py-4">
             <EmptyState
