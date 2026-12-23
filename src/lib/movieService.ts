@@ -1,6 +1,7 @@
 import type { Movie, NightFilters, Provider } from '../types';
 import { normalizeTitle } from './letterboxd';
 import { getSeedMovieMap, getSeedMovies } from './seedCatalog';
+import { reportError } from './errorReporting';
 
 export { getSeedMovieMap, getSeedMovies, isSeedCatalogLoaded, loadSeedCatalog, seedCatalogAttribution } from './seedCatalog';
 
@@ -14,6 +15,11 @@ const MOVIE_PROVIDER_TTL = 1000 * 60 * 60 * 12;
 // Keep the browser cache well inside the localStorage quota; entries are removed by expiry first.
 const MAX_CACHE_ENTRIES = 160;
 const MAX_CACHE_CHARS = 1_500_000;
+const CACHE_STALE_TTL = 1000 * 60 * 60 * 24 * 7;
+const REQUEST_TIMEOUT_MS = 12_000;
+const DETECT_TIMEOUT_MS = 5_000;
+const DEFAULT_COOLDOWN_SECONDS = 30;
+const MAX_COOLDOWN_SECONDS = 120;
 
 const GENRE_BY_ID: Record<number, string> = {
   28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary',
@@ -25,6 +31,51 @@ const GENRE_ID_BY_NAME: Record<string, number> = Object.fromEntries(Object.entri
 
 let sourceMode: MovieSourceMode | null = null;
 let sourcePromise: Promise<MovieSourceMode> | null = null;
+
+export type MovieServiceErrorKind = 'offline' | 'timeout' | 'busy' | 'unavailable' | 'invalid' | 'not_found';
+
+export class MovieServiceError extends Error {
+  readonly kind: MovieServiceErrorKind;
+  readonly status?: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(message: string, kind: MovieServiceErrorKind = 'unavailable', options: { status?: number; retryAfterSeconds?: number } = {}) {
+    super(message);
+    this.name = 'MovieServiceError';
+    this.kind = kind;
+    this.status = options.status;
+    this.retryAfterSeconds = options.retryAfterSeconds;
+  }
+}
+
+let cooldownUntil = 0;
+let cooldownKind: MovieServiceErrorKind = 'unavailable';
+let cooldownMessage = '';
+let cooldownStatus: number | undefined;
+
+/** True for errors where a saved cache copy may be used instead of failing the screen. */
+export function isTransientMovieError(error: unknown): boolean {
+  return error instanceof MovieServiceError && ['offline', 'timeout', 'busy', 'unavailable'].includes(error.kind);
+}
+
+function startCooldown(kind: MovieServiceErrorKind, message: string, seconds: number, status?: number): void {
+  const safeSeconds = Math.min(MAX_COOLDOWN_SECONDS, Math.max(1, Math.ceil(seconds)));
+  cooldownUntil = Date.now() + safeSeconds * 1000;
+  cooldownKind = kind;
+  cooldownMessage = message;
+  cooldownStatus = status;
+}
+
+function activeCooldownError(): MovieServiceError | null {
+  if (cooldownUntil <= Date.now()) {
+    cooldownUntil = 0;
+    return null;
+  }
+  return new MovieServiceError(cooldownMessage, cooldownKind, {
+    status: cooldownStatus,
+    retryAfterSeconds: Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000)),
+  });
+}
 
 /** TMDB proxy base. Defaults to the local dev proxy; set VITE_TMDB_PROXY_URL to the Cloudflare Worker URL in production. */
 const TMDB_PROXY_BASE = (import.meta.env.VITE_TMDB_PROXY_URL || '/api/tmdb').trim().replace(/\/+$/, '');
@@ -60,14 +111,18 @@ export async function detectMovieSource(): Promise<MovieSourceMode> {
   if (sourceMode) return sourceMode;
   if (sourcePromise) return sourcePromise;
   sourcePromise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DETECT_TIMEOUT_MS);
     try {
-      const res = await fetch(tmdbProxyUrl('configuration'), { headers: { Accept: 'application/json' } });
+      const res = await fetch(tmdbProxyUrl('configuration'), { headers: { Accept: 'application/json' }, signal: controller.signal });
       const type = res.headers.get('content-type') || '';
       if (!res.ok || !type.includes('application/json')) return 'demo';
       const json = await res.json() as { images?: { secure_base_url?: string } };
       return json.images?.secure_base_url ? 'live' : 'demo';
     } catch {
       return 'demo';
+    } finally {
+      clearTimeout(timer);
     }
   })();
   sourceMode = await sourcePromise;
@@ -80,23 +135,38 @@ export function setMovieSourceForTests(mode: MovieSourceMode | null): void {
   sourcePromise = mode ? Promise.resolve(mode) : null;
 }
 
-function readCache<T>(key: string): T | null {
+/** Test hook: clears the downtime cooldown. */
+export function resetMovieServiceStateForTests(): void {
+  cooldownUntil = 0;
+  cooldownKind = 'unavailable';
+  cooldownMessage = '';
+  cooldownStatus = undefined;
+}
+
+function readCache<T>(key: string, allowExpired = false): T | null {
   try {
     const fullKey = CACHE_PREFIX + key;
     const raw = localStorage.getItem(fullKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { expires?: unknown; value?: T };
-    if (!parsed || typeof parsed.expires !== 'number' || parsed.expires <= Date.now() || !('value' in parsed)) {
+    if (!parsed || typeof parsed.expires !== 'number' || !('value' in parsed)) {
       localStorage.removeItem(fullKey);
       return null;
     }
+    // Expired entries stay available for a week as a read-only fallback when TMDB is down.
+    const staleUntil = parsed.expires + CACHE_STALE_TTL;
+    if (staleUntil <= Date.now()) {
+      localStorage.removeItem(fullKey);
+      return null;
+    }
+    if (!allowExpired && parsed.expires <= Date.now()) return null;
     return parsed.value as T;
   } catch {
     return null;
   }
 }
 
-/** Removes expired cache entries, then the entries closest to expiry until the limits fit. */
+/** Removes cache entries past their stale window, then the entries closest to expiry until the limits fit. */
 function pruneCache(protectKey: string | null = null, maxEntries = MAX_CACHE_ENTRIES, maxChars = MAX_CACHE_CHARS): void {
   try {
     if (typeof localStorage === 'undefined' || typeof localStorage.length !== 'number' || typeof localStorage.key !== 'function') return;
@@ -115,7 +185,7 @@ function pruneCache(protectKey: string | null = null, maxEntries = MAX_CACHE_ENT
       } catch {
         expires = 0;
       }
-      if (expires <= now) {
+      if (expires + CACHE_STALE_TTL <= now) {
         localStorage.removeItem(fullKey);
         continue;
       }
@@ -138,7 +208,8 @@ function pruneCache(protectKey: string | null = null, maxEntries = MAX_CACHE_ENT
 
 function writeCache<T>(key: string, value: T, ttl: number): void {
   const fullKey = CACHE_PREFIX + key;
-  const raw = JSON.stringify({ expires: Date.now() + ttl, value });
+  const now = Date.now();
+  const raw = JSON.stringify({ expires: now + ttl, staleUntil: now + ttl + CACHE_STALE_TTL, value });
   try {
     pruneCache(fullKey);
     localStorage.setItem(fullKey, raw);
@@ -154,15 +225,102 @@ function writeCache<T>(key: string, value: T, ttl: number): void {
   }
 }
 
+function readRetryAfter(res: Response): number | null {
+  const raw = res.headers.get('retry-after');
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds > 0) return Math.min(MAX_COOLDOWN_SECONDS, Math.max(1, Math.ceil(seconds)));
+  const date = Date.parse(raw);
+  if (Number.isFinite(date)) return Math.min(MAX_COOLDOWN_SECONDS, Math.max(1, Math.ceil((date - Date.now()) / 1000)));
+  return null;
+}
+
+function cleanServiceMessage(value: unknown): string {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, 200) : '';
+}
+
 async function tmdb<T = Record<string, unknown>>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  const cooldown = activeCooldownError();
+  if (cooldown) throw cooldown;
+
   const url = new URL(tmdbProxyUrl(path), window.location.origin);
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') url.searchParams.set(key, String(value));
   }
-  const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
-  const json = await res.json().catch(() => ({})) as T & { error?: string; status_message?: string };
-  if (!res.ok) throw new Error(json.status_message || json.error || `Movie service error (${res.status})`);
-  return json;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let res: Response;
+  let raw = '';
+  try {
+    res = await fetch(url.toString(), { headers: { Accept: 'application/json' }, signal: controller.signal });
+    raw = await res.text();
+  } catch (error) {
+    clearTimeout(timer);
+    const aborted = Boolean(error && typeof error === 'object' && ((error as { name?: string }).name === 'AbortError' || controller.signal.aborted));
+    const message = aborted ? 'The movie service took too long to respond. Try again soon.' : 'Could not reach the movie service. Check your connection and try again.';
+    if (aborted) startCooldown('timeout', message, 15);
+    reportError(error, { source: 'movie-service', context: { path, reason: aborted ? 'timeout' : 'network' } });
+    throw new MovieServiceError(message, aborted ? 'timeout' : 'offline', { retryAfterSeconds: 15 });
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let json = {} as T & { error?: string; status_message?: string };
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') json = parsed as T & { error?: string; status_message?: string };
+  } catch {
+    // Non-JSON error pages use the friendly status messages below.
+  }
+
+  if (res.ok) {
+    cooldownUntil = 0;
+    return json;
+  }
+
+  const status = res.status;
+  const retryAfter = readRetryAfter(res) ?? undefined;
+  const serverMessage = cleanServiceMessage(json.error) || cleanServiceMessage(json.status_message);
+
+  if (status === 429) {
+    const message = 'The movie service is busy right now. Try again in a moment.';
+    const seconds = retryAfter ?? DEFAULT_COOLDOWN_SECONDS;
+    startCooldown('busy', message, seconds, status);
+    reportError(new Error(serverMessage || 'Movie service rate limited'), { source: 'movie-service', context: { path, status } });
+    throw new MovieServiceError(message, 'busy', { status, retryAfterSeconds: seconds });
+  }
+  if (status >= 500) {
+    const message = serverMessage || 'The movie service is temporarily unavailable. Try again soon.';
+    const seconds = retryAfter ?? DEFAULT_COOLDOWN_SECONDS;
+    startCooldown('unavailable', message, seconds, status);
+    reportError(new Error(serverMessage || `Movie service error (${status})`), { source: 'movie-service', context: { path, status } });
+    throw new MovieServiceError(message, 'unavailable', { status, retryAfterSeconds: seconds });
+  }
+  if (status === 401 || status === 403) {
+    reportError(new Error(`Movie service auth error (${status})`), { source: 'movie-service', context: { path, status } });
+    throw new MovieServiceError('The movie service is not configured correctly.', 'invalid', { status });
+  }
+  if (status === 404) {
+    throw new MovieServiceError(serverMessage || 'That film could not be found.', 'not_found', { status });
+  }
+  reportError(new Error(serverMessage || `Movie service error (${status})`), { source: 'movie-service', context: { path, status } });
+  throw new MovieServiceError(serverMessage || `Movie service error (${status})`, 'invalid', { status });
+}
+
+/** Returns fresh cache, or a stale copy up to a week old when the live service is down. */
+async function withStaleCache<T>(cacheKey: string, load: () => Promise<T>): Promise<T> {
+  const cached = readCache<T>(cacheKey);
+  if (cached) return cached;
+  try {
+    return await load();
+  } catch (error) {
+    if (isTransientMovieError(error)) {
+      const stale = readCache<T>(cacheKey, true);
+      if (stale) return stale;
+    }
+    throw error;
+  }
 }
 
 function normalizeProviderName(name: string): string {
@@ -281,12 +439,20 @@ export async function fetchLiveMovie(id: string, region: string): Promise<Movie>
   const cacheKey = `movie:${numeric}:${region}`;
   const cached = readCache<Movie>(cacheKey);
   if (cached && !isThinMovie(cached)) return cached;
-  const data = await tmdb<any>(`movie/${numeric}`, {
-    append_to_response: 'credits,keywords,videos,watch/providers,release_dates',
-  });
-  const movie = mapDetails(data, region);
-  writeCache(cacheKey, movie, DETAIL_TTL);
-  return movie;
+  try {
+    const data = await tmdb<any>(`movie/${numeric}`, {
+      append_to_response: 'credits,keywords,videos,watch/providers,release_dates',
+    });
+    const movie = mapDetails(data, region);
+    writeCache(cacheKey, movie, DETAIL_TTL);
+    return movie;
+  } catch (error) {
+    if (isTransientMovieError(error)) {
+      const stale = readCache<Movie>(cacheKey, true);
+      if (stale) return stale;
+    }
+    throw error;
+  }
 }
 
 export interface BrowsePage {
@@ -336,86 +502,86 @@ export async function getBrowseCatalog(mode: MovieSourceMode, region: string): P
 export async function getBrowsePage(region: string, page = 1): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
   const cacheKey = `browse:${region}:${safePage}`;
-  const cached = readCache<BrowsePage>(cacheKey);
-  if (cached) return cached;
-  const [popular, top, nowPlaying] = await Promise.all([
-    tmdb<any>('movie/popular', { page: safePage, region }),
-    tmdb<any>('movie/top_rated', { page: safePage, region }),
-    tmdb<any>('movie/now_playing', { page: safePage, region }).catch(() => ({ results: [] })),
-  ]);
-  const seen = new Set<string>();
-  const list: Movie[] = [];
-  for (const row of [...(popular.results || []), ...(top.results || []), ...(nowPlaying.results || [])]) {
-    const m = mapSummary(row);
-    if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); list.push(m); }
-  }
-  const totalPages = Math.max(
-    1,
-    ...[popular, top, nowPlaying].map((res) => Math.max(1, Math.min(500, Number(res?.total_pages) || 1))),
-  );
-  const out: BrowsePage = { movies: list, page: safePage, totalPages };
-  writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
-  return out;
+  return withStaleCache(cacheKey, async () => {
+    const [popular, top, nowPlaying] = await Promise.all([
+      tmdb<any>('movie/popular', { page: safePage, region }),
+      tmdb<any>('movie/top_rated', { page: safePage, region }),
+      tmdb<any>('movie/now_playing', { page: safePage, region }).catch(() => ({ results: [] })),
+    ]);
+    const seen = new Set<string>();
+    const list: Movie[] = [];
+    for (const row of [...(popular.results || []), ...(top.results || []), ...(nowPlaying.results || [])]) {
+      const m = mapSummary(row);
+      if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); list.push(m); }
+    }
+    const totalPages = Math.max(
+      1,
+      ...[popular, top, nowPlaying].map((res) => Math.max(1, Math.min(500, Number(res?.total_pages) || 1))),
+    );
+    const out: BrowsePage = { movies: list, page: safePage, totalPages };
+    writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
+    return out;
+  });
 }
 
 /** Live TMDB discover results limited to the chosen streaming services (and optional genre) in a region. */
 export async function getDiscoverByServices(region: string, services: string[], genre: string, page = 1): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
   const cacheKey = `discover:${region}:${services.map((s) => normalizeProviderName(s)).sort().join('|')}:${genre}:${safePage}`;
-  const cached = readCache<BrowsePage>(cacheKey);
-  if (cached) return cached;
-  const providers = await getRegionProviderList(region);
-  const ids = providers
-    .filter((p) => services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
-    .map((p) => p.provider_id);
-  if (!ids.length) return { movies: [], page: safePage, totalPages: 1 };
-  const params: Record<string, string | number | undefined> = {
-    include_adult: 'false',
-    page: safePage,
-    region,
-    watch_region: region,
-    with_watch_providers: ids.join('|'),
-    with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
-    sort_by: 'popularity.desc',
-    'vote_count.gte': 20,
-  };
-  const genreId = GENRE_ID_BY_NAME[genre];
-  if (genreId) params.with_genres = genreId;
-  const data = await tmdb<any>('discover/movie', params);
-  const seen = new Set<string>();
-  const movies: Movie[] = [];
-  for (const row of (data.results || []) as any[]) {
-    const m = mapSummary(row);
-    if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); movies.push(m); }
-  }
-  const out: BrowsePage = {
-    movies,
-    page: safePage,
-    totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
-  };
-  writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
-  return out;
+  return withStaleCache(cacheKey, async () => {
+    const providers = await getRegionProviderList(region);
+    const ids = providers
+      .filter((p) => services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
+      .map((p) => p.provider_id);
+    if (!ids.length) return { movies: [], page: safePage, totalPages: 1 };
+    const params: Record<string, string | number | undefined> = {
+      include_adult: 'false',
+      page: safePage,
+      region,
+      watch_region: region,
+      with_watch_providers: ids.join('|'),
+      with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
+      sort_by: 'popularity.desc',
+      'vote_count.gte': 20,
+    };
+    const genreId = GENRE_ID_BY_NAME[genre];
+    if (genreId) params.with_genres = genreId;
+    const data = await tmdb<any>('discover/movie', params);
+    const seen = new Set<string>();
+    const movies: Movie[] = [];
+    for (const row of (data.results || []) as any[]) {
+      const m = mapSummary(row);
+      if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); movies.push(m); }
+    }
+    const out: BrowsePage = {
+      movies,
+      page: safePage,
+      totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
+    };
+    writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
+    return out;
+  });
 }
 
 export async function getLiveLists(region: string): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
   const cacheKey = `lists:${region}`;
-  const cached = readCache<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }>(cacheKey);
-  if (cached) return cached;
-  const [trending, popular, topRated, upcoming] = await Promise.all([
-    tmdb<any>('trending/movie/week'),
-    tmdb<any>('movie/popular', { page: 1, region }),
-    tmdb<any>('movie/top_rated', { page: 1 }),
-    tmdb<any>('movie/upcoming', { page: 1, region }),
-  ]);
-  const convert = (rows: any[]) => (rows || []).map(mapSummary).filter((m: Movie) => m.posterPath);
-  const out = {
-    trending: convert(trending.results),
-    popular: convert(popular.results),
-    topRated: convert(topRated.results),
-    upcoming: convert(upcoming.results).filter((m) => new Date(m.releaseDate).getTime() > Date.now() - 1000 * 60 * 60 * 24),
-  };
-  writeCache(cacheKey, out, 1000 * 60 * 60 * 4);
-  return out;
+  return withStaleCache(cacheKey, async () => {
+    const [trending, popular, topRated, upcoming] = await Promise.all([
+      tmdb<any>('trending/movie/week'),
+      tmdb<any>('movie/popular', { page: 1, region }),
+      tmdb<any>('movie/top_rated', { page: 1 }),
+      tmdb<any>('movie/upcoming', { page: 1, region }),
+    ]);
+    const convert = (rows: any[]) => (rows || []).map(mapSummary).filter((m: Movie) => m.posterPath);
+    const out = {
+      trending: convert(trending.results),
+      popular: convert(popular.results),
+      topRated: convert(topRated.results),
+      upcoming: convert(upcoming.results).filter((m) => new Date(m.releaseDate).getTime() > Date.now() - 1000 * 60 * 60 * 24),
+    };
+    writeCache(cacheKey, out, 1000 * 60 * 60 * 4);
+    return out;
+  });
 }
 
 export async function searchMoviesPage(query: string, mode: MovieSourceMode, region: string, page = 1): Promise<MovieSearchPage> {
@@ -450,16 +616,16 @@ export async function searchMoviesPage(query: string, mode: MovieSourceMode, reg
   }
   const safePage = Math.max(1, Math.floor(page));
   const cacheKey = `search:${region}:${q.toLowerCase()}:${safePage}`;
-  const cached = readCache<MovieSearchPage>(cacheKey);
-  if (cached) return cached;
-  const data = await tmdb<any>('search/movie', { query: q, include_adult: 'false', page: safePage, region });
-  const out: MovieSearchPage = {
-    results: ((data.results || []) as any[]).map(mapSummary).filter((m) => m.posterPath),
-    page: safePage,
-    totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
-  };
-  writeCache(cacheKey, out, 1000 * 60 * 60 * 12);
-  return out;
+  return withStaleCache(cacheKey, async () => {
+    const data = await tmdb<any>('search/movie', { query: q, include_adult: 'false', page: safePage, region });
+    const out: MovieSearchPage = {
+      results: ((data.results || []) as any[]).map(mapSummary).filter((m) => m.posterPath),
+      page: safePage,
+      totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
+    };
+    writeCache(cacheKey, out, 1000 * 60 * 60 * 12);
+    return out;
+  });
 }
 
 /**
@@ -497,27 +663,27 @@ export async function searchMovieCandidates(query: string, mode: MovieSourceMode
       .map((item) => item.movie);
   }
   const cacheKey = `match:${region}:${year ?? ''}:${q.toLowerCase()}`;
-  const cached = readCache<Movie[]>(cacheKey);
-  if (cached) return cached;
-  const params: Record<string, string | number | undefined> = {
-    query: q,
-    include_adult: 'false',
-    page: 1,
-    region,
-  };
-  if (year) params.year = year;
-  const data = await tmdb<any>('search/movie', params);
-  const seen = new Set<string>();
-  const results: Movie[] = [];
-  for (const row of (data.results || []) as any[]) {
-    const movie = mapSummary(row);
-    if (seen.has(movie.id)) continue;
-    seen.add(movie.id);
-    results.push(movie);
-    if (results.length >= 8) break;
-  }
-  writeCache(cacheKey, results, 1000 * 60 * 60 * 12);
-  return results;
+  return withStaleCache(cacheKey, async () => {
+    const params: Record<string, string | number | undefined> = {
+      query: q,
+      include_adult: 'false',
+      page: 1,
+      region,
+    };
+    if (year) params.year = year;
+    const data = await tmdb<any>('search/movie', params);
+    const seen = new Set<string>();
+    const results: Movie[] = [];
+    for (const row of (data.results || []) as any[]) {
+      const movie = mapSummary(row);
+      if (seen.has(movie.id)) continue;
+      seen.add(movie.id);
+      results.push(movie);
+      if (results.length >= 8) break;
+    }
+    writeCache(cacheKey, results, 1000 * 60 * 60 * 12);
+    return results;
+  });
 }
 
 export async function searchMovies(query: string, mode: MovieSourceMode, region: string): Promise<Movie[]> {
@@ -529,12 +695,12 @@ interface TmdbProviderRow { provider_id: number; provider_name: string; display_
 
 export async function getRegionProviderList(region: string): Promise<TmdbProviderRow[]> {
   const cacheKey = `providers:${region}`;
-  const cached = readCache<TmdbProviderRow[]>(cacheKey);
-  if (cached) return cached;
-  const data = await tmdb<any>('watch/providers/movie', { watch_region: region });
-  const list = ((data.results || []) as TmdbProviderRow[]).sort((a, b) => (a.display_priority || 99) - (b.display_priority || 99));
-  writeCache(cacheKey, list, PROVIDER_TTL);
-  return list;
+  return withStaleCache(cacheKey, async () => {
+    const data = await tmdb<any>('watch/providers/movie', { watch_region: region });
+    const list = ((data.results || []) as TmdbProviderRow[]).sort((a, b) => (a.display_priority || 99) - (b.display_priority || 99));
+    writeCache(cacheKey, list, PROVIDER_TTL);
+    return list;
+  });
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
@@ -597,15 +763,24 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
     ]);
     for (const response of responses) for (const row of response.results || []) ids.push(row.id);
   } catch (error) {
+    if (error instanceof MovieServiceError) throw error;
     throw new Error(error instanceof Error ? error.message : 'Could not load movies from TMDB.');
   }
 
   const unique = [...new Set(ids)].slice(0, 64);
   const regionCode = region;
+  let transientError: unknown = null;
   const settled = await mapLimit(unique, 6, async (id) => {
-    try { return await fetchLiveMovie(`tmdb-${id}`, regionCode); } catch { return null; }
+    try {
+      return await fetchLiveMovie(`tmdb-${id}`, regionCode);
+    } catch (error) {
+      if (isTransientMovieError(error) && !transientError) transientError = error;
+      return null;
+    }
   });
-  return settled.filter((m): m is Movie => Boolean(m && m.posterPath && m.backdropPath && m.runtime > 0 && m.genres.length));
+  const movies = settled.filter((m): m is Movie => Boolean(m && m.posterPath && m.backdropPath && m.runtime > 0 && m.genres.length));
+  if (!movies.length && unique.length > 0 && transientError) throw transientError;
+  return movies;
 }
 
 export async function getMovieById(id: string, mode: MovieSourceMode, region: string): Promise<Movie> {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Movie } from '../types';
-import { fetchLiveMovie, isThinMovie } from './movieService';
+import { MovieServiceError, fetchLiveMovie, isThinMovie, resetMovieServiceStateForTests } from './movieService';
 
 const completeMovie: Movie = {
   id: 'tmdb-603',
@@ -31,7 +31,10 @@ const completeMovie: Movie = {
 };
 
 afterEach(() => {
+  resetMovieServiceStateForTests();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe('isThinMovie', () => {
@@ -117,7 +120,7 @@ describe('fetchLiveMovie backfill', () => {
     vi.stubGlobal('window', { location: { origin: 'https://example.test' } });
     const prefix = 'scenemate.moviecache.v3.';
     const now = Date.now();
-    localStorage.setItem(prefix + 'expired:US', JSON.stringify({ expires: now - 1000, value: completeMovie }));
+    localStorage.setItem(prefix + 'expired:US', JSON.stringify({ expires: now - 8 * 24 * 60 * 60 * 1000, value: completeMovie }));
     localStorage.setItem(prefix + 'invalid:US', 'not-json');
     for (let i = 0; i < 165; i += 1) {
       localStorage.setItem(prefix + `old:${i}:US`, JSON.stringify({ expires: now + 60_000 + i, value: completeMovie }));
@@ -150,5 +153,65 @@ describe('fetchLiveMovie backfill', () => {
       if (key?.startsWith(prefix)) keys.push(key);
     }
     expect(keys.length).toBeLessThanOrEqual(160);
+  });
+});
+
+describe('TMDB downtime handling', () => {
+  const makeStorage = () => {
+    const data = new Map<string, string>();
+    return {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => { data.set(key, value); },
+      removeItem: (key: string) => { data.delete(key); },
+    };
+  };
+
+  it('falls back to an expired cached movie when the network is unavailable', async () => {
+    const storage = makeStorage();
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('window', { location: { origin: 'https://example.test', pathname: '/movie/tmdb-603' } });
+    storage.setItem('scenemate.moviecache.v3.movie:603:US', JSON.stringify({ expires: Date.now() - 1000, value: completeMovie }));
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const movie = await fetchLiveMovie('tmdb-603', 'US');
+    expect(movie.title).toBe('The Matrix');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const reports = JSON.parse(storage.getItem('scenemate.errors.v1') || '[]');
+    expect(reports[0]).toMatchObject({ source: 'movie-service', context: { path: 'movie/603', reason: 'network' } });
+  });
+
+  it('maps a 503 to a friendly error, starts a cooldown and skips more requests', async () => {
+    vi.stubGlobal('localStorage', makeStorage());
+    vi.stubGlobal('window', { location: { origin: 'https://example.test', pathname: '/movie/tmdb-700' } });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'The movie service is temporarily unavailable. Try again soon.' }),
+      { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '45' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(fetchLiveMovie('tmdb-700', 'US')).rejects.toMatchObject({
+      name: 'MovieServiceError',
+      kind: 'unavailable',
+      message: 'The movie service is temporarily unavailable. Try again soon.',
+      retryAfterSeconds: 45,
+    });
+    await expect(fetchLiveMovie('tmdb-701', 'US')).rejects.toBeInstanceOf(MovieServiceError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses a friendlier message when the Worker rate limit is reached', async () => {
+    vi.stubGlobal('localStorage', makeStorage());
+    vi.stubGlobal('window', { location: { origin: 'https://example.test', pathname: '/discover' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'Too many requests. Please wait a moment and try again.' }),
+      { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '20' } },
+    )));
+
+    await expect(fetchLiveMovie('tmdb-702', 'US')).rejects.toMatchObject({
+      kind: 'busy',
+      message: 'The movie service is busy right now. Try again in a moment.',
+      retryAfterSeconds: 20,
+    });
   });
 });

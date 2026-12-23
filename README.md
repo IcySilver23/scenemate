@@ -155,7 +155,7 @@ Ratings of 4–5 add favorites/train positive taste; ratings of 1–2 add dislik
 SceneMate detects the movie source at startup by calling `/api/tmdb/configuration`.
 
 - **Demo mode** (no proxy): bundled 437-film catalog, instant search and browsing, sample regional providers, no live trailer keys or upcoming releases.
-- **Live TMDB mode** (token set server-side): real search, popular/top-rated/now-playing/trending/upcoming lists, full movie details (runtime, cast, crew, keywords, trailer keys, content ratings) and **real region-aware watch providers** (JustWatch data via TMDB). Live results are cached in `localStorage`; movie details discovered in live mode are resolved by ID for watchlist/history views and remembered in memory. Live mode needs network access; errors fall back to clear error states rather than crashing.
+- **Live TMDB mode** (token set server-side): real search, popular/top-rated/now-playing/trending/upcoming lists, full movie details (runtime, cast, crew, keywords, trailer keys, content ratings) and **real region-aware watch providers** (JustWatch data via TMDB). Live results are cached in `localStorage`; movie details discovered in live mode are resolved by ID for watchlist/history views and remembered in memory. Live mode needs network access; errors fall back to clear error states rather than crashing. If TMDB is down or returns 429/5xx, the app shows a friendly message, pauses new calls for a short cooldown, and uses stale browser cache (up to 7 days past freshness) for movie details, lists, search and providers when available.
 
 The TMDB read access token is **never sent to the browser**. Requests go through an allowlisted proxy:
 
@@ -284,8 +284,9 @@ Your connected partner can read your profile and taste data and shared couple da
 
 ### Export, clear and delete
 - **Export my data** in Profile downloads a JSON file (format version 2) with your account, profile and taste data, partner name/ID, couple data, movie nights, push notification devices, notification preference and pending offline swipes. Partner taste data is not included.
-- **Clear browser data** in the Privacy & data dialog removes local personal data on this device. For cloud accounts it clears offline copies, pending offline swipes, notification setup and its cloud push row, streaming-service choices, the Letterboxd undo snapshot and movie caches. Your cloud account stays. For local demo mode it erases all demo accounts and data and signs you out.
-- **Sign out** removes personal local data for that user, including offline copies, pending swipes, notification setup, service choices and the Letterboxd undo snapshot.
+- **Clear browser data** in the Privacy & data dialog removes local personal data on this device. For cloud accounts it clears offline copies, pending offline swipes, notification setup and its cloud push row, streaming-service choices, the Letterboxd undo snapshot, local error reports and movie caches. Your cloud account stays. For local demo mode it erases all demo accounts and data and signs you out.
+- **Sign out** removes personal local data for that user, including offline copies, pending swipes, notification setup, service choices, the Letterboxd undo snapshot and local error reports.
+- **Error reports:** in cloud mode the app may send a short sanitized error report (source, message, route shape, stack and a few status fields; no email, tokens or passwords) to the Cloudflare Worker log. Demo mode keeps reports only in this browser (newest 20). Error reports never include partner or taste data.
 - **Delete account** in Account & security permanently removes your Supabase Auth account, profile and taste data, sessions, invite codes, shared couple row and push subscriptions. Your partner keeps their own account, but shared lists and history are deleted. The browser clears local data for that user too.
 
 Live check with two temporary cloud accounts: the export query returned the user's push device fields, deleting one account removed its auth user, profile, couple, session, invite and push row while the partner account remained and could sign in, and deleting the partner removed the remaining rows. The temporary users were deleted.
@@ -299,7 +300,7 @@ This is the required deployment path. You do not need Vercel, a paid plan or a c
 **How GitHub Pages is supported:** the app reads `VITE_TMDB_PROXY_URL` for the Worker proxy and `VITE_BASE_PATH` for the repo path. On build it emits `404.html`, and `index.html` restores the route before the app starts. Refreshes and shared links such as `/night/<id>/lobby` and `/movie/<id>` therefore work on GitHub Pages without server rewrites. Without environment variables, the deployed app still runs in local demo mode.
 
 1. **Set up Supabase Free.** Create the project, run `supabase/schema.sql`, and add your GitHub Pages URL to Supabase Auth redirect URLs and the Site URL. See the Supabase section above.
-2. **Deploy the free Cloudflare Worker for TMDB.** The Worker source is in `worker/tmdb-proxy.js` with `worker/wrangler.toml`. It uses the same allowlist as the dev proxy, adds CORS headers, and caches TMDB responses at the edge. From the `worker` folder, run `npx wrangler deploy`, set the token with `npx wrangler secret put TMDB_READ_ACCESS_TOKEN`, and set `ALLOWED_ORIGIN` in `wrangler.toml` to your GitHub Pages URL (or `*` while testing). Copy the Worker URL for the next step and add it to the config only as `VITE_TMDB_PROXY_URL`, never the token.
+2. **Deploy the free Cloudflare Worker for TMDB.** The Worker source is in `worker/tmdb-proxy.js` with `worker/wrangler.toml`. It uses the same allowlist as the dev proxy, adds CORS headers, checks per-IP rate limits, logs sanitized client errors at `POST /client-errors`, and caches TMDB responses at the edge with a 7-day stale fallback. From the `worker` folder, run `npx wrangler deploy`, set the token with `npx wrangler secret put TMDB_READ_ACCESS_TOKEN`, and set `ALLOWED_ORIGIN` in `wrangler.toml` to your GitHub Pages URL (or `*` while testing). Set `RATE_LIMIT_PER_MINUTE` and `ERROR_REPORT_LIMIT_PER_MINUTE` if you want different limits; the defaults are 60 TMDB requests and 10 error reports per IP per minute. Copy the Worker URL for the next step and add it to the config only as `VITE_TMDB_PROXY_URL`, never the token.
 3. **Push the repo to GitHub as a public repository.** Free GitHub Pages needs a public repo.
 4. **Publish with GitHub Actions.** The workflow is already in `.github/workflows/deploy.yml`. It installs packages, runs `npm run build` and publishes `dist/` to GitHub Pages. Add repository variables under **Settings → Secrets and variables → Actions → Variables**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_TMDB_PROXY_URL` (the Worker URL). `VITE_BASE_PATH` is detected from the repo name, or set it to `/<repo-name>/` for a project site and `/` for a user site (`<user>.github.io`) or custom domain. Enable Pages with GitHub Actions as the source.
 5. **Open the site.** Visit `https://<user>.github.io/<repo>/`. Sign in with a real account, connect a partner, and test a two-device night. Check that a refresh on a page such as `#`-free `/repo/discover` or a shared room link opens correctly.
@@ -308,6 +309,12 @@ This is the required deployment path. You do not need Vercel, a paid plan or a c
 
 - **Supabase Free:** 2 active projects, 500 MB database, 50,000 monthly users, 5 GB traffic, 200 live connections. Projects pause after about 7 days of low activity. No automatic backups.
 - **Cloudflare Worker Free:** limited requests per day. Cache TMDB responses to stay inside the limit.
+
+**Error reporting and limits**
+
+- In cloud mode the app sends sanitized error reports to the Worker endpoint `POST /client-errors`. Reports strip emails, tokens, passwords, query strings and route IDs, and go to Worker logs. Demo mode never sends reports off the device; it keeps the newest 20 in `localStorage` under `scenemate.errors.v1`. Sign-out, Clear browser data and account deletion remove them.
+- The Worker returns `429` with `Retry-After` when an IP passes 60 TMDB requests or 10 error reports in a minute. These limits are per Worker isolate, so add a Cloudflare rate-limiting rule if you need a strict global limit.
+- When TMDB fails or times out, the Worker returns a clear `503`/`504` JSON error with `Retry-After` and serves a stale edge copy up to 7 days old when one exists. The app handles network errors, timeouts, `429` and `5xx` with friendly messages, a short cooldown and stale browser cache fallback instead of crashing.
 - **GitHub Pages:** public repo, static files only, 1 GB site size, soft limit of 100 GB traffic per month. Keep secrets out of the site files.
 - **TMDB:** free API token for non-commercial use. Check the TMDB terms if the app becomes commercial.
 
@@ -322,7 +329,7 @@ npm run test:e2e
 
 Install the Playwright Chromium browser once before the first browser test run: `npx playwright install chromium`.
 
-The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has seventeen browser tests:
+The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has nineteen browser tests:
 
 - **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
 - **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
@@ -341,8 +348,10 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 - **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
 - **Privacy and data:** export account data and check the JSON fields, open the Privacy & data dialog, read the browser and demo storage notes, clear browser data, and check the app signs out and removes local demo data.
 - **Accessibility:** tab to the skip link and jump to main content, change a star rating with arrow keys, Home and End, keep keyboard focus inside the Privacy dialog with Tab and Shift+Tab, and close it with Escape to return focus to the button that opened it.
+- **Error reporting:** in demo mode, dispatch a browser error and check that the local report is sanitized (no email or password), has a clean route, and stays on the device.
+- **TMDB downtime:** stub the proxy as live, make a movie-detail call return `503`, and check the clear message and the recorded `movie-service` error report.
 
-The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, offline snapshot and swipe queue helpers, auth redirect helpers, schedule helpers, room cleanup helpers, Letterboxd parsing and matching, local backend, movie service, backend helpers, data export and the Cloudflare Worker proxy:
+The Vitest suite covers the recommendation engine, filters, completion, preferences, mood parser, presence helpers, offline snapshot and swipe queue helpers, auth redirect helpers, schedule helpers, room cleanup helpers, Letterboxd parsing and matching, local backend, movie service downtime handling, error reporting, backend helpers, data export and the Cloudflare Worker proxy:
 
 - **`src/lib/recommendation.test.ts`** — weight defaults/overrides/solo normalisation; hard filters; disliked-film exclusion; ranking bounds and explanations; session-model adaptation; fairness; cold start; diversity; completion and empty-eligible handling.
 - **`src/lib/preferences.test.ts`** — swipe-to-taste side effects, undo restoration, rating-to-dislike/favorite mapping, immutability and list toggles.
@@ -358,9 +367,12 @@ The Vitest suite covers the recommendation engine, filters, completion, preferen
 - **`src/lib/notificationEvents.test.ts`** — event detection for partner invites, room invites and joins, night starts and confirmations, including ignoring own actions and the first baseline refresh.
 - **`src/lib/notifications.test.ts`** — per-user notification opt-in, browser permission request, showing only enabled and allowed notifications, and blocked permission handling.
 - **`src/lib/push.test.ts`** — Web Push support checks, subscribing with the VAPID key, saving the subscription for cloud users, reusing an existing subscription, skipping cloud storage in demo mode, and removing the browser and cloud subscription on disable.
-- **`src/lib/privacy.test.ts`** — clearing only one user's local data, clearing all SceneMate local data without touching other keys or auth storage, and clearing only cached movie entries.
-- **`src/lib/dataExport.test.ts`** — account export includes profile, shared couple data, sessions, push devices, notification preference and pending offline swipes, and hides partner taste data.
+- **`src/lib/privacy.test.ts`** — clearing only one user's local data, clearing all SceneMate local data without touching other keys or auth storage, clearing local error reports, and clearing only cached movie entries.
+- **`src/lib/errorReporting.test.ts`** — redaction of emails, bearer tokens, JWTs and secret fields, route ID normalization, the 20-report local buffer, dedupe, remote reporting only in cloud mode, the session cap, and global error/unhandled-rejection listeners.
+- **`src/lib/movieService.test.ts`** — thin-movie backfill, cache pruning, stale-movie fallback during network failure, friendly `503` and `429` errors, and cooldown that skips repeated requests.
+- **`worker/tmdb-proxy.test.js`** — TMDB path allowlist, cache TTL rules, rate limiter behavior, error report sanitizing, `429` responses, friendly upstream `503`/timeout errors, stale edge fallback, and the `POST /client-errors` endpoint.
 - **`src/lib/localBackend.test.ts`** — demo sign-in, account creation validation, invite/join atomicity across two backend instances sharing storage, profile persistence, session/swipe sync, dedupe, undo, same-device swipes, partner taste sync, post-reveal lock and subscribers.
+- **`src/lib/dataExport.test.ts`** — account export includes profile, shared couple data, sessions, push devices, notification preference and pending offline swipes, and hides partner taste data.
 - **`src/lib/letterboxd.test.ts`** — CSV and ZIP parsing, rating conversion, match scoring, import merge/replace behavior and undo snapshots.
 
 Cloud-only account features (password reset email, change email/password, sign out of all devices, delete account RPC), live TMDB and Supabase Realtime calls need real credentials and a Supabase project to test end to end. Browser tests use local demo mode and two pages in one browser context to simulate two signed-in users.
@@ -413,8 +425,8 @@ src/
   test/setup.ts            Vitest setup
 tests/e2e/                 Playwright browser tests, helpers and ZIP fixture builder
 playwright.config.ts       Browser test config (auto-starts local demo Vite server)
-worker/tmdb-proxy.js       Cloudflare Worker Free TMDB proxy (allowlist, CORS, edge cache)
-worker/wrangler.toml       Worker config (set ALLOWED_ORIGIN; token is a Worker secret)
+worker/tmdb-proxy.js       Cloudflare Worker Free TMDB proxy (allowlist, CORS, edge cache, rate limits, error logs)
+worker/wrangler.toml       Worker config (ALLOWED_ORIGIN, rate-limit vars; token is a Worker secret)
 .github/workflows/deploy.yml  Builds and publishes dist/ to GitHub Pages
 supabase/schema.sql        Tables, RLS, RPCs, realtime publication and push subscriptions
 supabase/functions/send-push/index.ts  Edge Function that validates events and sends Web Push

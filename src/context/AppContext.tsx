@@ -25,6 +25,7 @@ import {
   readOfflineSwipes, removeOfflineSwipe, type OfflineFlushResult,
 } from '../lib/offlineQueue';
 import { browserTimeZone, normalizeTimeZone } from '../lib/schedule';
+import { configureErrorReporting, reportError } from '../lib/errorReporting';
 
 interface SwipeInput {
   movieId: string;
@@ -310,7 +311,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearAuthState();
       return;
     }
-    if (!seedCatalogReady) void loadCatalog().catch((error) => console.error('Seed catalog load failed', error));
+    if (!seedCatalogReady) void loadCatalog().catch((error) => {
+      console.error('Seed catalog load failed', error);
+      reportError(error, { source: 'catalog' });
+    });
     const changed = userRef.current?.id !== next.id;
     userRef.current = next;
     setUser(next);
@@ -320,6 +324,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Boot: detect movie source and restore the signed-in user.
   useEffect(() => {
     let alive = true;
+    // Demo mode is local-only, so error reports stay on this device. Cloud accounts may send sanitized reports to the Worker.
+    configureErrorReporting({ remote: backend.mode === 'cloud' });
     const unsubscribeRecovery = backend.onPasswordRecovery?.(() => setPasswordRecovery(true));
     (async () => {
       const [source] = await Promise.all([
@@ -341,6 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             }
           } catch (error) {
             console.error('Auth restore failed', error);
+            reportError(error, { source: 'auth' });
           }
         })(),
       ]);

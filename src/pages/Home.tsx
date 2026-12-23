@@ -12,6 +12,7 @@ import { defaultFilters, featureLabel } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
 import { formatRuntime, joinWithAnd, timeAgo } from '../lib/format';
 import { formatScheduledDate, nextScheduledSession, resolveTimeZone } from '../lib/schedule';
+import { reportError } from '../lib/errorReporting';
 import type { MovieSession } from '../types';
 
 const ACTIVE_STATUSES: MovieSession['status'][] = ['lobby', 'swiping', 'ready', 'revealed', 'needs_choice'];
@@ -57,6 +58,7 @@ export function HomePage() {
       return rankMovies({ movies, session: virtual, profileA: profile, profileB: partnerProfile, couple, catalog: engineCatalog }).ranked.slice(0, 14);
     } catch (error) {
       console.error('Home ranking failed', error);
+      reportError(error, { source: 'ranking' });
       return [];
     }
   }, [profile, partner, couple, user, engineCatalog]);

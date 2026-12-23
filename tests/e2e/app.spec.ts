@@ -595,4 +595,42 @@ test.describe('SceneMate browser flows', () => {
     expect(await page.evaluate(() => localStorage.getItem('scenemate.demo.db.v1'))).toBeNull();
     expect(await page.evaluate(() => localStorage.getItem('scenemate.demo.session.v1'))).toBeNull();
   });
+
+  test('records a sanitized browser error report without sending in demo mode', async ({ page }) => {
+    await enterDemoCouple(page);
+    const reports = await page.evaluate(() => {
+      window.dispatchEvent(new ErrorEvent('error', {
+        error: new Error('Boom for user@example.com password=secret'),
+        message: 'Boom for user@example.com password=secret',
+      }));
+      return JSON.parse(localStorage.getItem('scenemate.errors.v1') || '[]');
+    });
+    expect(reports.length).toBeGreaterThan(0);
+    const report = reports[reports.length - 1];
+    expect(report).toMatchObject({ source: 'window', name: 'Error' });
+    expect(report.message).toContain('[email]');
+    expect(report.message).not.toContain('user@example.com');
+    expect(report.message).not.toContain('secret');
+    expect(report.route).not.toContain('?');
+  });
+
+  test('shows a clear message and records the error when live TMDB calls are down', async ({ page }) => {
+    await page.route('**/api/tmdb/configuration', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ images: { secure_base_url: 'https://image.tmdb.org/t/p/' } }),
+    }));
+    await page.route(/\/api\/tmdb\/movie\/999999(\?|$)/, (route) => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      headers: { 'Retry-After': '30' },
+      body: JSON.stringify({ error: 'The movie service is temporarily unavailable. Try again soon.' }),
+    }));
+    await enterDemoCouple(page);
+    await page.goto('/movie/tmdb-999999');
+    await expect(page.getByRole('heading', { name: 'We could not find that film' })).toBeVisible();
+    await expect(page.getByText('The movie service is temporarily unavailable. Try again soon.')).toBeVisible();
+    const reports = await page.evaluate(() => JSON.parse(localStorage.getItem('scenemate.errors.v1') || '[]'));
+    expect(reports.some((item: { source?: string; context?: { status?: number } }) => item.source === 'movie-service' && item.context?.status === 503)).toBe(true);
+  });
 });

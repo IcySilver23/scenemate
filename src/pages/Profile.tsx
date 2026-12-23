@@ -846,6 +846,7 @@ export function ProfilePage() {
               <li>Offline copy of your profile, partner name, couple and recent movie nights, plus any swipes waiting to sync.</li>
               <li>Notification choice, this browser&apos;s push subscription ID, and a short-lived cache of movie details and images.</li>
               <li>Streaming-service choices and a Letterboxd import undo snapshot that expires after 24 hours.</li>
+              <li>Local error reports (newest 20) with emails, tokens, passwords, query strings and route IDs removed.</li>
               <li>App and movie assets cached by the service worker so SceneMate can open offline.</li>
             </ul>
           </section>
@@ -860,12 +861,12 @@ export function ProfilePage() {
                 <li>Movie nights: filters, mood notes, swipes, results, confirmations and schedule times.</li>
                 <li>Short-lived invite codes and push subscriptions for devices where notifications are on (device endpoint, browser encryption keys and timestamps).</li>
               </ul>
-              <p className="mt-3 text-[11px] leading-relaxed text-faint">Your connected partner can read your profile and taste data and shared couple data. Other users cannot. The push sender uses the service role only on the server to deliver notifications.</p>
+              <p className="mt-3 text-[11px] leading-relaxed text-faint">Your connected partner can read your profile and taste data and shared couple data. Other users cannot. The push sender uses the service role only on the server to deliver notifications. In cloud mode, sanitized error reports without emails, tokens or passwords may be sent to the Cloudflare Worker log.</p>
             </section>
           ) : (
             <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
               <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">In local demo mode</h3>
-              <p className="mt-2 text-[12px] leading-relaxed text-muted">There is no cloud account. Demo accounts (with password hashes), tastes, couple data and movie nights stay in this browser only. Nothing is sent to Supabase.</p>
+              <p className="mt-2 text-[12px] leading-relaxed text-muted">There is no cloud account. Demo accounts (with password hashes), tastes, couple data, movie nights and error reports stay in this browser only. Nothing is sent to Supabase or the error-report endpoint.</p>
             </section>
           )}
 
@@ -885,7 +886,7 @@ export function ProfilePage() {
               <div className="space-y-3">
                 <p className="text-[12px] leading-relaxed text-amber">
                   {backendMode === 'cloud'
-                    ? 'This removes offline copies, pending offline swipes, local caches, notification setup and streaming-service choices on this device. Your cloud account stays. This cannot be undone.'
+                    ? 'This removes offline copies, pending offline swipes, local caches, local error reports, notification setup and streaming-service choices on this device. Your cloud account stays. This cannot be undone.'
                     : 'This removes all demo accounts, tastes, movie nights, caches and preferences on this device. You will be signed out. This cannot be undone.'}
                 </p>
                 <div className="flex flex-wrap justify-end gap-2">

@@ -43,6 +43,7 @@ export function clearLocalUserData(
     `scenemate.offline.swipes.v1.${userId}`,
     `scenemate.notify.v1.${userId}`,
     `scenemate.letterboxd.undo.v1.${userId}`,
+    'scenemate.errors.v1',
   ]);
   const servicesPrefix = `scenemate.myservices.v1.${userId}.`;
   removeMatchingKeys(local, (key) => exactKeys.has(key) || key.startsWith(servicesPrefix));

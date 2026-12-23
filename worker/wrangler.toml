@@ -6,6 +6,10 @@ workers_dev = true
 [vars]
 # Use "*" for testing, or your GitHub Pages origin such as "https://your-name.github.io".
 ALLOWED_ORIGIN = "https://icysilver23.github.io"
+# Per-IP requests per minute for TMDB proxy calls. This is a per-isolate burst guard.
+RATE_LIMIT_PER_MINUTE = "60"
+# Per-IP error reports per minute for POST /client-errors.
+ERROR_REPORT_LIMIT_PER_MINUTE = "10"
 
 # Do not put TMDB_READ_ACCESS_TOKEN here. Add it as a Worker secret:
 #   npx wrangler secret put TMDB_READ_ACCESS_TOKEN
