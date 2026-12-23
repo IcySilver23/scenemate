@@ -9,6 +9,7 @@ import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { MoviePoster } from '../components/MoviePoster';
 import { RatingStars } from '../components/RatingStars';
 import { LetterboxdImport } from '../components/LetterboxdImport';
+import { TrustLinks } from '../components/TrustLinks';
 import { useResolveMovies } from '../hooks/useResolveMovies';
 import type { AffinityLevel, LengthPref, Pacing } from '../types';
 import {
@@ -897,6 +898,12 @@ export function ProfilePage() {
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+            <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">Legal and trust</h3>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-muted">Read the rules, privacy policy, storage notice, movie-data attribution and contact details.</p>
+            <TrustLinks className="mt-2.5 text-[12px]" ariaLabel="Legal and trust in dialog" />
           </div>
 
           <div className="flex justify-end">

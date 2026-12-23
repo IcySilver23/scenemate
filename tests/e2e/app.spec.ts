@@ -596,6 +596,43 @@ test.describe('SceneMate browser flows', () => {
     expect(await page.evaluate(() => localStorage.getItem('scenemate.demo.session.v1'))).toBeNull();
   });
 
+  test('opens legal and trust pages from landing, app footer and privacy dialog', async ({ page }) => {
+    await page.goto('/terms');
+    await expect(page).toHaveURL(/\/terms$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible();
+
+    const legalNav = page.getByRole('navigation', { name: 'Legal and trust' });
+    await legalNav.getByRole('link', { name: 'Privacy policy' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+    await legalNav.getByRole('link', { name: 'Cookies and storage' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Cookies and storage' })).toBeVisible();
+    await legalNav.getByRole('link', { name: 'TMDB attribution' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'TMDB attribution' })).toBeVisible();
+    await expect(page.getByText('This product uses the TMDB API but is not endorsed or certified by TMDB.').first()).toBeVisible();
+    await legalNav.getByRole('link', { name: 'Contact' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Contact' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open a support issue' })).toHaveAttribute('href', 'https://github.com/IcySilver23/scenemate/issues');
+    await page.getByRole('link', { name: 'Back to SceneMate' }).click();
+    await expect(page.getByRole('button', { name: 'Create my account' })).toBeVisible();
+
+    await page.locator('footer').getByRole('link', { name: 'Privacy policy' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to SceneMate' }).click();
+
+    await enterDemoCouple(page);
+    await page.locator('footer').getByRole('link', { name: 'Terms of use' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to SceneMate' }).click();
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+
+    await page.goto('/profile');
+    await page.getByRole('button', { name: 'Privacy & data' }).click();
+    const dialog = page.getByRole('dialog', { name: 'What SceneMate stores' });
+    await expect(dialog.getByRole('navigation', { name: 'Legal and trust in dialog' })).toBeVisible();
+    await dialog.getByRole('link', { name: 'Cookies and storage' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Cookies and storage' })).toBeVisible();
+  });
+
   test('records a sanitized browser error report without sending in demo mode', async ({ page }) => {
     await enterDemoCouple(page);
     const reports = await page.evaluate(() => {

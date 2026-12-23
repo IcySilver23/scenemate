@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bookmark, ChevronLeft, Compass, HeartHandshake, History, Home, LogIn, SearchX, Sparkles, UserRound, X, CheckCircle2, AlertCircle, Info,
@@ -9,6 +9,7 @@ import { rememberRedirect } from '../lib/authRedirect';
 import { Logo, LogoMark } from './Logo';
 import { OfflineBanner } from './OfflineBanner';
 import { Avatar, Spinner } from './Ui';
+import { TRUST_LINKS, TrustLinks } from './TrustLinks';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -33,6 +34,11 @@ const ROUTE_TITLES: [RegExp, string][] = [
   [/^\/night\/.*\/lobby/, 'Movie night lobby'],
   [/^\/night\/.*\/swipe/, 'Movie night'],
   [/^\/night\/.*\/reveal/, 'Tonight’s pick'],
+  [/^\/terms\/?$/, 'Terms of use'],
+  [/^\/privacy\/?$/, 'Privacy policy'],
+  [/^\/storage\/?$/, 'Cookies and storage'],
+  [/^\/tmdb-attribution\/?$/, 'TMDB attribution'],
+  [/^\/contact\/?$/, 'Contact'],
 ];
 
 function usePageChrome(mainRef: React.RefObject<HTMLElement | null>) {
@@ -177,6 +183,12 @@ export function MainLayout() {
           <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}>
             <Outlet />
           </motion.div>
+          <footer className="page-wrap mt-4 border-t border-white/[0.06] pb-6 pt-5 text-[11px] leading-relaxed text-faint">
+            <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+              <TrustLinks />
+              <p className="md:text-right">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+            </div>
+          </footer>
         </main>
       </div>
 
@@ -199,6 +211,46 @@ export function MainLayout() {
           </NavLink>
         ))}
       </nav>
+    </div>
+  );
+}
+
+export function TrustLayout() {
+  const mainRef = useRef<HTMLElement>(null);
+  const location = usePageChrome(mainRef);
+  return (
+    <div className="app-shell min-h-[100dvh]">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
+      <header className="glass safe-top sticky top-0 z-40">
+        <div className="mx-auto flex w-full max-w-[1080px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Logo />
+          <Link to="/" className="btn btn-secondary btn-sm">
+            <ChevronLeft size={15} /> Back to SceneMate
+          </Link>
+        </div>
+        <nav aria-label="Legal and trust" className="border-t border-white/[0.06]">
+          <div className="no-scrollbar mx-auto flex w-full max-w-[1080px] gap-1.5 overflow-x-auto px-4 py-2 sm:px-6">
+            {TRUST_LINKS.map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) => `shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors ${isActive ? 'bg-brand/15 text-brand' : 'text-muted hover:bg-white/[0.05] hover:text-cream'}`}
+              >
+                {label}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      </header>
+      <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1080px] px-4 pb-14 pt-6 sm:px-6 sm:pt-9">
+        <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}>
+          <Outlet />
+        </motion.div>
+        <footer className="mt-8 flex flex-col gap-2 border-t border-white/[0.06] pt-5 text-[11px] leading-relaxed text-faint sm:flex-row sm:items-center sm:justify-between">
+          <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+          <p>SceneMate is not affiliated with TMDB, JustWatch, YouTube or Letterboxd.</p>
+        </footer>
+      </main>
     </div>
   );
 }

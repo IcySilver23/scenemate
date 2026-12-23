@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { useApp } from './context/AppContext';
 import { cancelDissolve, dissolve } from './lib/dissolve';
 import { rememberRedirect } from './lib/authRedirect';
-import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts } from './components/Layout';
+import { FocusLayout, MainLayout, NotFoundPage, ProtectedRoute, Toasts, TrustLayout } from './components/Layout';
 import { LogoMark } from './components/Logo';
 import { Spinner } from './components/Ui';
 
@@ -22,6 +22,11 @@ const NightLobbyPage = lazy(() => import('./pages/NightLobby').then((m) => ({ de
 const SwipePage = lazy(() => import('./pages/Swipe').then((m) => ({ default: m.SwipePage })));
 const RevealPage = lazy(() => import('./pages/Reveal').then((m) => ({ default: m.RevealPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPasswordPage })));
+const TermsPage = lazy(() => import('./pages/Legal').then((m) => ({ default: m.TermsPage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/Legal').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TmdbAttributionPage = lazy(() => import('./pages/Legal').then((m) => ({ default: m.TmdbAttributionPage })));
+const StorageNoticePage = lazy(() => import('./pages/Legal').then((m) => ({ default: m.StorageNoticePage })));
+const ContactPage = lazy(() => import('./pages/Legal').then((m) => ({ default: m.ContactPage })));
 
 function BootSplash() {
   return (
@@ -105,6 +110,15 @@ export default function App() {
         <Route path="/night/:id/swipe" element={<ProtectedRoute><SwipePage /></ProtectedRoute>} />
         <Route path="/night/:id/reveal" element={<ProtectedRoute><RevealPage /></ProtectedRoute>} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+        {/* Public legal and trust pages: available signed in or signed out */}
+        <Route element={<TrustLayout />}>
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/privacy" element={<PrivacyPolicyPage />} />
+          <Route path="/storage" element={<StorageNoticePage />} />
+          <Route path="/tmdb-attribution" element={<TmdbAttributionPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+        </Route>
 
         <Route path="*" element={<NotFoundPage />} />
         </Routes>

@@ -76,6 +76,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 - Shared watchlist and ratings update in real time: Supabase Realtime sends profile and couple row changes, and the app refreshes the partner's watchlist, ratings and shared history without a manual reload.
 - Optional notifications: turn them on in Profile to get a notification when a partner connects with your invite, invites you to or joins a room, starts a night, or confirms a film. Browser notifications work while SceneMate is open. With cloud accounts, Web Push also delivers notifications through the service worker when SceneMate is closed or in the background. The switch asks for browser permission and saves a push subscription for the signed-in user.
 - Privacy and data controls: Profile exports your account data, explains what is stored in this browser and in the cloud, clears local browser data, and deletes your cloud account.
+- Legal and trust pages: public Terms of use, Privacy policy, Cookies and storage notice, TMDB attribution and Contact pages, with links in the landing footer, signed-in app footer and Profile Privacy & data dialog.
 - Accessibility: a skip link jumps to main content, page changes move focus to main content, dialogs trap focus and return it to the trigger, star ratings support arrow keys plus Home and End, controls have labels and visible focus rings, text and form borders meet contrast targets, and reduced motion is respected.
 - Offline state: a clear banner appears when the browser goes offline. Cached pages stay usable, background refreshes wait for a connection, and the last loaded cloud data is saved so cached pages can render after an offline reload. Solo and two-device cloud swipes made offline are queued locally and synced in order after reconnect; each queued swipe is checked against the fresh room first, and stale or unsafe swipes are dropped. Same-device swipes and swipes made for a partner need a connection and are not queued.
 - Optimistic preference updates with persistence and undo.
@@ -291,6 +292,10 @@ Your connected partner can read your profile and taste data and shared couple da
 
 Live check with two temporary cloud accounts: the export query returned the user's push device fields, deleting one account removed its auth user, profile, couple, session, invite and push row while the partner account remained and could sign in, and deleting the partner removed the remaining rows. The temporary users were deleted.
 
+### Legal and trust pages
+
+Public pages at `/terms`, `/privacy`, `/storage`, `/tmdb-attribution` and `/contact` work signed in or signed out. They share a `TrustLayout` header and navigation and link from the landing footer, the signed-in app footer and the Profile Privacy & data dialog. The privacy policy and storage notice list the browser keys, cloud data, error reports and third-party providers that the app actually uses. The contact page uses the public GitHub issue tracker and security page until a monitored contact email is set up. The TMDB page carries the required API attribution sentence.
+
 ---
 
 ## Deploying free: GitHub Pages + Supabase Free + Cloudflare Worker
@@ -329,7 +334,7 @@ npm run test:e2e
 
 Install the Playwright Chromium browser once before the first browser test run: `npx playwright install chromium`.
 
-The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has nineteen browser tests:
+The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has twenty browser tests:
 
 - **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
 - **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
@@ -348,6 +353,7 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 - **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
 - **Privacy and data:** export account data and check the JSON fields, open the Privacy & data dialog, read the browser and demo storage notes, clear browser data, and check the app signs out and removes local demo data.
 - **Accessibility:** tab to the skip link and jump to main content, change a star rating with arrow keys, Home and End, keep keyboard focus inside the Privacy dialog with Tab and Shift+Tab, and close it with Escape to return focus to the button that opened it.
+- **Legal and trust:** open all five legal pages signed out, use the legal navigation, check the TMDB attribution sentence and GitHub contact link, then open pages from the landing footer, signed-in app footer and Profile Privacy dialog.
 - **Error reporting:** in demo mode, dispatch a browser error and check that the local report is sanitized (no email or password), has a clean route, and stays on the device.
 - **TMDB downtime:** stub the proxy as live, make a movie-detail call return `503`, and check the clear message and the recorded `movie-service` error report.
 
@@ -397,7 +403,7 @@ src/
   main.tsx                 Fonts, global CSS, AppProvider
   index.css                Tailwind 4 theme tokens, components, sheets/modals, animations
   types.ts                 Shared TypeScript models
-  components/              Logo, Layout (sidebar/mobile nav, focus header, toasts), MovieCard,
+  components/              Logo, Layout (sidebar/mobile nav, focus header, toasts, trust layout), TrustLinks, MovieCard,
                            MoviePoster/Backdrop, ProviderChips, RatingStars, MovieBits (trailer), Ui primitives
   context/AppContext.tsx   Auth, profiles, couple, sessions, optimistic taste updates, watchlist/ratings
   hooks/                   useSession (session data + realtime refresh), useResolveMovies
@@ -421,7 +427,8 @@ src/
     format.ts              Formatting helpers
   data/catalog.json        437 real movies with poster/backdrop paths and sample providers
   pages/                   Landing, Onboarding, Home, NightSetup, NightLobby, Swipe, Reveal,
-                           Discover, MovieDetails, Watchlist, History, Couple, Profile, ResetPassword
+                           Discover, MovieDetails, Watchlist, History, Couple, Profile, ResetPassword,
+                           Legal (Terms, Privacy policy, Storage notice, TMDB attribution, Contact)
   test/setup.ts            Vitest setup
 tests/e2e/                 Playwright browser tests, helpers and ZIP fixture builder
 playwright.config.ts       Browser test config (auto-starts local demo Vite server)

@@ -6,6 +6,7 @@ import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { ErrorBanner, Spinner } from '../components/Ui';
+import { TrustLinks } from '../components/TrustLinks';
 import { captureNextParam, inviteDestinationLabel, peekRedirect, takeRedirect } from '../lib/authRedirect';
 import { imageUrl } from '../lib/movieService';
 
@@ -303,9 +304,12 @@ export function LandingPage() {
           </div>
         </main>
 
-        <footer className="flex flex-col items-center justify-between gap-2 border-t border-white/[0.06] pt-5 text-[11px] leading-relaxed text-faint sm:flex-row">
-          <span>Real movie metadata and artwork from TMDB. SceneMate is not endorsed or certified by TMDB.</span>
-          <span>{backendMode === 'demo' ? 'Demo mode stores data only in this browser.' : 'Cloud mode · row-level security enabled'}</span>
+        <footer className="flex flex-col gap-3 border-t border-white/[0.06] pt-5 text-[11px] leading-relaxed text-faint">
+          <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
+            <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+            <span>{backendMode === 'demo' ? 'Demo mode stores data only in this browser.' : 'Cloud mode · row-level security enabled'}</span>
+          </div>
+          <TrustLinks className="text-[11px]" />
         </footer>
       </div>
     </div>
