@@ -4,9 +4,11 @@ import {
   enterDemoCouple,
   finishOnboardingLater,
   setDemoSessionUser,
+  shownBrowserNotifications,
   signIn,
   signOut,
   signUp,
+  stubBrowserNotifications,
   swipeInterested,
   uniqueEmail,
 } from './helpers';
@@ -269,6 +271,55 @@ test.describe('SceneMate browser flows', () => {
       await expect(p.getByText('Confirmed for tonight')).toBeVisible();
       await expect(p.getByText(/is tonight.s film\./)).toBeVisible();
     }
+  });
+
+  test('turns on browser notifications and shows night start and confirmation', async ({ page, context }) => {
+    await stubBrowserNotifications(page);
+    await enterDemoCouple(page);
+    const page2 = await context.newPage();
+    await stubBrowserNotifications(page2);
+    await signOut(page2);
+    await signIn(page2, 'demo.sam@scenemate.app', 'scenemate-demo');
+
+    await setDemoSessionUser(page2, 'demo-user-sam');
+    await page2.goto('/profile');
+    await expect(page2.getByRole('heading', { level: 1, name: 'Sam' })).toBeVisible();
+    const notificationSwitch = page2.getByRole('switch', { name: /Browser notifications/ });
+    await expect(notificationSwitch).toHaveAttribute('aria-checked', 'false');
+    await notificationSwitch.click();
+    await expect(notificationSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(page2.getByText('Browser notifications are on.')).toBeVisible();
+    expect((await shownBrowserNotifications(page2)).map((item) => item.title)).toContain('SceneMate notifications are on');
+
+    await setDemoSessionUser(page, 'demo-user-alex');
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Two devices/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
+    const lobbyUrl = page.url();
+
+    await setDemoSessionUser(page2, 'demo-user-sam');
+    await page2.goto(lobbyUrl);
+    await expect(page2.getByRole('button', { name: /I.m ready/ })).toBeVisible();
+    await page2.getByRole('button', { name: /I.m ready/ }).click();
+    await Promise.all([
+      page.waitForURL(/\/swipe$/),
+      page2.waitForURL(/\/swipe$/),
+    ]);
+    await expect.poll(async () => (await shownBrowserNotifications(page2)).map((item) => item.title)).toContain('Movie night started');
+
+    await swipeInterested(page);
+    await swipeInterested(page2);
+    await page2.getByRole('button', { name: /Decide now/ }).click();
+    await Promise.all([
+      page.waitForURL(/\/reveal$/),
+      page2.waitForURL(/\/reveal$/),
+    ]);
+    await dismissRevealCurtain(page);
+    await dismissRevealCurtain(page2);
+    await page.getByRole('button', { name: /Let.s watch it/ }).click();
+    await expect(page2.getByText('Alex confirmed', { exact: true })).toBeVisible();
+    await expect.poll(async () => (await shownBrowserNotifications(page2)).map((item) => item.title)).toContain('Partner confirmed the film');
   });
 
   test('shared watchlist and partner ratings update in real time', async ({ page, context }) => {

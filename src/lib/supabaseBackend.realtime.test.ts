@@ -52,11 +52,12 @@ describe('Supabase user realtime subscriptions', () => {
       { event: '*', schema: 'public', table: 'profiles', filter: 'id=eq.user-1' },
       { event: '*', schema: 'public', table: 'profiles', filter: 'id=eq.user-2' },
       { event: '*', schema: 'public', table: 'couples', filter: 'id=eq.couple-1' },
+      { event: '*', schema: 'public', table: 'sessions' },
     ]);
     expect(channel.subscribe).toHaveBeenCalledTimes(1);
 
     listeners.forEach((item) => item.callback());
-    expect(callback).toHaveBeenCalledTimes(3);
+    expect(callback).toHaveBeenCalledTimes(4);
 
     unsubscribe();
     expect(mocks.removeChannel).toHaveBeenCalledWith(channel);
@@ -73,7 +74,8 @@ describe('Supabase user realtime subscriptions', () => {
 
     backend.subscribeUser('user-1', () => undefined, { partnerId: 'user-1', coupleId: null });
 
-    expect(listeners).toHaveLength(1);
+    expect(listeners).toHaveLength(2);
     expect(listeners[0].config).toMatchObject({ table: 'profiles', filter: 'id=eq.user-1' });
+    expect(listeners[1].config).toMatchObject({ table: 'sessions' });
   });
 });

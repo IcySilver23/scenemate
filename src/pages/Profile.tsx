@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Ban, Bookmark, Check, Download, Eye, Film, Heart, KeyRound, LogOut, Mail, Pencil, Settings2, ShieldAlert, Sparkles, Star, Trash2, Users,
+  Ban, Bell, Bookmark, Check, Download, Eye, Film, Heart, KeyRound, LogOut, Mail, Pencil, Settings2, ShieldAlert, Sparkles, Star, Trash2, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Avatar, EmptyState, ErrorBanner, Modal, Spinner, SectionHeader } from '../components/Ui';
@@ -16,6 +16,10 @@ import {
 } from '../lib/constants';
 import { formatLongDate, formatShortDate } from '../lib/format';
 import { clearRedirect } from '../lib/authRedirect';
+import {
+  browserNotificationPermission, getNotificationPreference, requestBrowserNotificationPermission,
+  setNotificationPreference, showBrowserNotification,
+} from '../lib/notifications';
 
 interface FormState {
   displayName: string;
@@ -63,6 +67,10 @@ export function ProfilePage() {
   const [securityError, setSecurityError] = useState('');
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [notificationsOn, setNotificationsOn] = useState(() => (user ? getNotificationPreference(user.id) : false));
+  const [notificationPermission, setNotificationPermission] = useState(() => browserNotificationPermission());
+  const [notificationBusy, setNotificationBusy] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
 
   const taste = profile!.taste;
   const favoriteIds = useMemo(() => [...taste.favoriteMovies].reverse(), [taste.favoriteMovies]);
@@ -244,6 +252,41 @@ export function ProfilePage() {
       setSecurityError(e instanceof Error ? e.message : 'Could not delete the account.');
     } finally {
       setSecurityBusy('');
+    }
+  }
+
+  async function handleToggleNotifications() {
+    if (!user || notificationBusy) return;
+    setNotificationError('');
+    if (notificationsOn) {
+      setNotificationPreference(user.id, false);
+      setNotificationsOn(false);
+      notify('Browser notifications turned off.', 'info');
+      return;
+    }
+    setNotificationBusy(true);
+    try {
+      const permission = await requestBrowserNotificationPermission();
+      setNotificationPermission(permission);
+      if (permission !== 'granted') {
+        setNotificationError(permission === 'denied'
+          ? 'Notifications are blocked in your browser settings. Allow them for this site, then try again.'
+          : 'Your browser did not allow notifications.');
+        return;
+      }
+      setNotificationPreference(user.id, true);
+      setNotificationsOn(true);
+      notify('Browser notifications are on.', 'success');
+      showBrowserNotification(
+        'SceneMate notifications are on',
+        'You will see a note here when your partner connects, starts a night, or confirms a film.',
+        '/profile',
+        `notify-on-${user.id}`,
+      );
+    } catch (error) {
+      setNotificationError(error instanceof Error ? error.message : 'Could not turn on notifications.');
+    } finally {
+      setNotificationBusy(false);
     }
   }
 
@@ -471,6 +514,30 @@ export function ProfilePage() {
               )}
             </div>
             <p className="mt-3.5 text-[11px] leading-relaxed text-faint">Streaming region controls which provider availability is shown in Night Setup and on movie pages. Changing it does not change your taste profile.</p>
+
+            <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-4">
+              <p className="eyebrow">Notifications</p>
+              {notificationPermission === 'unsupported' ? (
+                <p className="text-[11px] leading-relaxed text-faint">Browser notifications are not available in this browser.</p>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={notificationsOn}
+                    onClick={() => void handleToggleNotifications()}
+                    disabled={notificationBusy}
+                    className="btn btn-secondary btn-sm w-full justify-between"
+                  >
+                    <span className="flex items-center gap-2">{notificationBusy ? <Spinner className="h-3.5 w-3.5" /> : <Bell size={14} />} Browser notifications</span>
+                    <span className={notificationsOn ? 'text-mint' : 'text-faint'}>{notificationsOn ? 'On' : 'Off'}</span>
+                  </button>
+                  <p className="text-[11px] leading-relaxed text-faint">Get a browser notification when your partner connects, starts a night, or confirms a film. These work while SceneMate is open or installed.</p>
+                  {notificationPermission === 'denied' && <p className="text-[11px] leading-relaxed text-amber">Notifications are blocked in your browser settings.</p>}
+                  {notificationError && <p className="text-[11px] leading-relaxed text-red-300">{notificationError}</p>}
+                </>
+              )}
+            </div>
 
             <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-4">
               <p className="eyebrow">Your data</p>

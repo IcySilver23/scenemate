@@ -57,6 +57,27 @@ export async function swipeInterested(page: Page): Promise<void> {
   await expect(button).toBeEnabled();
 }
 
+export async function stubBrowserNotifications(page: Page, permission: NotificationPermission = 'granted'): Promise<void> {
+  await page.addInitScript((initialPermission) => {
+    const shown: { title: string; body: string; tag: string }[] = [];
+    class FakeNotification {
+      static permission = initialPermission;
+      static requestPermission = async () => initialPermission;
+      onclick: (() => void) | null = null;
+      close() { /* no-op */ }
+      constructor(title: string, options: NotificationOptions = {}) {
+        shown.push({ title, body: options.body || '', tag: options.tag || '' });
+      }
+    }
+    (window as unknown as { __shownNotifications: typeof shown }).__shownNotifications = shown;
+    Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: FakeNotification });
+  }, permission);
+}
+
+export async function shownBrowserNotifications(page: Page): Promise<{ title: string; body: string; tag: string }[]> {
+  return page.evaluate(() => (window as unknown as { __shownNotifications?: { title: string; body: string; tag: string }[] }).__shownNotifications || []);
+}
+
 export async function dismissRevealCurtain(page: Page): Promise<void> {
   const skip = page.getByRole('button', { name: 'Skip intro' });
   const confirm = page.getByRole('button', { name: /Let.s watch it/ });

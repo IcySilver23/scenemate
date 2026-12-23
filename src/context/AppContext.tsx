@@ -16,6 +16,8 @@ import type { MovieMap } from '../lib/recommendation';
 import { buildAccountDataExport, type AccountDataExport } from '../lib/dataExport';
 import { withPresenceSeenAt } from '../lib/presence';
 import { clearOfflineSnapshot, isOnlineNow, readOfflineSnapshot, saveOfflineSnapshot } from '../lib/offline';
+import { detectNotificationEvents, type NotificationSnapshot } from '../lib/notificationEvents';
+import { showNotificationEvents } from '../lib/notifications';
 import {
   canQueueOfflineSwipe, clearOfflineSwipes, enqueueOfflineSwipe, flushOfflineSwipes, offlineSwipeId,
   readOfflineSwipes, removeOfflineSwipe, type OfflineFlushResult,
@@ -132,6 +134,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const writeChain = useRef<Promise<unknown>>(Promise.resolve());
   const mutationVersion = useRef(0);
   const flushingRef = useRef<Promise<OfflineFlushResult> | null>(null);
+  const notificationSnapshotRef = useRef<NotificationSnapshot | null>(null);
 
   useEffect(() => {
     sessionsRef.current = sessions;
@@ -181,6 +184,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCoupleBoth(null);
     setPartnerBoth(null);
     setSessions([]);
+    notificationSnapshotRef.current = null;
   }, [setCoupleBoth, setPartnerBoth, setProfileBoth]);
 
   const refreshUserData = useCallback(async (userId: string) => {
@@ -225,6 +229,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         if (userRef.current?.id === userId && backend.mode === 'cloud') {
           saveOfflineSnapshot(userId, { profile: p, couple: c, partner: otherPartner, sessions: list });
+        }
+        if (userRef.current?.id === userId) {
+          const nextSnapshot: NotificationSnapshot = { userId, couple: c, sessions: list };
+          const movieTitle = (movieId: string) => {
+            for (const session of list) {
+              const hit = session.catalog?.find((movie) => movie.id === movieId);
+              if (hit) return hit.title;
+            }
+            return getSeedMovieMap()[movieId]?.title;
+          };
+          const events = detectNotificationEvents(notificationSnapshotRef.current, nextSnapshot, {
+            partnerName: otherPartner?.displayName,
+            movieTitle,
+          });
+          notificationSnapshotRef.current = nextSnapshot;
+          if (events.length > 0) showNotificationEvents(userId, events);
         }
       });
       await writeChain.current;
@@ -491,8 +511,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const createInviteCode = useCallback(async () => {
     if (!userRef.current) throw new Error('Sign in first.');
-    return backend.createInvite(userRef.current.id);
-  }, [backend]);
+    const code = await backend.createInvite(userRef.current.id);
+    await refreshUserData(userRef.current.id);
+    return code;
+  }, [backend, refreshUserData]);
 
   const joinCouple = useCallback(async (code: string) => {
     if (!userRef.current) throw new Error('Sign in first.');

@@ -398,6 +398,8 @@ export function createSupabaseBackend(): DataBackend {
       if (scope?.coupleId) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table: 'couples', filter: `id=eq.${scope.coupleId}` }, () => callback());
       }
+      // RLS limits session rows to movie nights the signed-in user belongs to.
+      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => callback());
       channel.subscribe();
       return () => { void sb().removeChannel(channel); };
     },
