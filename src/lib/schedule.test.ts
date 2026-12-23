@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserTimeZone, formatScheduledDate, isFutureSchedule, nextScheduledSession, normalizeTimeZone, resolveTimeZone } from './schedule';
+import { browserTimeZone, formatScheduledDate, isFutureSchedule, MAX_SCHEDULE_TIMER_DELAY_MS, nextScheduledSession, normalizeTimeZone, resolveTimeZone, scheduleTimerDelay } from './schedule';
 import { defaultFilters } from './constants';
 import type { MovieSession } from '../types';
 
@@ -51,5 +51,16 @@ describe('schedule helpers', () => {
     ];
     expect(nextScheduledSession(sessions, now)?.id).toBe('next0001');
     expect(nextScheduledSession([], now)).toBeNull();
+  });
+
+  it('caps long scheduled timers so nights many days away still fire later', () => {
+    const now = 1_000_000;
+    const year = 365 * 24 * 60 * 60 * 1000;
+    expect(scheduleTimerDelay(now + year, now)).toBe(MAX_SCHEDULE_TIMER_DELAY_MS);
+    expect(scheduleTimerDelay(now + 5_000, now)).toBe(5_250);
+    expect(scheduleTimerDelay(now + MAX_SCHEDULE_TIMER_DELAY_MS, now)).toBe(MAX_SCHEDULE_TIMER_DELAY_MS);
+    expect(scheduleTimerDelay(now, now)).toBe(0);
+    expect(scheduleTimerDelay(now - 5_000, now)).toBe(0);
+    expect(scheduleTimerDelay(Number.NaN, now)).toBe(0);
   });
 });

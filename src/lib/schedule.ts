@@ -50,6 +50,15 @@ export function isFutureSchedule(iso: string | undefined | null, now = Date.now(
   return Number.isFinite(at) && at > now;
 }
 
+/** Browsers cap setTimeout near 24.8 days. Re-check at most once an hour. */
+export const MAX_SCHEDULE_TIMER_DELAY_MS = 60 * 60 * 1000;
+
+export function scheduleTimerDelay(targetMs: number, now = Date.now(), maxDelay = MAX_SCHEDULE_TIMER_DELAY_MS): number {
+  const remaining = targetMs - now;
+  if (!Number.isFinite(remaining) || remaining <= 0) return 0;
+  return Math.min(remaining + 250, maxDelay);
+}
+
 /** Earliest upcoming lobby room that has a scheduled date and time. */
 export function nextScheduledSession(sessions: MovieSession[], now = Date.now()): MovieSession | null {
   return sessions

@@ -11,7 +11,7 @@ import { parseMoodText, describeMood, formatRuntime } from '../lib/moodParser';
 import { CONTENT_LEVELS, GENRES, defaultFilters } from '../lib/constants';
 import { appUrl } from '../lib/format';
 import { isPresenceOnline, lastSeenText, presenceDetail, withPresenceSeenAt } from '../lib/presence';
-import { formatScheduledDate, isFutureSchedule, resolveTimeZone } from '../lib/schedule';
+import { formatScheduledDate, isFutureSchedule, resolveTimeZone, scheduleTimerDelay } from '../lib/schedule';
 import type { MovieSession, NightFilters, ParticipantState } from '../types';
 
 function mergeMoodIntoFilters(filters: NightFilters, text: string): NightFilters {
@@ -97,15 +97,23 @@ export function NightLobbyPage() {
     });
   }, [user, session, partner, refreshApp]);
 
-  // Re-check a scheduled room when its start time arrives.
+  // Re-check a scheduled room when its start time arrives. Long waits are split into
+  // capped timers because browsers fire delays above about 24.8 days immediately.
   useEffect(() => {
     if (!session?.scheduledFor) return;
     const target = Date.parse(session.scheduledFor);
     if (!Number.isFinite(target)) return;
-    const delay = target - Date.now();
-    if (delay <= 0) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), delay + 250);
-    return () => window.clearTimeout(timer);
+    let timer: number | undefined;
+    const check = () => {
+      const delay = scheduleTimerDelay(target, Date.now());
+      if (delay <= 0) {
+        setNow(Date.now());
+        return;
+      }
+      timer = window.setTimeout(check, delay);
+    };
+    check();
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
   }, [session?.scheduledFor]);
 
   // Initialize mood drafts from the session once.
