@@ -8,6 +8,7 @@ import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 import { MoviePoster } from '../components/MoviePoster';
 import { RatingStars } from '../components/RatingStars';
+import { PersonSearch } from '../components/PersonSearch';
 import { LetterboxdImport } from '../components/LetterboxdImport';
 import { EmptyState, ErrorBanner, Spinner } from '../components/Ui';
 import {
@@ -100,8 +101,8 @@ export function OnboardingPage() {
       for (const d of m.directors?.length ? m.directors : m.director ? [m.director] : []) directors[d] = (directors[d] || 0) + 1 + m.popularity / 100;
       for (const a of (m.cast || []).slice(0, 4)) actors[a] = (actors[a] || 0) + 1 + m.popularity / 150;
     }
-    const top = (record: Record<string, number>, n: number) => Object.entries(record).sort((a, b) => b[1] - a[1]).slice(0, n).map(([name]) => name);
-    return { directors: top(directors, 12), actors: top(actors, 14) };
+    const ranked = (record: Record<string, number>) => Object.entries(record).sort((a, b) => b[1] - a[1]).map(([name]) => name);
+    return { directors: ranked(directors), actors: ranked(actors) };
   }, [engineCatalog]);
 
   function hydrateIfNeeded(movie: Movie) {
@@ -579,27 +580,23 @@ export function OnboardingPage() {
                   />
                 </section>
 
-                <section>
-                  <h2 className="font-display mb-1 text-xl font-medium text-cream">Favorite directors</h2>
-                  <p className="mb-3 text-[12px] text-faint">Optional. Pick people whose work you trust.</p>
-                  <div className="flex flex-wrap gap-2">
-                    {[...peopleSuggestions.directors, ...taste.favoriteDirectors.filter((d) => !peopleSuggestions.directors.includes(d))].map((name) => {
-                      const active = taste.favoriteDirectors.includes(name);
-                      return (
-                        <button key={name} type="button" onClick={() => patch({ favoriteDirectors: toggle(taste.favoriteDirectors, name) })} className={`chip chip-sm ${active ? 'chip-active' : ''}`} aria-pressed={active}>{name}</button>
-                      );
-                    })}
-                  </div>
-                  <h2 className="font-display mb-1 mt-7 text-xl font-medium text-cream">Favorite actors</h2>
-                  <p className="mb-3 text-[12px] text-faint">Optional. We will boost titles with people you follow.</p>
-                  <div className="flex flex-wrap gap-2">
-                    {[...peopleSuggestions.actors, ...taste.favoriteActors.filter((a) => !peopleSuggestions.actors.includes(a))].map((name) => {
-                      const active = taste.favoriteActors.includes(name);
-                      return (
-                        <button key={name} type="button" onClick={() => patch({ favoriteActors: toggle(taste.favoriteActors, name) })} className={`chip chip-sm ${active ? 'chip-active' : ''}`} aria-pressed={active}>{name}</button>
-                      );
-                    })}
-                  </div>
+                <section className="grid gap-6 sm:grid-cols-2">
+                  <PersonSearch
+                    id="onboarding-favorite-directors"
+                    label="Favorite directors"
+                    hint="Optional. Search for a director, then press Enter or click a match to add them."
+                    people={peopleSuggestions.directors}
+                    selected={taste.favoriteDirectors}
+                    onChange={(favoriteDirectors) => patch({ favoriteDirectors })}
+                  />
+                  <PersonSearch
+                    id="onboarding-favorite-actors"
+                    label="Favorite actors"
+                    hint="Optional. Search for an actor, then press Enter or click a match to add them."
+                    people={peopleSuggestions.actors}
+                    selected={taste.favoriteActors}
+                    onChange={(favoriteActors) => patch({ favoriteActors })}
+                  />
                 </section>
 
                 <div className="panel p-4 sm:p-5">

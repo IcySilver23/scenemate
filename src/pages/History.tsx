@@ -65,7 +65,7 @@ export function HistoryPage() {
       .map(([movieId, rating]) => ({ movieId, rating, movie: engineCatalog[movieId] }))
       .sort((a, b) => b.rating - a.rating || (a.movie?.title || '').localeCompare(b.movie?.title || ''));
   }, [profile?.taste.rated, engineCatalog]);
-  const filteredRatings = ratedList.filter(({ rating }) => ratingFilter === 'all' ? true : ratingFilter === 'loved' ? rating >= 4 : ratingFilter === 'ok' ? rating === 3 : rating <= 2);
+  const filteredRatings = ratedList.filter(({ rating }) => ratingFilter === 'all' ? true : ratingFilter === 'loved' ? rating >= 4 : ratingFilter === 'ok' ? rating >= 3 && rating < 4 : rating < 3);
 
   const avgRating = ratedList.length ? ratedList.reduce((sum, r) => sum + r.rating, 0) / ratedList.length : null;
   const finishedNights = sessions.filter((s) => ['revealed', 'confirmed', 'needs_choice'].includes(s.status)).length;
@@ -303,7 +303,7 @@ export function HistoryPage() {
           <div>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
-                {([['all', 'All ratings'], ['loved', 'Loved · 4–5'], ['ok', 'Okay · 3'], ['meh', 'Not for me · 1–2']] as const).map(([id, label]) => (
+                {([['all', 'All ratings'], ['loved', 'Loved · 4–5'], ['ok', 'Okay · 3–3.5'], ['meh', 'Not for me · 0.5–2.5']] as const).map(([id, label]) => (
                   <button key={id} type="button" onClick={() => setRatingFilter(id)} className={`chip chip-sm ${ratingFilter === id ? 'chip-active' : ''}`} aria-pressed={ratingFilter === id}>{label}</button>
                 ))}
               </div>

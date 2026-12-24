@@ -49,7 +49,7 @@ export function PartnerProfilePage() {
 
   const ratedEntries = Object.entries(taste.rated);
   const avgRating = ratedEntries.length ? ratedEntries.reduce((sum, [, r]) => sum + r, 0) / ratedEntries.length : null;
-  const distribution = [5, 4, 3, 2, 1].map((stars) => ({ stars, count: ratedEntries.filter(([, r]) => r === stars).length }));
+  const distribution = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5].map((stars) => ({ stars, count: ratedEntries.filter(([, r]) => Math.abs(r - stars) < 0.001).length }));
   const maxDist = Math.max(1, ...distribution.map((d) => d.count));
 
   const favoriteMovies = favoriteIds.map((id) => engineCatalog[id]).filter(Boolean);
@@ -243,7 +243,7 @@ export function PartnerProfilePage() {
                             <p className="line-clamp-1 text-[12px] font-semibold text-cream group-hover:text-brand-soft">{movie.title}</p>
                             <RatingStars value={rating} size={11} readOnly className="mt-0.5" />
                           </div>
-                          <span className="text-[11px] font-bold text-amber">{rating}.0</span>
+                          <span className="text-[11px] font-bold text-amber">{rating}</span>
                         </Link>
                       ))}
                     </div>

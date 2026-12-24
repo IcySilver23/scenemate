@@ -141,6 +141,8 @@ export interface Couple {
   memberIds: string[];
   createdAt: string;
   sharedWatchlist: string[];
+  /** Shared watchlist titles saved as a priority for the next night. */
+  priorityWatchlist?: string[];
   jointWatched: JointWatch[];
   successful: { movieId: string; at: string; sessionId?: string }[];
 }

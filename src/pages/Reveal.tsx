@@ -452,8 +452,15 @@ export function RevealPage() {
     setSaving(true);
     setActionError('');
     try {
-      await toggleWatchlist(selectedId, Boolean(couple && partner));
-      notify(couple && partner ? 'Shared watchlist updated.' : 'Your watchlist is updated.', 'success');
+      const sharedPriority = Boolean(couple && partner);
+      const wasPriority = Boolean(sharedPriority && (couple?.priorityWatchlist ?? []).includes(selectedId));
+      await toggleWatchlist(selectedId, sharedPriority, sharedPriority);
+      notify(
+        sharedPriority
+          ? wasPriority ? 'Removed from your shared priority list.' : 'Saved as a priority for your next night in your shared watchlist.'
+          : 'Your watchlist is updated.',
+        'success',
+      );
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not update the watchlist.');
     } finally {
@@ -540,6 +547,7 @@ export function RevealPage() {
   const allConfirmed = session.status === 'confirmed' || (confirmations.length > 0 && remainingConfirmers.length === 0);
   const confirmedNames = confirmations.map((uid) => resolveProfile(uid)?.displayName.split(' ')[0] || 'Partner');
   const inSharedList = couple && partner ? couple.sharedWatchlist.includes(selectedMovie.id) : Boolean(profile?.taste.watchlist.includes(selectedMovie.id));
+  const isPrioritySave = Boolean(couple && partner && (couple.priorityWatchlist ?? []).includes(selectedMovie.id));
   const jointEntry = couple?.jointWatched.find((j) => j.movieId === selectedMovie.id);
   const alreadyWatched = couple && partner ? Boolean(jointEntry) : Boolean(profile?.taste.watched.includes(selectedMovie.id));
   const myRating = profile?.taste.rated[selectedMovie.id] || 0;
@@ -750,8 +758,15 @@ export function RevealPage() {
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => alternativesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="btn btn-ghost btn-sm"><ArrowRight size={14} /> Show alternatives</button>
               <button type="button" onClick={() => void handleKeepSwiping()} className="btn btn-ghost btn-sm"><RotateCcw size={14} /> Continue swiping</button>
-              <button type="button" onClick={() => void handleSave()} disabled={saving} className={`btn btn-sm ${inSharedList ? 'border-brand/40 bg-brand/15 text-brand-soft' : 'btn-ghost'}`}>
-                {saving ? <Spinner className="h-3.5 w-3.5" /> : <Bookmark size={14} fill={inSharedList ? 'currentColor' : 'none'} />} {inSharedList ? (couple && partner ? 'Saved to shared list' : 'Saved to watchlist') : 'Save for later'}
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={saving}
+                className={`btn btn-sm ${isPrioritySave ? 'border-amber/45 bg-amber/15 text-amber' : inSharedList ? 'border-brand/40 bg-brand/15 text-brand-soft' : 'btn-ghost'}`}
+                title={isPrioritySave ? 'Shown first in your shared watchlist with a gold star.' : 'Save this title to your shared watchlist as a priority for your next night.'}
+              >
+                {saving ? <Spinner className="h-3.5 w-3.5" /> : isPrioritySave ? <Star size={14} fill="currentColor" className="text-amber" /> : <Bookmark size={14} fill={inSharedList ? 'currentColor' : 'none'} />}
+                {isPrioritySave ? 'Priority for next night' : couple && partner ? (inSharedList ? 'Make priority for next night' : 'Save as priority for later') : inSharedList ? 'Saved to watchlist' : 'Save for later'}
               </button>
               <button type="button" onClick={() => void handleMarkWatched()} disabled={marking || alreadyWatched} className={`btn btn-sm ${alreadyWatched ? 'border-mint/30 bg-mint/10 text-mint' : 'btn-ghost'}`}>
                 {marking ? <Spinner className="h-3.5 w-3.5" /> : alreadyWatched ? <Check size={14} /> : <Eye size={14} />} {alreadyWatched ? 'Watched' : 'Mark as watched'}
@@ -900,7 +915,7 @@ export function RevealPage() {
                       <RatingStars value={myRating} onChange={(v) => void handleRate(v)} size={27} />
                       {ratingBusy && <Spinner className="h-4 w-4 text-brand" />}
                     </div>
-                    <p className="mt-2.5 text-[11.5px] text-faint">{myRating ? myRating >= 4 ? 'Loved it. More films like this will rise.' : myRating >= 3 ? 'It was fine. We will look for a stronger fit next time.' : 'Not for you. Similar films will be pushed down.' : 'Tap a star to rate from 1 to 5.'}</p>
+                    <p className="mt-2.5 text-[11.5px] text-faint">{myRating ? myRating >= 4 ? 'Loved it. More films like this will rise.' : myRating >= 3 ? 'It was fine. We will look for a stronger fit next time.' : 'Not for you. Similar films will be pushed down.' : 'Tap a star to rate, or tap its left half for a half star.'}</p>
                   </div>
                   {!isSolo && (
                     <div className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">

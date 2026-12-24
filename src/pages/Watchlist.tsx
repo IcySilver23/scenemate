@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bookmark, Film, Heart, Sparkles, Trash2, Tv, Users } from 'lucide-react';
+import { Bookmark, Film, Heart, Sparkles, Star, Trash2, Tv, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard } from '../components/MovieCard';
 import { ServiceFilterBar } from '../components/ServiceFilterBar';
@@ -9,6 +9,7 @@ import { useResolveMovies } from '../hooks/useResolveMovies';
 import { useMyServices } from '../hooks/useMyServices';
 import type { MediaKind } from '../types';
 import { mediaKindOf, REGIONS } from '../lib/constants';
+import { priorityFirst } from '../lib/watchlist';
 
 type Tab = 'mine' | 'shared';
 type WatchlistSort = 'added' | 'runtime' | 'release';
@@ -27,7 +28,8 @@ export function WatchlistPage() {
   const regionLabel = REGIONS.find((r) => r.code === region)?.label || region;
 
   const mineIds = useMemo(() => [...(profile?.taste.watchlist || [])].reverse(), [profile?.taste.watchlist]);
-  const sharedIds = useMemo(() => [...(couple?.sharedWatchlist || [])].reverse(), [couple?.sharedWatchlist]);
+  const sharedIds = useMemo(() => priorityFirst([...(couple?.sharedWatchlist || [])].reverse(), couple?.priorityWatchlist), [couple?.sharedWatchlist, couple?.priorityWatchlist]);
+  const prioritySet = useMemo(() => new Set(tab === 'shared' ? (couple?.priorityWatchlist ?? []) : []), [tab, couple?.priorityWatchlist]);
   const allIds = useMemo(() => [...new Set([...mineIds, ...sharedIds])], [mineIds, sharedIds]);
   const { engineCatalog, busy: resolving, failed, retry } = useResolveMovies(allIds);
 
@@ -84,8 +86,11 @@ export function WatchlistPage() {
       };
       list.sort((a, b) => key(b) - key(a));
     }
+    if (prioritySet.size > 0) {
+      list.sort((a, b) => Number(prioritySet.has(b)) - Number(prioritySet.has(a)));
+    }
     return list;
-  }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort]);
+  }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort, prioritySet]);
 
   async function remove(movieId: string, shared: boolean) {
     if (busyId) return;
@@ -284,11 +289,14 @@ export function WatchlistPage() {
                   );
                 }
                 const myRating = profile?.taste.rated[movie.id];
+                const isPriority = prioritySet.has(movie.id);
                 return (
                   <div key={movie.id} className="min-w-0">
                     <MovieCard
                       movie={movie}
-                      badge={myRating && myRating >= 4 ? <span className="badge badge-brand !px-2 !py-1 !text-[10px]"><Heart size={10} fill="currentColor" /> Loved</span> : undefined}
+                      badge={isPriority
+                        ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span>
+                        : myRating && myRating >= 4 ? <span className="badge badge-brand !px-2 !py-1 !text-[10px]"><Heart size={10} fill="currentColor" /> Loved</span> : undefined}
                     />
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
                       <button

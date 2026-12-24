@@ -287,6 +287,11 @@ test.describe('SceneMate browser flows', () => {
     await page.getByRole('button', { name: /Sam, let.s watch it/ }).click();
     await expect(page.getByText('Confirmed for tonight')).toBeVisible();
     await expect(page.getByText(/is tonight.s film\./)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Save as priority for later' }).click();
+    await expect(page.getByRole('button', { name: 'Priority for next night' })).toBeVisible();
+    await page.goto('/watchlist?tab=shared');
+    await expect(page.locator('main a[href^="/movie/"]').first().getByText('Priority', { exact: true })).toBeVisible();
   });
 
   test('two-device movie night syncs across two signed-in pages', async ({ page, context }) => {
@@ -663,16 +668,41 @@ test.describe('SceneMate browser flows', () => {
 
     await page.goto('/movie/tmdb-27205');
     await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
-    await page.getByRole('radio', { name: '4 stars' }).click();
-    await expect(page.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('radio', { name: '4.5 stars' }).click();
+    await expect(page.getByRole('radio', { name: '4.5 stars' })).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByText('Rating saved. Future picks will use it.')).toBeVisible();
 
     await page.goto('/profile');
     await expect(page.getByText('Titles rated', { exact: true }).locator('..')).toContainText('1');
-    await expect(page.getByText('4.0 ★', { exact: true })).toBeVisible();
+    await expect(page.getByText('4.5 ★', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
     await expect(page.getByText('Christopher Nolan', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Leonardo DiCaprio', { exact: true }).first()).toBeVisible();
+  });
+
+  test('searches and adds favorite directors and actors in profile edit', async ({ page }) => {
+    const email = uniqueEmail('people-search');
+    await signUp(page, 'Riley People', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/profile');
+    await page.getByRole('button', { name: 'Edit preferences' }).click();
+
+    const directors = page.getByRole('combobox', { name: 'Favorite directors' });
+    await directors.fill('Christopher Nolan');
+    await expect(page.getByRole('option', { name: 'Christopher Nolan' })).toBeVisible();
+    await directors.press('Enter');
+    await expect(page.getByRole('button', { name: 'Remove Christopher Nolan' })).toBeVisible();
+
+    const actors = page.getByRole('combobox', { name: 'Favorite actors' });
+    await actors.fill('Margot Robbie');
+    await expect(page.getByRole('option', { name: 'Margot Robbie' })).toBeVisible();
+    await actors.press('Enter');
+    await expect(page.getByRole('button', { name: 'Remove Margot Robbie' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Christopher Nolan', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Margot Robbie', { exact: true }).first()).toBeVisible();
   });
 
   test('scrolls Picked for you and Favorite titles rows', async ({ page }) => {

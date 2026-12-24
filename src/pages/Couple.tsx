@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight, Check, Copy, Heart, HeartHandshake, Link2, Play, Share2, Sparkles, UserPlus, UserRound, Users,
+  ArrowRight, Check, Copy, Heart, HeartHandshake, Link2, Play, Share2, Sparkles, Star, UserPlus, UserRound, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
@@ -11,6 +11,7 @@ import { defaultFilters, featureLabel, THEMES } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
 import { appUrl, formatShortDate, percentage } from '../lib/format';
 import type { MovieSession } from '../types';
+import { priorityFirst } from '../lib/watchlist';
 
 function overlapRatio(a: string[], b: string[]): { ratio: number; shared: string[] } {
   const setA = new Set(a);
@@ -204,7 +205,8 @@ export function CouplePage() {
   const sharedThemeLabels = themeOverlap.shared.map((id) => THEMES.find((t) => t.id === id)?.label || id);
   const confirmedSessions = sessions.filter((s) => s.status === 'confirmed');
   const bridgeMovies = bridgePicks.map((p) => ({ pick: p, movie: engineCatalog[p.movieId] })).filter((x) => x.movie);
-  const sharedWatch = (couple?.sharedWatchlist || []).map((id) => engineCatalog[id]).filter(Boolean);
+  const prioritySet = new Set(couple?.priorityWatchlist ?? []);
+  const sharedWatch = priorityFirst(couple?.sharedWatchlist || [], couple?.priorityWatchlist).map((id) => engineCatalog[id]).filter(Boolean);
   const topGenresA = profile!.taste.favoriteGenres.slice(0, 3);
   const topGenresB = partner.taste.favoriteGenres.slice(0, 3);
   const themesA = profile!.taste.favoriteThemes.slice(0, 3).map((id) => THEMES.find((t) => t.id === id)?.label || featureLabel(`theme:${id}`));
@@ -386,7 +388,15 @@ export function CouplePage() {
           </div>
         ) : (
           <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
-            {sharedWatch.map((m) => <div key={m.id} className="w-[128px] shrink-0"><MovieCard movie={m} compact /></div>)}
+            {sharedWatch.map((m) => (
+              <div key={m.id} className="w-[128px] shrink-0">
+                <MovieCard
+                  movie={m}
+                  compact
+                  badge={prioritySet.has(m.id) ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span> : undefined}
+                />
+              </div>
+            ))}
           </div>
         )}
       </section>

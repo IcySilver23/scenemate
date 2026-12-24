@@ -79,7 +79,7 @@ export function revertSwipeFromTaste(taste: TasteProfile, swipe: SwipeRecord): T
 export function rateMovieInTaste(taste: TasteProfile, movieId: string, rating: number): TasteProfile {
   const next: TasteProfile = {
     ...taste,
-    rated: { ...taste.rated, [movieId]: Math.max(0.5, Math.min(5, rating)) },
+    rated: { ...taste.rated, [movieId]: Math.round(Math.max(0.5, Math.min(5, rating)) * 2) / 2 },
     inProgress: (taste.inProgress ?? []).filter((id) => id !== movieId),
   };
   if (!next.watched.includes(movieId)) next.watched = [...next.watched, movieId];

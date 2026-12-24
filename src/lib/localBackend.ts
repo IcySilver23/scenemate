@@ -312,6 +312,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       const couple = db.couples.find((c) => c.id === coupleId);
       if (!couple) throw new Error('Couple profile not found.');
       if (patch.sharedWatchlist !== undefined) couple.sharedWatchlist = [...new Set(patch.sharedWatchlist)];
+      if (patch.priorityWatchlist !== undefined) couple.priorityWatchlist = [...new Set(patch.priorityWatchlist)];
       if (patch.jointWatched !== undefined) couple.jointWatched = patch.jointWatched;
       if (patch.successful !== undefined) couple.successful = patch.successful;
       writeDb(db);

@@ -35,12 +35,31 @@ function rowToProfile(row: any): UserProfile {
   };
 }
 
+const PRIORITY_WATCHLIST_PREFIX = 'priority:';
+
+function encodeSharedWatchlist(shared: string[], priority: string[]): string[] {
+  const prioritySet = new Set(priority);
+  return [
+    ...priority.map((id) => `${PRIORITY_WATCHLIST_PREFIX}${id}`),
+    ...shared.filter((id) => !prioritySet.has(id)),
+  ];
+}
+
 function rowToCouple(row: any): Couple {
+  const stored: unknown[] = Array.isArray(row.shared_watchlist) ? row.shared_watchlist : [];
+  const sharedWatchlist: string[] = [];
+  const priorityWatchlist: string[] = [];
+  for (const value of stored) {
+    if (typeof value !== 'string') continue;
+    if (value.startsWith(PRIORITY_WATCHLIST_PREFIX)) priorityWatchlist.push(value.slice(PRIORITY_WATCHLIST_PREFIX.length));
+    else sharedWatchlist.push(value);
+  }
   return {
     id: row.id,
     memberIds: [row.member_a, row.member_b].filter(Boolean),
     createdAt: row.created_at,
-    sharedWatchlist: row.shared_watchlist || [],
+    sharedWatchlist,
+    priorityWatchlist,
     jointWatched: row.joint_watched || [],
     successful: row.successful || [],
   };
@@ -282,7 +301,9 @@ export function createSupabaseBackend(): DataBackend {
 
     async updateCouple(coupleId, patch) {
       const row: Record<string, unknown> = {};
-      if (patch.sharedWatchlist !== undefined) row.shared_watchlist = patch.sharedWatchlist;
+      if (patch.sharedWatchlist !== undefined || patch.priorityWatchlist !== undefined) {
+        row.shared_watchlist = encodeSharedWatchlist(patch.sharedWatchlist ?? [], patch.priorityWatchlist ?? []);
+      }
       if (patch.jointWatched !== undefined) row.joint_watched = patch.jointWatched;
       if (patch.successful !== undefined) row.successful = patch.successful;
       const { data, error } = await sb().from('couples').update(row).eq('id', coupleId).select('*').single();

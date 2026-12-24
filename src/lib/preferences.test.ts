@@ -87,6 +87,8 @@ describe('ratings and explicit list actions', () => {
   it('clamps ratings to the 0.5–5 range', () => {
     expect(rateMovieInTaste(base, 'm1', 9).rated.m1).toBe(5);
     expect(rateMovieInTaste(base, 'm1', 0).rated.m1).toBe(0.5);
+    expect(rateMovieInTaste(base, 'm1', 3.5).rated.m1).toBe(3.5);
+    expect(rateMovieInTaste(base, 'm1', 3.7).rated.m1).toBe(3.5);
   });
 
   it('toggles favorites, watchlist and dislikes consistently', () => {

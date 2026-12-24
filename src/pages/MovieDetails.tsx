@@ -298,7 +298,7 @@ export function MovieDetailsPage() {
                     <RatingStars value={myRating} onChange={(v) => void handleRate(v)} size={26} />
                     {ratingBusy && <Spinner className="h-4 w-4 text-brand" />}
                   </div>
-                  <p className="mt-2 text-[11.5px] leading-relaxed text-faint">{myRating ? myRating >= 4 ? 'One of your favorites.' : myRating >= 3 ? 'A solid like.' : 'Not your thing — noted.' : 'Tap a star from 1 to 5.'}</p>
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-faint">{myRating ? myRating >= 4 ? 'One of your favorites.' : myRating >= 3 ? 'A solid like.' : 'Not your thing — noted.' : 'Tap a star to rate, or tap its left half for a half star.'}</p>
                   {partner && (
                     <div className="mt-3 border-t border-white/[0.07] pt-3">
                       <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">{partner.displayName.split(' ')[0]}’s rating</p>

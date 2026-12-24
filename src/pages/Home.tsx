@@ -12,6 +12,7 @@ import { defaultFilters, featureLabel } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
 import { formatRuntime, joinWithAnd, timeAgo } from '../lib/format';
 import { formatScheduledDate, nextScheduledSession, resolveTimeZone } from '../lib/schedule';
+import { priorityFirst } from '../lib/watchlist';
 import { reportError } from '../lib/errorReporting';
 import type { MovieSession } from '../types';
 
@@ -81,7 +82,8 @@ export function HomePage() {
   const top = recommendations[0];
   const topMovie = top ? engineCatalog[top.movieId] : null;
   const more = recommendations.slice(1, 9).map((c) => ({ score: c, movie: engineCatalog[c.movieId] })).filter((x) => x.movie);
-  const sharedMovies = (couple?.sharedWatchlist || []).map((id) => engineCatalog[id]).filter(Boolean).slice(0, 10);
+  const prioritySet = new Set(couple?.priorityWatchlist ?? []);
+  const sharedMovies = priorityFirst(couple?.sharedWatchlist || [], couple?.priorityWatchlist).map((id) => engineCatalog[id]).filter(Boolean).slice(0, 10);
   const partnerReady = Boolean(partner?.onboardingComplete);
   const myReady = Boolean(profile?.onboardingComplete);
   const heroReason = top && topMovie
@@ -301,7 +303,14 @@ export function HomePage() {
             subtitle={couple ? `Your shared watchlist with ${partner?.displayName || 'your partner'}.` : 'Your shared watchlist.'}
             action={<Link to="/watchlist?tab=shared" className="inline-flex items-center gap-1 text-[12px] font-bold text-muted transition-colors hover:text-cream">Open watchlist <ChevronRight size={15} /></Link>}
           >
-            {sharedMovies.map((movie) => <RowItem key={movie.id}><MovieCard movie={movie} /></RowItem>)}
+            {sharedMovies.map((movie) => (
+              <RowItem key={movie.id}>
+                <MovieCard
+                  movie={movie}
+                  badge={prioritySet.has(movie.id) ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span> : undefined}
+                />
+              </RowItem>
+            ))}
           </MovieRow>
         </div>
       )}

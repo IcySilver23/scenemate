@@ -8,6 +8,7 @@ import { Avatar, EmptyState, ErrorBanner, Modal, Spinner, SectionHeader } from '
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { MoviePoster } from '../components/MoviePoster';
 import { RatingStars } from '../components/RatingStars';
+import { PersonSearch } from '../components/PersonSearch';
 import { LetterboxdImport } from '../components/LetterboxdImport';
 import { InstallCard } from '../components/InstallPrompt';
 import { TrustLinks } from '../components/TrustLinks';
@@ -107,7 +108,7 @@ export function ProfilePage() {
 
   const ratedEntries = Object.entries(taste.rated);
   const avgRating = ratedEntries.length ? ratedEntries.reduce((sum, [, r]) => sum + r, 0) / ratedEntries.length : null;
-  const distribution = [5, 4, 3, 2, 1].map((stars) => ({ stars, count: ratedEntries.filter(([, r]) => r === stars).length }));
+  const distribution = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5].map((stars) => ({ stars, count: ratedEntries.filter(([, r]) => Math.abs(r - stars) < 0.001).length }));
   const maxDist = Math.max(1, ...distribution.map((d) => d.count));
 
   const favoriteMovies = favoriteIds.map((id) => engineCatalog[id]).filter(Boolean);
@@ -126,8 +127,8 @@ export function ProfilePage() {
       for (const d of m.directors?.length ? m.directors : m.director ? [m.director] : []) directors[d] = (directors[d] || 0) + 1 + m.popularity / 100;
       for (const a of (m.cast || []).slice(0, 4)) actors[a] = (actors[a] || 0) + 1 + m.popularity / 150;
     }
-    const top = (record: Record<string, number>, n: number) => Object.entries(record).sort((a, b) => b[1] - a[1]).slice(0, n).map(([name]) => name);
-    return { directors: top(directors, 12), actors: top(actors, 14) };
+    const ranked = (record: Record<string, number>) => Object.entries(record).sort((a, b) => b[1] - a[1]).map(([name]) => name);
+    return { directors: ranked(directors), actors: ranked(actors) };
   }, [engineCatalog]);
 
   function openEdit() {
@@ -596,7 +597,7 @@ export function ProfilePage() {
                             <p className="line-clamp-1 text-[12px] font-semibold text-cream group-hover:text-brand-soft">{movie.title}</p>
                             <RatingStars value={rating} size={11} readOnly className="mt-0.5" />
                           </div>
-                          <span className="text-[11px] font-bold text-amber">{rating}.0</span>
+                          <span className="text-[11px] font-bold text-amber">{rating}</span>
                         </Link>
                       ))}
                     </div>
@@ -756,35 +757,23 @@ export function ProfilePage() {
               </div>
             </div>
 
-            <div>
-              <p className="field-label mb-2">Favorite directors</p>
-              <p className="mb-2 text-[11px] text-faint">Optional. Tap people to follow their work. You can also favorite directors and actors from any title page.</p>
-              <div className="flex flex-wrap gap-1.5">
-                {[...peopleSuggestions.directors, ...form.favoriteDirectors.filter((d) => !peopleSuggestions.directors.includes(d))].map((name) => {
-                  const on = form.favoriteDirectors.includes(name);
-                  return (
-                    <button key={name} type="button" onClick={() => setForm({ ...form, favoriteDirectors: toggle(form.favoriteDirectors, name) })} className={`chip chip-sm ${on ? 'chip-active' : ''}`} aria-pressed={on}>
-                      {on && <Check size={11} />} {name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <PersonSearch
+              id="favorite-directors-search"
+              label="Favorite directors"
+              hint="Search by name, then press Enter or click a match to add. You can also favorite directors from any title page."
+              people={peopleSuggestions.directors}
+              selected={form.favoriteDirectors}
+              onChange={(favoriteDirectors) => setForm({ ...form, favoriteDirectors })}
+            />
 
-            <div>
-              <p className="field-label mb-2">Favorite actors</p>
-              <p className="mb-2 text-[11px] text-faint">Optional. Follow actors you enjoy. Favorites boost titles with people you follow and count toward couple compatibility.</p>
-              <div className="flex flex-wrap gap-1.5">
-                {[...peopleSuggestions.actors, ...form.favoriteActors.filter((a) => !peopleSuggestions.actors.includes(a))].map((name) => {
-                  const on = form.favoriteActors.includes(name);
-                  return (
-                    <button key={name} type="button" onClick={() => setForm({ ...form, favoriteActors: toggle(form.favoriteActors, name) })} className={`chip chip-sm ${on ? 'chip-active' : ''}`} aria-pressed={on}>
-                      {on && <Check size={11} />} {name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <PersonSearch
+              id="favorite-actors-search"
+              label="Favorite actors"
+              hint="Search by name, then press Enter or click a match to add. Favorites boost titles with people you follow and count toward couple compatibility."
+              people={peopleSuggestions.actors}
+              selected={form.favoriteActors}
+              onChange={(favoriteActors) => setForm({ ...form, favoriteActors })}
+            />
 
             <div>
               <p className="field-label mb-2">Moods you seek</p>
