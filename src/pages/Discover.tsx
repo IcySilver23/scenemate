@@ -865,7 +865,7 @@ export function DiscoverPage() {
             <div>
               <p className="eyebrow mb-1.5">Upcoming</p>
               <h2 className="font-display text-[1.7rem] font-medium leading-tight tracking-[-0.025em] text-cream">Coming soon</h2>
-              <p className="mt-1.5 max-w-[560px] text-[0.86rem] leading-relaxed text-muted">New movies, shows and anime on the way. Add any title to your upcoming watchlist.</p>
+              <p className="mt-1.5 max-w-[560px] text-[0.86rem] leading-relaxed text-muted">New movies, shows and anime on the way, most popular first. Documentaries are left out. Add any title to your upcoming watchlist.</p>
             </div>
             <Link to="/watchlist?tab=upcoming" className="btn btn-secondary btn-sm shrink-0">
               <Bookmark size={14} /> Upcoming watchlist{upcomingList.length > 0 ? ` (${upcomingList.length})` : ''}

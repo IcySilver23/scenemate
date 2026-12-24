@@ -1377,12 +1377,21 @@ export type UpcomingCategory = 'movie' | 'show' | 'anime';
 export async function getUpcomingPage(region: string, category: UpcomingCategory, page = 1): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
   const kind: MediaKind = category === 'movie' ? 'movie' : 'show';
-  const cacheKey = `upcoming:${category}:${region}:${safePage}`;
+  const cacheKey = `upcoming:v2:${category}:${region}:${safePage}`;
   return withStaleCache(cacheKey, async () => {
     const today = new Date().toISOString().slice(0, 10);
     let data: any;
     if (category === 'movie') {
-      data = await tmdb<any>('movie/upcoming', { page: safePage, region });
+      // Discover covers every future release, not only the next few weeks.
+      // Documentaries (genre 99) are left out. Popular titles stay at the top.
+      data = await tmdb<any>('discover/movie', {
+        include_adult: 'false',
+        page: safePage,
+        region,
+        sort_by: 'popularity.desc',
+        'primary_release_date.gte': today,
+        without_genres: '99',
+      });
     } else {
       const year = Number(today.slice(0, 4));
       const params: Record<string, string | number | undefined> = {
@@ -1391,6 +1400,7 @@ export async function getUpcomingPage(region: string, category: UpcomingCategory
         sort_by: 'popularity.desc',
         'first_air_date.gte': today,
         'first_air_date.lte': `${year + 1}-12-31`,
+        without_genres: '99',
       };
       if (category === 'anime') {
         params.with_genres = 16;
@@ -1404,14 +1414,10 @@ export async function getUpcomingPage(region: string, category: UpcomingCategory
       const m = mapSummary(row, kind);
       if (!m.posterPath || seen.has(m.id)) continue;
       if (m.releaseDate && m.releaseDate < today) continue;
+      if (m.genres.includes('Documentary')) continue;
       seen.add(m.id);
       movies.push(m);
     }
-    movies.sort((a, b) => {
-      const aDate = a.releaseDate || '9999-12-31';
-      const bDate = b.releaseDate || '9999-12-31';
-      return aDate.localeCompare(bDate);
-    });
     const out: BrowsePage = {
       movies,
       page: safePage,
