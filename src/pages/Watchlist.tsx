@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bookmark, Film, Heart, Sparkles, Star, Trash2, Tv, Users } from 'lucide-react';
+import { Bookmark, CalendarDays, Clock, Film, Heart, Sparkles, Star, Trash2, Tv, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard } from '../components/MovieCard';
 import { ServiceFilterBar } from '../components/ServiceFilterBar';
@@ -12,14 +12,15 @@ import { mediaKindOf, REGIONS } from '../lib/constants';
 import { priorityFirst, sortPriorityFirst } from '../lib/watchlist';
 import { movieMatchesServices } from '../lib/services';
 
-type Tab = 'mine' | 'shared';
+type Tab = 'mine' | 'shared' | 'upcoming';
 type WatchlistSort = 'added' | 'runtime' | 'release';
 
 export function WatchlistPage() {
-  const { profile, user, partner, couple, region, movieSource, toggleWatchlist, notify } = useApp();
+  const { profile, user, partner, couple, region, movieSource, toggleWatchlist, toggleUpcomingWatchlist, notify } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab: Tab = searchParams.get('tab') === 'shared' && couple ? 'shared' : 'mine';
-  const setTab = (next: Tab) => setSearchParams(next === 'shared' ? { tab: 'shared' } : {}, { replace: true });
+  const tabParam = searchParams.get('tab');
+  const tab: Tab = tabParam === 'upcoming' ? 'upcoming' : tabParam === 'shared' && couple ? 'shared' : 'mine';
+  const setTab = (next: Tab) => setSearchParams(next === 'shared' ? { tab: 'shared' } : next === 'upcoming' ? { tab: 'upcoming' } : {}, { replace: true });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [sort, setSort] = useState<WatchlistSort>('added');
@@ -31,12 +32,13 @@ export function WatchlistPage() {
   const minePriorityIds = profile?.taste.priorityWatchlist ?? [];
   const mineIds = useMemo(() => priorityFirst([...(profile?.taste.watchlist || [])].reverse(), minePriorityIds), [profile?.taste.watchlist, minePriorityIds]);
   const sharedIds = useMemo(() => priorityFirst([...(couple?.sharedWatchlist || [])].reverse(), couple?.priorityWatchlist), [couple?.sharedWatchlist, couple?.priorityWatchlist]);
-  const activePriorityIds = tab === 'shared' ? couple?.priorityWatchlist : minePriorityIds;
+  const upcomingIds = useMemo(() => profile?.taste.upcomingWatchlist ?? [], [profile?.taste.upcomingWatchlist]);
+  const activePriorityIds = tab === 'mine' ? minePriorityIds : tab === 'shared' ? couple?.priorityWatchlist : [];
   const prioritySet = useMemo(() => new Set(activePriorityIds ?? []), [activePriorityIds]);
-  const allIds = useMemo(() => [...new Set([...mineIds, ...sharedIds])], [mineIds, sharedIds]);
+  const allIds = useMemo(() => [...new Set([...mineIds, ...sharedIds, ...upcomingIds])], [mineIds, sharedIds, upcomingIds]);
   const { engineCatalog, busy: resolving, failed, retry } = useResolveMovies(allIds);
 
-  const ids = tab === 'mine' ? mineIds : sharedIds;
+  const ids = tab === 'mine' ? mineIds : tab === 'shared' ? sharedIds : upcomingIds;
   const movies = ids.map((id) => engineCatalog[id]).filter(Boolean);
   // In demo mode every ID resolves immediately from the seed map; only show the skeleton when nothing is ready yet.
   const loading = resolving && movies.length === 0 && ids.length > 0;
@@ -92,13 +94,14 @@ export function WatchlistPage() {
     return list;
   }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort, prioritySet, activePriorityIds]);
 
-  async function remove(movieId: string, shared: boolean) {
+  async function remove(movieId: string, from: Tab) {
     if (busyId) return;
     setBusyId(movieId);
     setError('');
     try {
-      await toggleWatchlist(movieId, shared);
-      notify(shared ? 'Removed from your shared watchlist.' : 'Removed from your watchlist.', 'success');
+      if (from === 'upcoming') await toggleUpcomingWatchlist(movieId);
+      else await toggleWatchlist(movieId, from === 'shared');
+      notify(from === 'upcoming' ? 'Removed from your upcoming watchlist.' : from === 'shared' ? 'Removed from your shared watchlist.' : 'Removed from your watchlist.', 'success');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the watchlist.');
     } finally {
@@ -158,6 +161,9 @@ export function WatchlistPage() {
         </button>
         <button type="button" onClick={() => setTab('shared')} className={`chip ${tab === 'shared' ? 'chip-active' : ''}`} aria-pressed={tab === 'shared'}>
           <Users size={14} /> Shared list <span className="ml-0.5">{sharedIds.length}</span>
+        </button>
+        <button type="button" onClick={() => setTab('upcoming')} className={`chip ${tab === 'upcoming' ? 'chip-active' : ''}`} aria-pressed={tab === 'upcoming'}>
+          <Clock size={14} /> Upcoming <span className="ml-0.5">{upcomingIds.length}</span>
         </button>
       </div>
 
@@ -221,7 +227,7 @@ export function WatchlistPage() {
       )}
 
       <div className="mt-7">
-        <h2 className="sr-only">{tab === 'shared' ? 'Shared saved titles' : 'Your saved titles'}</h2>
+        <h2 className="sr-only">{tab === 'shared' ? 'Shared saved titles' : tab === 'upcoming' ? 'Upcoming saved titles' : 'Your saved titles'}</h2>
         {tab === 'shared' && !couple ? (
           <div className="panel py-4">
             <EmptyState
@@ -245,7 +251,16 @@ export function WatchlistPage() {
             />
           </div>
         ) : ids.length === 0 ? (
-          tab === 'mine' ? (
+          tab === 'upcoming' ? (
+            <div className="panel py-4">
+              <EmptyState
+                icon={Clock}
+                title="Your upcoming watchlist is empty"
+                text="Open Discover and pick the Upcoming tab. Add upcoming movies, shows and anime there to keep track of what comes out next."
+                action={<Link to="/discover?view=upcoming" className="btn btn-primary"><CalendarDays size={15} /> Browse upcoming titles</Link>}
+              />
+            </div>
+          ) : tab === 'mine' ? (
             <div className="panel py-4">
               <EmptyState
                 icon={Bookmark}
@@ -301,10 +316,10 @@ export function WatchlistPage() {
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
                       <button
                         type="button"
-                        onClick={() => void remove(movie.id, tab === 'shared')}
+                        onClick={() => void remove(movie.id, tab)}
                         disabled={busyId !== null}
                         className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-faint transition-colors hover:text-red-300 disabled:opacity-50"
-                        aria-label={`Remove ${movie.title} from ${tab === 'shared' ? 'shared' : 'your'} watchlist`}
+                        aria-label={`Remove ${movie.title} from ${tab === 'shared' ? 'shared' : tab === 'upcoming' ? 'upcoming' : 'your'} watchlist`}
                       >
                         <Trash2 size={11} /> Remove
                       </button>
@@ -334,9 +349,11 @@ export function WatchlistPage() {
               })}
             </div>
             <p className="mt-8 text-[11px] leading-relaxed text-faint">
-              {tab === 'mine'
-                ? 'Only you can see your personal watchlist. Ratings and swipes shape future picks more than saves do.'
-                : `Shared list for ${profile?.displayName.split(' ')[0]} and ${partner?.displayName.split(' ')[0]}. Either of you can remove a title or move it to a personal list.`}
+              {tab === 'upcoming'
+                ? 'Upcoming titles you want to catch when they come out. Only you can see this list.'
+                : tab === 'mine'
+                  ? 'Only you can see your personal watchlist. Ratings and swipes shape future picks more than saves do.'
+                  : `Shared list for ${profile?.displayName.split(' ')[0]} and ${partner?.displayName.split(' ')[0]}. Either of you can remove a title or move it to a personal list.`}
             </p>
           </>
         )}

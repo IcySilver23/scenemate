@@ -117,6 +117,8 @@ export interface TasteProfile {
   inProgress: string[];
   dislikedMovies: string[];
   watchlist: string[];
+  /** Titles the user wants to watch when they come out, newest save first. */
+  upcomingWatchlist?: string[];
   /** Personal watchlist titles saved as priority for the next solo night, in display order. */
   priorityWatchlist?: string[];
   swipeHistory: SwipeRecord[];

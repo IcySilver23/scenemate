@@ -149,6 +149,14 @@ export function toggleWatchlistInTaste(taste: TasteProfile, movieId: string): Ta
   };
 }
 
+export function toggleUpcomingWatchlistInTaste(taste: TasteProfile, movieId: string): TasteProfile {
+  const current = taste.upcomingWatchlist ?? [];
+  return {
+    ...taste,
+    upcomingWatchlist: current.includes(movieId) ? current.filter((id) => id !== movieId) : [movieId, ...current],
+  };
+}
+
 export function toggleDislikeInTaste(taste: TasteProfile, movieId: string): TasteProfile {
   const disliked = taste.dislikedMovies.includes(movieId);
   return {

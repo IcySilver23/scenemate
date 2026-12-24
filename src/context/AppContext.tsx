@@ -10,7 +10,7 @@ import { createLocalBackend } from '../lib/localBackend';
 import { isUuid, makeSessionId, type DataBackend, type PartnerPushPayload, type SignUpResult } from '../lib/backend';
 import { detectMovieSource, getSeedMovieMap, loadSeedCatalog, type MovieSourceMode } from '../lib/movieService';
 import {
-  applySwipeToTaste, deleteReviewInTaste, rateMovieInTaste, revertSwipeFromTaste, saveReviewInTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+  applySwipeToTaste, deleteReviewInTaste, rateMovieInTaste, revertSwipeFromTaste, saveReviewInTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleUpcomingWatchlistInTaste, toggleWatchlistInTaste,
 } from '../lib/preferences';
 import type { MovieMap } from '../lib/recommendation';
 import { effectiveWeights } from '../lib/weights';
@@ -112,6 +112,7 @@ interface AppContextValue {
   saveReview(movieId: string, text: string): Promise<void>;
   deleteReview(movieId: string): Promise<void>;
   toggleWatchlist(movieId: string, shared?: boolean, priority?: boolean): Promise<void>;
+  toggleUpcomingWatchlist(movieId: string): Promise<void>;
   toggleFavorite(movieId: string): Promise<void>;
   toggleFavoritePerson(name: string, role: 'director' | 'actor'): Promise<void>;
   toggleDislike(movieId: string): Promise<void>;
@@ -1142,6 +1143,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
   }, [backend, enqueue, setCoupleBoth, setProfileBoth]);
 
+  const toggleUpcomingWatchlist = useCallback(async (movieId: string) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const nextTaste = toggleUpcomingWatchlistInTaste(cur.taste, movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
   const toggleFavorite = useCallback(async (movieId: string) => {
     const cur = profileRef.current;
     if (!cur) throw new Error('Sign in first.');
@@ -1256,6 +1266,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveReview,
     deleteReview,
     toggleWatchlist,
+    toggleUpcomingWatchlist,
     toggleFavorite,
     toggleFavoritePerson,
     toggleDislike,
@@ -1266,7 +1277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile, setEvaluationConsent,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
-    rateMovie, saveReview, deleteReview, toggleWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress,
+    rateMovie, saveReview, deleteReview, toggleWatchlist, toggleUpcomingWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

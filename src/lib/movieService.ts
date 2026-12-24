@@ -1350,6 +1350,57 @@ export async function getDiscoverByServices(region: string, services: string[], 
   });
 }
 
+export type UpcomingCategory = 'movie' | 'show' | 'anime';
+
+/** Upcoming movies, shows or anime with future release or first-air dates. */
+export async function getUpcomingPage(region: string, category: UpcomingCategory, page = 1): Promise<BrowsePage> {
+  const safePage = Math.max(1, Math.floor(page));
+  const kind: MediaKind = category === 'movie' ? 'movie' : 'show';
+  const cacheKey = `upcoming:${category}:${region}:${safePage}`;
+  return withStaleCache(cacheKey, async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    let data: any;
+    if (category === 'movie') {
+      data = await tmdb<any>('movie/upcoming', { page: safePage, region });
+    } else {
+      const year = Number(today.slice(0, 4));
+      const params: Record<string, string | number | undefined> = {
+        include_adult: 'false',
+        page: safePage,
+        sort_by: 'popularity.desc',
+        'first_air_date.gte': today,
+        'first_air_date.lte': `${year + 1}-12-31`,
+      };
+      if (category === 'anime') {
+        params.with_genres = 16;
+        params.with_original_language = 'ja';
+      }
+      data = await tmdb<any>('discover/tv', params);
+    }
+    const seen = new Set<string>();
+    const movies: Movie[] = [];
+    for (const row of (data.results || []) as any[]) {
+      const m = mapSummary(row, kind);
+      if (!m.posterPath || seen.has(m.id)) continue;
+      if (m.releaseDate && m.releaseDate < today) continue;
+      seen.add(m.id);
+      movies.push(m);
+    }
+    movies.sort((a, b) => {
+      const aDate = a.releaseDate || '9999-12-31';
+      const bDate = b.releaseDate || '9999-12-31';
+      return aDate.localeCompare(bDate);
+    });
+    const out: BrowsePage = {
+      movies,
+      page: safePage,
+      totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
+    };
+    writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
+    return out;
+  });
+}
+
 export async function getLiveLists(region: string, kind: MediaKind = 'movie'): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
   const show = kind === 'show';
   const cacheKey = `lists:${kind}:${region}`;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyTaste } from './constants';
 import {
-  applySwipeToTaste, deleteReviewInTaste, rateMovieInTaste, revertSwipeFromTaste, saveReviewInTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+  applySwipeToTaste, deleteReviewInTaste, rateMovieInTaste, revertSwipeFromTaste, saveReviewInTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleUpcomingWatchlistInTaste, toggleWatchlistInTaste,
 } from './preferences';
 import type { SwipeRecord } from '../types';
 
@@ -136,6 +136,15 @@ describe('ratings and explicit list actions', () => {
     expect(disliked.favoriteMovies).not.toContain('m1');
     const restored = toggleDislikeInTaste(disliked, 'm1');
     expect(restored.dislikedMovies).not.toContain('m1');
+  });
+
+  it('adds and removes titles in the upcoming watchlist newest first', () => {
+    const one = toggleUpcomingWatchlistInTaste(base, 'm1');
+    expect(one.upcomingWatchlist).toEqual(['m1']);
+    const two = toggleUpcomingWatchlistInTaste(one, 'm2');
+    expect(two.upcomingWatchlist).toEqual(['m2', 'm1']);
+    expect(toggleUpcomingWatchlistInTaste(two, 'm1').upcomingWatchlist).toEqual(['m2']);
+    expect(base.upcomingWatchlist).toEqual([]);
   });
 
   it('marks shows as in progress and clears watched or watchlist state', () => {

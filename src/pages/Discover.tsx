@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, Tv, X } from 'lucide-react';
+import { Bookmark, CalendarDays, Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, Tv, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { MoviePoster, Backdrop } from '../components/MoviePoster';
@@ -9,7 +9,7 @@ import { EmptyState, ErrorBanner, Modal, SectionHeader, Spinner } from '../compo
 import type { MediaKind, Movie, MovieSession } from '../types';
 import { defaultFilters, GENRES, MEDIA_KIND_OPTIONS, REGIONS, kindLabel, mediaKindOf } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
-import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, searchMoviesPage } from '../lib/movieService';
+import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, getUpcomingPage, searchMoviesPage, type UpcomingCategory } from '../lib/movieService';
 import { useMyServices } from '../hooks/useMyServices';
 import { movieMatchesServices } from '../lib/services';
 import { formatRuntime, percentage } from '../lib/format';
@@ -116,12 +116,13 @@ function readDiscoverScroll(key: string): number | null {
 }
 
 export function DiscoverPage() {
-  const { profile, partner, couple, user, engineCatalog, movieSource, region, rememberMovie, toggleWatchlist, notify } = useApp();
+  const { profile, partner, couple, user, engineCatalog, movieSource, region, rememberMovie, toggleWatchlist, toggleUpcomingWatchlist, notify } = useApp();
   const demoFilmCount = Object.values(engineCatalog).filter((m) => mediaKindOf(m) === 'movie').length;
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const kind: MediaKind = searchParams.get('kind') === 'show' ? 'show' : 'movie';
+  const isUpcomingView = searchParams.get('view') === 'upcoming';
   const noun = kindLabel(kind);
   const nounPlural = kindLabel(kind, true);
   const initialRef = useRef<{ snapshot: DiscoverSnapshot | null; browse: DiscoverBrowseSnapshot | null; scrollY: number | null } | null>(null);
@@ -172,9 +173,96 @@ export function DiscoverPage() {
   const [surprise, setSurprise] = useState<Movie | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [upcomingCategory, setUpcomingCategory] = useState<UpcomingCategory>('movie');
+  const [upcomingItems, setUpcomingItems] = useState<Movie[]>([]);
+  const [upcomingLoading, setUpcomingLoading] = useState(false);
+  const [upcomingError, setUpcomingError] = useState('');
+  const [upcomingPage, setUpcomingPage] = useState(1);
+  const [upcomingTotalPages, setUpcomingTotalPages] = useState(1);
+  const [upcomingLoadingMore, setUpcomingLoadingMore] = useState(false);
+  const [upcomingBusyId, setUpcomingBusyId] = useState<string | null>(null);
+  const [upcomingTick, setUpcomingTick] = useState(0);
+  const upcomingList = profile?.taste.upcomingWatchlist ?? [];
+  const upcomingSet = useMemo(() => new Set(upcomingList), [upcomingList]);
   const searchRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef('');
   queryRef.current = query.trim();
+
+  function selectView(view: 'browse' | 'upcoming') {
+    setSearchParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (view === 'upcoming') nextParams.set('view', 'upcoming');
+      else nextParams.delete('view');
+      return nextParams;
+    }, { replace: true });
+  }
+
+  async function toggleUpcoming(movie: Movie) {
+    if (upcomingBusyId) return;
+    setUpcomingBusyId(movie.id);
+    try {
+      const wasSaved = upcomingSet.has(movie.id);
+      rememberMovie(movie);
+      await toggleUpcomingWatchlist(movie.id);
+      notify(wasSaved ? `${movie.title} removed from your upcoming watchlist.` : `${movie.title} added to your upcoming watchlist.`, 'success');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not update the upcoming watchlist.', 'error');
+    } finally {
+      setUpcomingBusyId(null);
+    }
+  }
+
+  async function loadMoreUpcoming() {
+    if (upcomingLoadingMore || upcomingPage >= upcomingTotalPages) return;
+    setUpcomingLoadingMore(true);
+    try {
+      const next = await getUpcomingPage(region, upcomingCategory, upcomingPage + 1);
+      next.movies.forEach((m) => rememberMovie(m));
+      setUpcomingItems((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        return [...prev, ...next.movies.filter((m) => !seen.has(m.id))];
+      });
+      setUpcomingPage(next.page);
+      setUpcomingTotalPages(next.totalPages);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not load more upcoming titles.', 'error');
+    } finally {
+      setUpcomingLoadingMore(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!isUpcomingView) return;
+    if (movieSource !== 'live') {
+      setUpcomingItems([]);
+      setUpcomingError('');
+      setUpcomingLoading(false);
+      return;
+    }
+    let alive = true;
+    setUpcomingLoading(true);
+    setUpcomingError('');
+    setUpcomingPage(1);
+    setUpcomingTotalPages(1);
+    getUpcomingPage(region, upcomingCategory, 1)
+      .then((page) => {
+        if (!alive) return;
+        page.movies.forEach((m) => rememberMovie(m));
+        setUpcomingItems(page.movies);
+        setUpcomingPage(page.page);
+        setUpcomingTotalPages(page.totalPages);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setUpcomingItems([]);
+        setUpcomingError(e instanceof Error ? e.message : 'Could not load upcoming titles.');
+      })
+      .finally(() => {
+        if (alive) setUpcomingLoading(false);
+      });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isUpcomingView, movieSource, region, upcomingCategory, upcomingTick]);
 
   function selectKind(next: MediaKind) {
     setGenre('All');
@@ -567,6 +655,17 @@ export function DiscoverPage() {
         </button>
       </div>
 
+      {/* Discover view tabs */}
+      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Discover view">
+        <button type="button" onClick={() => selectView('browse')} className={`chip ${!isUpcomingView ? 'chip-active' : ''}`} aria-pressed={!isUpcomingView}>
+          <Sparkles size={14} /> Browse
+        </button>
+        <button type="button" onClick={() => selectView('upcoming')} className={`chip ${isUpcomingView ? 'chip-active' : ''}`} aria-pressed={isUpcomingView}>
+          <CalendarDays size={14} /> Upcoming
+        </button>
+      </div>
+
+      {!isUpcomingView && (<>
       {/* Kind toggle */}
       <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Movies or shows">
         {MEDIA_KIND_OPTIONS.map((info) => {
@@ -757,6 +856,92 @@ export function DiscoverPage() {
             )}
           </section>
         </div>
+      )}
+      </>)}
+
+      {isUpcomingView && (
+        <section>
+          <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="eyebrow mb-1.5">Upcoming</p>
+              <h2 className="font-display text-[1.7rem] font-medium leading-tight tracking-[-0.025em] text-cream">Coming soon</h2>
+              <p className="mt-1.5 max-w-[560px] text-[0.86rem] leading-relaxed text-muted">New movies, shows and anime on the way. Add any title to your upcoming watchlist.</p>
+            </div>
+            <Link to="/watchlist?tab=upcoming" className="btn btn-secondary btn-sm shrink-0">
+              <Bookmark size={14} /> Upcoming watchlist{upcomingList.length > 0 ? ` (${upcomingList.length})` : ''}
+            </Link>
+          </div>
+          <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Upcoming category">
+            {([
+              { id: 'movie' as const, label: 'Movies', Icon: Film },
+              { id: 'show' as const, label: 'Shows', Icon: Tv },
+              { id: 'anime' as const, label: 'Anime', Icon: Sparkles },
+            ]).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setUpcomingCategory(id)}
+                className={`chip ${upcomingCategory === id ? 'chip-active' : ''}`}
+                aria-pressed={upcomingCategory === id}
+              >
+                <Icon size={14} /> {label}
+              </button>
+            ))}
+          </div>
+          {movieSource !== 'live' ? (
+            <div className="panel flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-plum/15 text-plum"><CalendarDays size={18} /></span>
+                <div>
+                  <p className="text-[13px] font-bold text-cream">Upcoming lists need live TMDB data.</p>
+                  <p className="mt-0.5 max-w-[560px] text-[12px] leading-relaxed text-muted">Add a TMDB read access token to <code className="text-brand">.env.local</code> (or your deployment) to see upcoming movies, shows and anime with real release dates.</p>
+                </div>
+              </div>
+            </div>
+          ) : upcomingLoading ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+              {Array.from({ length: 12 }).map((_, i) => <div key={i}><div className="skeleton aspect-[2/3] !rounded-2xl" /><div className="skeleton mt-3 h-4 w-4/5" /></div>)}
+            </div>
+          ) : upcomingError ? (
+            <ErrorBanner message={upcomingError} onRetry={() => setUpcomingTick((t) => t + 1)} />
+          ) : upcomingItems.length === 0 ? (
+            <EmptyState
+              icon={CalendarDays}
+              title={`No upcoming ${upcomingCategory === 'movie' ? 'movies' : upcomingCategory === 'show' ? 'shows' : 'anime'} found`}
+              text="Nothing came back for this category right now. Try another category."
+            />
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
+                {upcomingItems.map((movie) => {
+                  const saved = upcomingSet.has(movie.id);
+                  return (
+                    <div key={movie.id} className="min-w-0">
+                      <MovieCard movie={movie} badge={<span className="badge badge-plum !px-2 !py-1 !text-[10px]"><Clock size={10} /> {movie.releaseDate || movie.year}</span>} />
+                      <button
+                        type="button"
+                        onClick={() => void toggleUpcoming(movie)}
+                        disabled={upcomingBusyId !== null}
+                        aria-pressed={saved}
+                        className={`mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-full border px-3 text-[11.5px] font-bold transition-colors disabled:opacity-60 ${saved ? 'border-plum/50 bg-plum/15 text-plum' : 'border-white/10 bg-white/[0.04] text-cream hover:border-plum/40 hover:text-plum'}`}
+                      >
+                        <Bookmark size={12} fill={saved ? 'currentColor' : 'none'} /> {upcomingBusyId === movie.id ? 'Saving…' : saved ? 'In upcoming watchlist' : 'Add to upcoming'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              {upcomingPage < upcomingTotalPages && (
+                <div className="mt-7 flex justify-center">
+                  <button type="button" onClick={() => void loadMoreUpcoming()} disabled={upcomingLoadingMore} className="btn btn-secondary">
+                    {upcomingLoadingMore ? <Spinner className="h-4 w-4 text-brand" /> : null}
+                    {upcomingLoadingMore ? 'Loading…' : 'Load more upcoming'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
       )}
 
       {/* Surprise modal */}

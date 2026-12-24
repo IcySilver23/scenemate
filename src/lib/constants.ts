@@ -237,6 +237,7 @@ export function emptyTaste(): TasteProfile {
     inProgress: [],
     dislikedMovies: [],
     watchlist: [],
+    upcomingWatchlist: [],
     priorityWatchlist: [],
     swipeHistory: [],
   };
@@ -264,6 +265,7 @@ export function normalizeTaste(taste: Partial<TasteProfile> | null | undefined):
     inProgress: taste.inProgress ?? [],
     dislikedMovies: taste.dislikedMovies ?? [],
     watchlist: taste.watchlist ?? [],
+    upcomingWatchlist: taste.upcomingWatchlist ?? [],
     priorityWatchlist: taste.priorityWatchlist ?? [],
     swipeHistory: taste.swipeHistory ?? [],
   };
