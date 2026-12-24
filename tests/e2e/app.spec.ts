@@ -399,6 +399,29 @@ test.describe('SceneMate browser flows', () => {
     expect(decidedAgain).toBe(true);
   });
 
+  test('solo night priority saves to my watchlist and closes the room', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Solo night/ }).click();
+    await page.getByRole('button', { name: /Start solo night/ }).click();
+    await expect(page).toHaveURL(/\/swipe$/);
+    await swipeInterested(page);
+    await page.getByRole('button', { name: /Decide now/ }).click();
+    await expect(page).toHaveURL(/\/reveal$/);
+    await dismissRevealCurtain(page);
+
+    const pickedTitle = (await page.getByRole('heading', { level: 1 }).first().textContent())?.trim();
+    expect(pickedTitle).toBeTruthy();
+    await page.getByRole('button', { name: 'Save as priority for later' }).click();
+    await expect(page).toHaveURL(/\/watchlist$/);
+    await expect(page.locator('main a[href^="/movie/"]').filter({ hasText: pickedTitle! }).first()).toBeVisible();
+
+    await page.goto('/watchlist?tab=shared');
+    const firstShared = page.locator('main a[href^="/movie/"]').first();
+    await expect(firstShared).toHaveAttribute('data-priority', 'true');
+    await expect(firstShared).toContainText(pickedTitle!);
+  });
+
   test('two-device movie night syncs across two signed-in pages', async ({ page, context }) => {
     await enterDemoCouple(page);
     const page2 = await context.newPage();

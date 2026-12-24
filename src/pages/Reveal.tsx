@@ -452,10 +452,14 @@ export function RevealPage() {
     setSaving(true);
     setActionError('');
     try {
+      const soloNight = isSolo;
       const sharedPriority = Boolean(couple && partner);
-      const wasPriority = Boolean(sharedPriority && (couple?.priorityWatchlist ?? []).includes(selectedId));
-      await toggleWatchlist(selectedId, sharedPriority, sharedPriority);
-      if (sharedPriority) {
+      const priorityAction = sharedPriority || soloNight;
+      const wasPriority = Boolean((sharedPriority && (couple?.priorityWatchlist ?? []).includes(selectedId)) || session.result?.closedByPriority);
+      if (priorityAction) {
+        // A solo priority belongs in the personal list too. Couple nights keep the shared priority flow.
+        if (soloNight && !profile?.taste.watchlist.includes(selectedId)) await toggleWatchlist(selectedId, false);
+        if (sharedPriority) await toggleWatchlist(selectedId, true, true);
         // Saving a priority is a decision for this room: close it so it does not stay open.
         const priorityResult = session.result
           ? { ...session.result, movieId: selectedId, closedByPriority: true }
@@ -469,13 +473,14 @@ export function RevealPage() {
         setSession(saved);
         notify(
           wasPriority
-            ? 'Kept as top priority in your shared watchlist. This room is now closed.'
+            ? 'Kept as top priority for your next night. This room is now closed.'
             : 'Saved as top priority for your next night. This room is now closed.',
           'success',
         );
-        navigate('/watchlist?tab=shared');
+        navigate(soloNight ? '/watchlist' : '/watchlist?tab=shared');
         return;
       }
+      await toggleWatchlist(selectedId, false, false);
       notify('Your watchlist is updated.', 'success');
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not update the watchlist.');
@@ -563,8 +568,10 @@ export function RevealPage() {
   const allConfirmed = session.status === 'confirmed' || (confirmations.length > 0 && remainingConfirmers.length === 0);
   const closedByPriority = Boolean(session.result?.closedByPriority);
   const confirmedNames = confirmations.map((uid) => resolveProfile(uid)?.displayName.split(' ')[0] || 'Partner');
-  const inSharedList = couple && partner ? couple.sharedWatchlist.includes(selectedMovie.id) : Boolean(profile?.taste.watchlist.includes(selectedMovie.id));
-  const isPrioritySave = Boolean(couple && partner && (couple.priorityWatchlist ?? []).includes(selectedMovie.id));
+  const inPersonalList = Boolean(profile?.taste.watchlist.includes(selectedMovie.id));
+  const inSharedList = couple && partner ? couple.sharedWatchlist.includes(selectedMovie.id) : inPersonalList;
+  const isPrioritySave = Boolean(session.result?.closedByPriority || (couple && partner && (couple.priorityWatchlist ?? []).includes(selectedMovie.id)));
+  const inListForButton = isSolo ? inPersonalList : inSharedList;
   const jointEntry = couple?.jointWatched.find((j) => j.movieId === selectedMovie.id);
   const alreadyWatched = couple && partner ? Boolean(jointEntry) : Boolean(profile?.taste.watched.includes(selectedMovie.id));
   const myRating = profile?.taste.rated[selectedMovie.id] || 0;
@@ -790,11 +797,11 @@ export function RevealPage() {
                 type="button"
                 onClick={() => void handleSave()}
                 disabled={saving}
-                className={`btn btn-sm ${isPrioritySave ? 'border-amber/45 bg-amber/15 text-amber' : inSharedList ? 'border-brand/40 bg-brand/15 text-brand-soft' : 'btn-ghost'}`}
-                title={isPrioritySave ? 'Shown first in your shared watchlist with a gold border.' : 'Save this title to your shared watchlist as a priority for your next night.'}
+                className={`btn btn-sm ${isPrioritySave ? 'border-amber/45 bg-amber/15 text-amber' : inListForButton ? 'border-brand/40 bg-brand/15 text-brand-soft' : 'btn-ghost'}`}
+                title={isPrioritySave ? (isSolo ? 'Saved as a priority for your next night.' : 'Shown first in your shared watchlist with a gold border.') : isSolo ? 'Save this title to your watchlist as a priority for your next night.' : 'Save this title to your shared watchlist as a priority for your next night.'}
               >
-                {saving ? <Spinner className="h-3.5 w-3.5" /> : isPrioritySave ? <Star size={14} fill="currentColor" className="text-amber" /> : <Bookmark size={14} fill={inSharedList ? 'currentColor' : 'none'} />}
-                {isPrioritySave ? 'Priority for next night' : couple && partner ? (inSharedList ? 'Make priority for next night' : 'Save as priority for later') : inSharedList ? 'Saved to watchlist' : 'Save for later'}
+                {saving ? <Spinner className="h-3.5 w-3.5" /> : isPrioritySave ? <Star size={14} fill="currentColor" className="text-amber" /> : <Bookmark size={14} fill={inListForButton ? 'currentColor' : 'none'} />}
+                {isPrioritySave ? 'Priority for next night' : isSolo ? (inPersonalList ? 'Saved to watchlist' : 'Save as priority for later') : couple && partner ? (inSharedList ? 'Make priority for next night' : 'Save as priority for later') : inSharedList ? 'Saved to watchlist' : 'Save for later'}
               </button>
               <button type="button" onClick={() => void handleMarkWatched()} disabled={marking || alreadyWatched} className={`btn btn-sm ${alreadyWatched ? 'border-mint/30 bg-mint/10 text-mint' : 'btn-ghost'}`}>
                 {marking ? <Spinner className="h-3.5 w-3.5" /> : alreadyWatched ? <Check size={14} /> : <Eye size={14} />} {alreadyWatched ? 'Watched' : 'Mark as watched'}
