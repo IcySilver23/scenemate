@@ -19,7 +19,7 @@ const NAV_ITEMS = [
   { to: '/profile', label: 'Profile', icon: UserRound },
 ];
 
-const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
+const MOBILE_NAV = NAV_ITEMS;
 
 const ROUTE_TITLES: [RegExp, string][] = [
   [/^\/$/, 'Home'],
@@ -156,7 +156,7 @@ export function MainLayout() {
       </aside>
 
       <header className="glass safe-top sticky top-0 z-40 flex items-center justify-between px-4 py-2.5 lg:hidden">
-        <NavLink to="/" className="inline-flex items-center gap-2" aria-label="SceneMate home">
+        <NavLink to="/" className="inline-flex min-h-10 items-center gap-2" aria-label="SceneMate home">
           <LogoMark size={30} />
           <span className="font-display text-[1.25rem] font-semibold leading-none tracking-[-0.025em] text-cream">Scene<span className="text-brand">Mate</span></span>
         </NavLink>
@@ -187,20 +187,20 @@ export function MainLayout() {
         </main>
       </div>
 
-      <nav className="glass safe-bottom fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around px-2 pt-1.5 lg:hidden" aria-label="Mobile navigation">
+      <nav className="glass safe-bottom fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around px-1 pt-1.5 sm:px-2 lg:hidden" aria-label="Mobile navigation">
         {MOBILE_NAV.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
-            className={({ isActive }) => `flex flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition-colors ${isActive ? 'text-brand' : 'text-faint hover:text-muted'}`}
+            className={({ isActive }) => `flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0 py-1.5 text-[9.5px] font-semibold transition-colors min-[380px]:text-[10px] ${isActive ? 'text-brand' : 'text-faint hover:text-muted'}`}
           >
             {({ isActive }) => (
               <>
-                <span className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand/15' : ''}`}>
+                <span className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors min-[380px]:w-10 ${isActive ? 'bg-brand/15' : ''}`}>
                   <Icon size={19} strokeWidth={isActive ? 2.3 : 1.9} />
                 </span>
-                {label}
+                <span className="max-w-full truncate">{label}</span>
               </>
             )}
           </NavLink>

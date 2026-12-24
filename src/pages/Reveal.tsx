@@ -134,7 +134,7 @@ export function RevealPage() {
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
     user, profile, partner, couple, engineCatalog, region, movieSource, rememberMovie,
-    confirmSelection, chooseMovie, resetSessionToSwiping, touchPresence, updateSession, markWatched, rateMovie, toggleWatchlist, notify,
+    confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, touchPresence, updateSession, markWatched, rateMovie, toggleWatchlist, notify,
   } = useApp();
 
   const [confirming, setConfirming] = useState(false);
@@ -455,12 +455,28 @@ export function RevealPage() {
       const sharedPriority = Boolean(couple && partner);
       const wasPriority = Boolean(sharedPriority && (couple?.priorityWatchlist ?? []).includes(selectedId));
       await toggleWatchlist(selectedId, sharedPriority, sharedPriority);
-      notify(
-        sharedPriority
-          ? wasPriority ? 'Removed from your shared priority list.' : 'Saved as a priority for your next night in your shared watchlist.'
-          : 'Your watchlist is updated.',
-        'success',
-      );
+      if (sharedPriority) {
+        // Saving a priority is a decision for this room: close it so it does not stay open.
+        const priorityResult = session.result
+          ? { ...session.result, movieId: selectedId, closedByPriority: true }
+          : engineResult ? { ...engineResult, closedByPriority: true } : undefined;
+        const saved = await finalizeSession(session.id, {
+          status: 'confirmed',
+          selectedMovieId: selectedId,
+          result: priorityResult,
+          confirmations: session.memberIds,
+        });
+        setSession(saved);
+        notify(
+          wasPriority
+            ? 'Kept as top priority in your shared watchlist. This room is now closed.'
+            : 'Saved as top priority for your next night. This room is now closed.',
+          'success',
+        );
+        navigate('/watchlist?tab=shared');
+        return;
+      }
+      notify('Your watchlist is updated.', 'success');
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not update the watchlist.');
     } finally {
@@ -545,6 +561,7 @@ export function RevealPage() {
   const iConfirmed = confirmations.includes(user.id);
   const remainingConfirmers = session.memberIds.filter((uid) => !confirmations.includes(uid));
   const allConfirmed = session.status === 'confirmed' || (confirmations.length > 0 && remainingConfirmers.length === 0);
+  const closedByPriority = Boolean(session.result?.closedByPriority);
   const confirmedNames = confirmations.map((uid) => resolveProfile(uid)?.displayName.split(' ')[0] || 'Partner');
   const inSharedList = couple && partner ? couple.sharedWatchlist.includes(selectedMovie.id) : Boolean(profile?.taste.watchlist.includes(selectedMovie.id));
   const isPrioritySave = Boolean(couple && partner && (couple.priorityWatchlist ?? []).includes(selectedMovie.id));
@@ -621,7 +638,16 @@ export function RevealPage() {
         )}
 
         {actionError && <div className="mb-5"><ErrorBanner message={actionError} /></div>}
-        {allConfirmed && (
+        {allConfirmed && closedByPriority && (
+          <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex items-center gap-3 rounded-2xl border border-amber/30 bg-amber/[0.1] px-4 py-3.5 backdrop-blur-md">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber/20 text-amber"><Star size={17} fill="currentColor" /></span>
+            <div>
+              <p className="text-sm font-bold text-amber">This room was closed by a priority pick.</p>
+              <p className="mt-0.5 text-[12px] text-cream/75">{selectedMovie.title} is saved in your shared watchlist for your next night. It is not marked as watched tonight.</p>
+            </div>
+          </motion.div>
+        )}
+        {allConfirmed && !closedByPriority && (
           <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex items-center gap-3 rounded-2xl border border-mint/25 bg-mint/[0.09] px-4 py-3.5 backdrop-blur-md">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint/20 text-mint"><Check size={17} strokeWidth={3} /></span>
             <div>
@@ -676,7 +702,7 @@ export function RevealPage() {
               </div>
               <div className="min-w-0">
                 <p className="eyebrow mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Sparkles size={13} /> {closeCall ? 'A possible pick' : 'Tonight’s pick'} <span className="text-cream/60" aria-hidden="true">·</span> <span className="text-cream/75">for {names}</span>
+                  <Sparkles size={13} /> {closedByPriority ? 'Priority for next night' : closeCall ? 'A possible pick' : 'Tonight’s pick'} <span className="text-cream/60" aria-hidden="true">·</span> <span className="text-cream/75">for {names}</span>
                 </p>
                 <h1 className="font-display text-balance text-[2.35rem] font-medium leading-[0.98] tracking-[-0.038em] text-cream sm:text-[3.3rem] lg:text-[4.05rem]">{selectedMovie.title}</h1>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] font-semibold text-cream/70">
@@ -721,6 +747,8 @@ export function RevealPage() {
                     {confirming ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={17} fill="currentColor" />} {isSameDevice && !confirmActorIsMe ? `${confirmActorName}, let’s watch it` : 'Let’s watch it'}
                   </button>
                 )
+              ) : closedByPriority ? (
+                <span className="inline-flex items-center gap-2 rounded-full border border-amber/35 bg-amber/[0.1] px-5 py-3.5 text-[13px] font-bold text-amber"><Star size={16} fill="currentColor" /> Closed by priority pick</span>
               ) : (
                 <span className="inline-flex items-center gap-2 rounded-full border border-mint/30 bg-mint/[0.1] px-5 py-3.5 text-[13px] font-bold text-mint"><Check size={16} strokeWidth={3} /> Confirmed for tonight</span>
               )}
@@ -763,7 +791,7 @@ export function RevealPage() {
                 onClick={() => void handleSave()}
                 disabled={saving}
                 className={`btn btn-sm ${isPrioritySave ? 'border-amber/45 bg-amber/15 text-amber' : inSharedList ? 'border-brand/40 bg-brand/15 text-brand-soft' : 'btn-ghost'}`}
-                title={isPrioritySave ? 'Shown first in your shared watchlist with a gold star.' : 'Save this title to your shared watchlist as a priority for your next night.'}
+                title={isPrioritySave ? 'Shown first in your shared watchlist with a gold border.' : 'Save this title to your shared watchlist as a priority for your next night.'}
               >
                 {saving ? <Spinner className="h-3.5 w-3.5" /> : isPrioritySave ? <Star size={14} fill="currentColor" className="text-amber" /> : <Bookmark size={14} fill={inSharedList ? 'currentColor' : 'none'} />}
                 {isPrioritySave ? 'Priority for next night' : couple && partner ? (inSharedList ? 'Make priority for next night' : 'Save as priority for later') : inSharedList ? 'Saved to watchlist' : 'Save for later'}

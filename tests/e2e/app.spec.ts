@@ -289,9 +289,114 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByText(/is tonight.s film\./)).toBeVisible();
 
     await page.getByRole('button', { name: 'Save as priority for later' }).click();
-    await expect(page.getByRole('button', { name: 'Priority for next night' })).toBeVisible();
-    await page.goto('/watchlist?tab=shared');
-    await expect(page.locator('main a[href^="/movie/"]').first().getByText('Priority', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/watchlist\?tab=shared$/);
+    const firstShared = page.locator('main a[href^="/movie/"]').first();
+    await expect(firstShared).toHaveAttribute('data-priority', 'true');
+    await expect(firstShared.getByText('Priority', { exact: true })).toBeVisible();
+  });
+
+  test('saves a priority for next night without confirming it tonight', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Same device/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await page.getByRole('button', { name: 'Start swiping together' }).click();
+    await expect(page).toHaveURL(/\/swipe$/);
+    await swipeInterested(page);
+    await page.getByRole('button', { name: /Pass device to Sam/ }).click();
+    await swipeInterested(page);
+    await page.getByRole('button', { name: /Decide now/ }).click();
+    await expect(page).toHaveURL(/\/reveal$/);
+    await dismissRevealCurtain(page);
+
+    const pickedTitle = (await page.getByRole('heading', { level: 1 }).first().textContent())?.trim();
+    expect(pickedTitle).toBeTruthy();
+    await page.getByRole('button', { name: 'Save as priority for later' }).click();
+    await expect(page).toHaveURL(/\/watchlist\?tab=shared$/);
+    const firstShared = page.locator('main a[href^="/movie/"]').first();
+    await expect(firstShared).toHaveAttribute('data-priority', 'true');
+    await expect(firstShared).toContainText(pickedTitle!);
+    await expect(firstShared.getByText('Priority', { exact: true })).toBeVisible();
+
+    // The priority choice counts as the room decision, so the room is closed.
+    await page.goto('/history');
+    await page.getByRole('button', { name: /^Nights/ }).click();
+    const closedArticle = page.locator('article').first();
+    await expect(closedArticle.getByText('Closed by priority pick', { exact: true })).toBeVisible();
+    await closedArticle.getByRole('link', { name: 'View priority' }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/reveal$/);
+    await expect(page.getByText('Closed by priority pick', { exact: true })).toBeVisible();
+    await expect(page.getByText('Confirmed for tonight')).toHaveCount(0);
+  });
+
+  test('Keep swiping needs extra swipes before the room decides again', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /Same device/ }).click();
+    await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
+    await page.getByRole('button', { name: 'Start swiping together' }).click();
+    await expect(page).toHaveURL(/\/swipe$/);
+
+    const swipe = async () => {
+      const button = page.getByRole('button', { name: 'Interested', exact: true });
+      await expect(button).toBeEnabled();
+      const before = (await page.locator('main h2').allInnerTexts()).join('\n');
+      await button.click();
+      await expect.poll(async () => {
+        if (new URL(page.url()).pathname.endsWith('/reveal')) return 'reveal';
+        return (await page.locator('main h2').allInnerTexts()).join('\n');
+      }).not.toBe(before);
+    };
+    const passDevice = async () => {
+      const pass = page.getByRole('button', { name: /Pass device to/ }).first();
+      await expect(pass).toBeVisible();
+      await pass.click();
+    };
+    const waitForReveal = (timeout = 350) => page.waitForURL(/\/reveal$/, { timeout }).then(() => true).catch(() => false);
+
+    // Swipe together until the room makes its first decision.
+    let revealed = false;
+    for (let round = 0; round < 10 && !revealed; round += 1) {
+      await swipe();
+      revealed = await waitForReveal();
+      if (revealed) break;
+      await passDevice();
+      await swipe();
+      revealed = await waitForReveal();
+      if (revealed) break;
+      await passDevice();
+    }
+    if (!revealed) {
+      await page.getByRole('button', { name: /Decide now/ }).click();
+      revealed = await waitForReveal(5000);
+    }
+    expect(revealed).toBe(true);
+    await dismissRevealCurtain(page);
+    await page.getByRole('button', { name: 'Continue swiping', exact: true }).click();
+    await expect(page).toHaveURL(/\/swipe$/);
+
+    // One extra swipe each must not send the room back to the same pick.
+    await swipe();
+    expect(await waitForReveal()).toBe(false);
+    await expect(page).toHaveURL(/\/swipe$/);
+    await passDevice();
+    await swipe();
+    expect(await waitForReveal()).toBe(false);
+    await expect(page).toHaveURL(/\/swipe$/);
+
+    // Three more swipes each (four extra each in total) allows the next decision.
+    let decidedAgain = false;
+    for (let round = 0; round < 3 && !decidedAgain; round += 1) {
+      await passDevice();
+      await swipe();
+      decidedAgain = await waitForReveal();
+      if (decidedAgain) break;
+      await passDevice();
+      await swipe();
+      decidedAgain = await waitForReveal();
+    }
+    if (!decidedAgain) decidedAgain = await waitForReveal(4000);
+    expect(decidedAgain).toBe(true);
   });
 
   test('two-device movie night syncs across two signed-in pages', async ({ page, context }) => {
@@ -578,6 +683,40 @@ test.describe('SceneMate browser flows', () => {
     await expect(inception).toHaveCount(0);
   });
 
+  test('lists all streaming services with majors first and a grouped Free filter', async ({ page }) => {
+    const email = uniqueEmail('service-filters');
+    await signUp(page, 'Riley Services', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/night/new');
+    const nightServices = page.locator('section', { hasText: 'Streaming services' });
+    await expect(nightServices.getByRole('button', { name: 'Netflix', exact: true })).toBeVisible();
+    const nightLabels = await nightServices.locator('button[aria-pressed]').allTextContents();
+    expect(nightLabels[0].trim()).toBe('Netflix');
+    expect(nightLabels.map((label) => label.trim())).toContain('Free');
+    expect(nightLabels.map((label) => label.trim())).not.toContain('Tubi');
+
+    await page.goto('/discover');
+    const discoverServices = page.locator('section', { hasText: 'On my services' });
+    await expect(discoverServices.getByRole('button', { name: 'Netflix', exact: true })).toBeVisible();
+    const discoverLabels = await discoverServices.locator('button[aria-pressed]').allTextContents();
+    expect(discoverLabels[0].trim()).toBe('Netflix');
+    expect(discoverLabels.map((label) => label.trim()).filter((label) => label === 'Free')).toHaveLength(1);
+    await discoverServices.getByRole('button', { name: 'Free', exact: true }).click();
+    await expect(discoverServices.getByText(/Only titles available on Free in United States/)).toBeVisible();
+    await expect(page.getByText(/Showing .* on Free in United States/)).toBeVisible();
+    const freeMovie = page.locator('main a[href^="/movie/"]').first();
+    await expect(freeMovie).toBeVisible();
+    await freeMovie.click();
+    await expect(page).toHaveURL(/\/movie\//);
+    await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+    await expect(page.getByRole('button', { name: /In your watchlist/ })).toBeVisible();
+
+    await page.goto('/watchlist');
+    await expect(page.getByRole('button', { name: 'Free', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('main a[href^="/movie/"]').first()).toBeVisible();
+  });
+
   test('import ratings, watched films and watchlist from a Letterboxd ZIP', async ({ page }) => {
     const email = uniqueEmail('letterboxd');
     await signUp(page, 'Robin Import', email);
@@ -601,6 +740,10 @@ test.describe('SceneMate browser flows', () => {
         'Date,Name,Year,Letterboxd URI',
         '2024-02-01,Arrival,2016,https://letterboxd.com/film/arrival/',
       ].join('\n'),
+      'reviews.csv': [
+        'Date,Name,Year,Letterboxd URI,Rating,Review,Watched Date',
+        '2024-01-04,Inception,2010,https://letterboxd.com/film/inception/,5,"A dream within a dream, and it still works.",2024-01-01',
+      ].join('\n'),
     });
 
     await page.locator('input[type="file"]').setInputFiles({
@@ -616,9 +759,14 @@ test.describe('SceneMate browser flows', () => {
 
     await expect(page.getByRole('heading', { name: 'Import complete' })).toBeVisible();
     await expect(page.locator('dt', { hasText: 'Ratings applied' }).locator('xpath=following-sibling::dd')).toHaveText('2');
+    await expect(page.locator('dt', { hasText: 'Diary entries / reviews saved' }).locator('xpath=following-sibling::dd')).toHaveText('0 / 1');
     await page.getByRole('button', { name: 'Close' }).click();
 
     await expect(page.getByText('Titles rated', { exact: true }).locator('..')).toContainText('2');
+    await expect(page.getByRole('heading', { name: 'Your reviews' })).toBeVisible();
+    await expect(page.getByText('A dream within a dream, and it still works.')).toBeVisible();
+    await page.goto('/movie/tmdb-27205');
+    await expect(page.getByText('A dream within a dream, and it still works.')).toBeVisible();
     await page.goto('/watchlist');
     await expect(page.getByRole('button', { name: 'Remove Arrival from your watchlist' })).toBeVisible();
   });
@@ -678,6 +826,42 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
     await expect(page.getByText('Christopher Nolan', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Leonardo DiCaprio', { exact: true }).first()).toBeVisible();
+  });
+
+  test('writes, edits and deletes a movie review', async ({ page }) => {
+    const email = uniqueEmail('review');
+    await signUp(page, 'Riley Review', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/movie/tmdb-27205');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await page.getByRole('radio', { name: '4 stars' }).click();
+    await page.getByLabel('Your review').fill('A clever dream heist with real heart.');
+    await page.getByRole('button', { name: 'Post review' }).click();
+    await expect(page.getByText('Review posted.')).toBeVisible();
+    await expect(page.getByText('A clever dream heist with real heart.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit review' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Edit review' }).click();
+    await page.getByLabel('Your review').fill('Even better on a second watch.');
+    await page.getByRole('button', { name: 'Update review' }).click();
+    await expect(page.getByText('Review updated.')).toBeVisible();
+    await expect(page.getByText('Even better on a second watch.')).toBeVisible();
+    await expect(page.getByText('A clever dream heist with real heart.')).toHaveCount(0);
+
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: 'Your reviews' })).toBeVisible();
+    await expect(page.getByText('Even better on a second watch.')).toBeVisible();
+
+    await page.goto('/history');
+    await page.getByRole('button', { name: /Ratings/ }).click();
+    await expect(page.getByText('Even better on a second watch.').first()).toBeVisible();
+
+    await page.goto('/movie/tmdb-27205');
+    await page.getByRole('button', { name: 'Delete review' }).click();
+    await expect(page.getByText('Review deleted.')).toBeVisible();
+    await expect(page.getByText('Even better on a second watch.')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Post review' })).toBeVisible();
   });
 
   test('searches and adds favorite directors and actors in profile edit', async ({ page }) => {

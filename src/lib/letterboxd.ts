@@ -1,5 +1,6 @@
 import type { ImportedDiaryEntry, Movie, TasteProfile } from '../types';
 import { emptyTaste, normalizeTaste } from './constants';
+import { MAX_REVIEW_LENGTH } from './preferences';
 
 export const LETTERBOXD_UNDO_MS = 24 * 60 * 60 * 1000;
 const KNOWN_FILES = ['ratings.csv', 'watched.csv', 'watchlist.csv', 'diary.csv', 'reviews.csv'] as const;
@@ -15,12 +16,19 @@ export interface LetterboxdRating {
   rating: number;
 }
 
+export interface ParsedLetterboxdReview {
+  key: string;
+  date: string;
+  text: string;
+}
+
 export interface ParsedLetterboxd {
   films: LetterboxdFilm[];
   ratings: LetterboxdRating[];
   watchedKeys: string[];
   watchlistKeys: string[];
   diary: { key: string; date: string; rating?: number; rewatch: boolean }[];
+  reviews: ParsedLetterboxdReview[];
   reviewCount: number;
 }
 
@@ -41,6 +49,7 @@ export interface ImportSummary {
   favoritesAdded: number;
   diarySaved: number;
   reviewsStored: number;
+  reviewsKept: number;
 }
 
 export interface UndoSnapshot {
@@ -205,12 +214,24 @@ export function parseLetterboxdFiles(files: Record<string, string>): ParsedLette
     }
   }
 
-  let reviewCount = 0;
+  // Letterboxd can export several reviews for one film. Keep the newest review for each film.
+  const reviewsByKey = new Map<string, ParsedLetterboxdReview>();
   if (known['reviews.csv']) {
     for (const rec of csvRecords(known['reviews.csv'])) {
-      if ((rec.name || '').trim()) reviewCount += 1;
+      const film = filmFromRecord(rec);
+      const text = (rec.review || '').trim();
+      if (!film || !text) continue;
+      addFilm(film);
+      const rawDate = rec['watched date'] || rec.date || '';
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : '';
+      const existing = reviewsByKey.get(film.key);
+      if (!existing || date >= existing.date) {
+        reviewsByKey.set(film.key, { key: film.key, date, text: text.slice(0, MAX_REVIEW_LENGTH) });
+      }
     }
   }
+  const reviews = [...reviewsByKey.values()];
+  const reviewCount = reviews.length;
 
   return {
     films: [...filmMap.values()],
@@ -218,6 +239,7 @@ export function parseLetterboxdFiles(files: Record<string, string>): ParsedLette
     watchedKeys: [...watched],
     watchlistKeys: [...watchlist],
     diary,
+    reviews,
     reviewCount,
   };
 }
@@ -376,6 +398,7 @@ export function buildImportedTaste(
     ? {
         ...current,
         rated: {},
+        reviews: {},
         watched: [],
         watchlist: [],
         favoriteMovies: [],
@@ -385,6 +408,7 @@ export function buildImportedTaste(
     : {
         ...normalizeTaste(current),
         rated: { ...current.rated },
+        reviews: { ...(current.reviews ?? {}) },
         watched: [...current.watched],
         watchlist: [...current.watchlist],
         favoriteMovies: [...current.favoriteMovies],
@@ -400,7 +424,8 @@ export function buildImportedTaste(
     watchlistAdded: 0,
     favoritesAdded: 0,
     diarySaved: 0,
-    reviewsStored: parsed.reviewCount,
+    reviewsStored: 0,
+    reviewsKept: 0,
   };
   summary.matchedFilms = parsed.films.filter((film) => selectedFilms[film.key]).length;
 
@@ -431,6 +456,7 @@ export function buildImportedTaste(
     ...parsed.watchedKeys,
     ...parsed.diary.map((entry) => entry.key),
     ...parsed.ratings.map((entry) => entry.key),
+    ...parsed.reviews.map((entry) => entry.key),
   ]);
   const watchedIds = new Set<string>();
   for (const key of watchedKeys) {
@@ -445,6 +471,25 @@ export function buildImportedTaste(
     if (!movie || watchedIds.has(movie.id) || ratedIds.has(movie.id)) continue;
     if (addUnique(base.watchlist, movie.id)) summary.watchlistAdded += 1;
   }
+
+  const nowIso = new Date().toISOString();
+  const reviewedMovieIds = new Set<string>();
+  const reviews = { ...(base.reviews ?? {}) };
+  for (const entry of parsed.reviews) {
+    const movie = selectedFilms[entry.key];
+    if (!movie || reviewedMovieIds.has(movie.id)) continue;
+    reviewedMovieIds.add(movie.id);
+    const existing = reviews[movie.id];
+    if (options.mode === 'merge' && existing && !options.overwriteRatings) {
+      summary.reviewsKept += 1;
+      continue;
+    }
+    const parsedDate = entry.date ? new Date(`${entry.date}T12:00:00.000Z`) : null;
+    const stamp = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : nowIso;
+    reviews[movie.id] = { text: entry.text.slice(0, MAX_REVIEW_LENGTH), createdAt: stamp, updatedAt: stamp };
+    summary.reviewsStored += 1;
+  }
+  base.reviews = reviews;
 
   const diary: ImportedDiaryEntry[] = [];
   for (const entry of parsed.diary) {

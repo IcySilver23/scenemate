@@ -10,7 +10,7 @@ import { createLocalBackend } from '../lib/localBackend';
 import { isUuid, makeSessionId, type DataBackend, type PartnerPushPayload, type SignUpResult } from '../lib/backend';
 import { detectMovieSource, getSeedMovieMap, loadSeedCatalog, type MovieSourceMode } from '../lib/movieService';
 import {
-  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+  applySwipeToTaste, deleteReviewInTaste, rateMovieInTaste, revertSwipeFromTaste, saveReviewInTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
 } from '../lib/preferences';
 import type { MovieMap } from '../lib/recommendation';
 import { effectiveWeights } from '../lib/weights';
@@ -109,6 +109,8 @@ interface AppContextValue {
 
   markWatched(movieId: string, sessionId?: string): Promise<void>;
   rateMovie(movieId: string, rating: number): Promise<void>;
+  saveReview(movieId: string, text: string): Promise<void>;
+  deleteReview(movieId: string): Promise<void>;
   toggleWatchlist(movieId: string, shared?: boolean, priority?: boolean): Promise<void>;
   toggleFavorite(movieId: string): Promise<void>;
   toggleFavoritePerson(name: string, role: 'director' | 'actor'): Promise<void>;
@@ -1074,6 +1076,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [backend, enqueue, setCoupleBoth, setProfileBoth]);
 
+  const saveReview = useCallback(async (movieId: string, text: string) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    const nextTaste = saveReviewInTaste(cur.taste, movieId, text);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
+  const deleteReview = useCallback(async (movieId: string) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    const nextTaste = deleteReviewInTaste(cur.taste, movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
   const toggleWatchlist = useCallback(async (movieId: string, shared = false, priority = false) => {
     const cur = profileRef.current;
     if (!cur) throw new Error('Sign in first.');
@@ -1082,8 +1104,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!c) throw new Error('Connect a partner to use a shared watchlist.');
       const currentPriority = c.priorityWatchlist ?? [];
       const inShared = c.sharedWatchlist.includes(movieId);
-      const isPriority = currentPriority.includes(movieId);
-      const shouldRemove = inShared && (!priority || isPriority);
+      // Priority saves are explicit: clicking priority again keeps the title in the shared
+      // list and moves it to the top. Removing it happens through the normal shared toggle.
+      const shouldRemove = inShared && !priority;
       const sharedWatchlist = shouldRemove
         ? c.sharedWatchlist.filter((id) => id !== movieId)
         : inShared ? c.sharedWatchlist : [...c.sharedWatchlist, movieId];
@@ -1213,6 +1236,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     finalizeSession,
     markWatched,
     rateMovie,
+    saveReview,
+    deleteReview,
     toggleWatchlist,
     toggleFavorite,
     toggleFavoritePerson,
@@ -1224,7 +1249,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile, setEvaluationConsent,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
-    rateMovie, toggleWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress,
+    rateMovie, saveReview, deleteReview, toggleWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

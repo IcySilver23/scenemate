@@ -9,7 +9,8 @@ import {
 } from '../lib/constants';
 import { formatRuntime, describeMood, parseMoodText } from '../lib/moodParser';
 import { browserTimeZone, formatScheduledDate } from '../lib/schedule';
-import { getLiveCandidates, getMovieById, getRegionProviderList, getSeedMovies, getTvmazeShowCandidates } from '../lib/movieService';
+import { getLiveCandidates, getMovieById, getSeedMovies, getTvmazeShowCandidates } from '../lib/movieService';
+import { useServiceOptions } from '../hooks/useMyServices';
 import type { ContentLevel, EngineWeights, MediaKind, NightFilters, Provider, SessionMode } from '../types';
 import { ErrorBanner, Spinner } from '../components/Ui';
 import { MoviePoster } from '../components/MoviePoster';
@@ -67,8 +68,7 @@ export function NightSetupPage() {
   const [moodText, setMoodText] = useState('');
   const [scheduledLocal, setScheduledLocal] = useState('');
   const [surprise, setSurprise] = useState(initialSurprise);
-  const [services, setServices] = useState<string[]>([]);
-  const [providersLoading, setProvidersLoading] = useState(true);
+  const { options: services, loading: providersLoading } = useServiceOptions(region, movieSource);
   const [showWeights, setShowWeights] = useState(false);
   const [weightsTouched, setWeightsTouched] = useState(false);
   const [weightsPct, setWeightsPct] = useState<EngineWeights>(() => {
@@ -82,30 +82,6 @@ export function NightSetupPage() {
   const parsedMood = useMemo(() => parseMoodText(moodText), [moodText]);
   const effectiveExcluded = useMemo(() => [...new Set([...filters.excludedGenres, ...(parseMoodText(moodText).excludedGenres || [])])], [filters.excludedGenres, moodText]);
   const effectiveMaxRuntime = Math.min(filters.maxRuntime, parsedMood.maxRuntime ?? Infinity);
-
-  useEffect(() => {
-    let alive = true;
-    setProvidersLoading(true);
-    (async () => {
-      try {
-        if (movieSource === 'live') {
-          const rows = await getRegionProviderList(region);
-          if (alive) setServices(rows.slice(0, 16).map((r) => r.provider_name));
-        } else {
-          const names = new Set<string>();
-          for (const movie of getSeedMovies()) {
-            for (const p of movie.providers?.[region] || []) names.add(p.name);
-          }
-          if (alive) setServices([...names]);
-        }
-      } catch {
-        if (alive) setServices([]);
-      } finally {
-        if (alive) setProvidersLoading(false);
-      }
-    })();
-    return () => { alive = false; };
-  }, [movieSource, region]);
 
   // Filter out selected services that do not exist in the newly chosen region.
   useEffect(() => {
@@ -475,7 +451,7 @@ export function NightSetupPage() {
               <div className="notice">No streaming list is available right now. Leave this empty and the engine will not filter by service.</div>
             ) : (
               <>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto pr-1">
                   {services.map((name) => {
                     const active = filters.services.includes(name);
                     return (

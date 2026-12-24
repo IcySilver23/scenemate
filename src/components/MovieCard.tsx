@@ -12,12 +12,13 @@ interface MovieCardProps {
   showRating?: boolean;
   onClick?: () => void;
   compact?: boolean;
+  priority?: boolean;
 }
 
-export function MovieCard({ movie, className = '', badge, showRating = true, onClick, compact = false }: MovieCardProps) {
+export function MovieCard({ movie, className = '', badge, showRating = true, onClick, compact = false, priority = false }: MovieCardProps) {
   const inner = (
     <>
-      <div className="relative">
+      <div className={`relative ${priority ? 'rounded-[1.2rem] bg-gradient-to-br from-amber via-amber/80 to-amber/35 p-[3px] shadow-[0_0_24px_rgba(245,193,108,0.25)]' : ''}`}>
         <MoviePoster movie={movie} className="!rounded-[1.1rem]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 rounded-b-[1.1rem] bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
         {showRating && movie.voteAverage > 0 && (
@@ -48,9 +49,9 @@ export function MovieCard({ movie, className = '', badge, showRating = true, onC
 
   const classes = `movie-card-hover group block text-left ${className}`;
   if (onClick) {
-    return <button type="button" onClick={onClick} className={classes}>{inner}</button>;
+    return <button type="button" onClick={onClick} className={classes} data-priority={priority ? 'true' : undefined}>{inner}</button>;
   }
-  return <Link to={`/movie/${movie.id}`} className={classes}>{inner}</Link>;
+  return <Link to={`/movie/${movie.id}`} className={classes} data-priority={priority ? 'true' : undefined}>{inner}</Link>;
 }
 
 export function MovieRow({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode }) {

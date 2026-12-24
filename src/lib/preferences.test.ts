@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyTaste } from './constants';
 import {
-  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+  applySwipeToTaste, deleteReviewInTaste, rateMovieInTaste, revertSwipeFromTaste, saveReviewInTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
 } from './preferences';
 import type { SwipeRecord } from '../types';
 
@@ -89,6 +89,31 @@ describe('ratings and explicit list actions', () => {
     expect(rateMovieInTaste(base, 'm1', 0).rated.m1).toBe(0.5);
     expect(rateMovieInTaste(base, 'm1', 3.5).rated.m1).toBe(3.5);
     expect(rateMovieInTaste(base, 'm1', 3.7).rated.m1).toBe(3.5);
+  });
+
+  it('saves, updates and deletes reviews and marks reviewed titles watched', () => {
+    const first = saveReviewInTaste(base, 'm1', '  A clever, moving film.  ', '2026-01-01T00:00:00.000Z');
+    expect(first.reviews?.m1).toEqual({
+      text: 'A clever, moving film.',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    expect(first.watched).toContain('m1');
+    expect(base.reviews).toEqual({});
+
+    const watched = rateMovieInTaste(first, 'm1', 4.5);
+    const edited = saveReviewInTaste(watched, 'm1', 'Even better on a second watch.', '2026-02-02T00:00:00.000Z');
+    expect(edited.reviews?.m1).toEqual({
+      text: 'Even better on a second watch.',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-02-02T00:00:00.000Z',
+    });
+    expect(edited.rated.m1).toBe(4.5);
+
+    const deleted = deleteReviewInTaste(edited, 'm1');
+    expect(deleted.reviews).toEqual({});
+    expect(deleted.watched).toContain('m1');
+    expect(deleted.rated.m1).toBe(4.5);
   });
 
   it('toggles favorites, watchlist and dislikes consistently', () => {

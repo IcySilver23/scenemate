@@ -19,9 +19,13 @@ export type LengthPref = 'short' | 'medium' | 'long' | 'any';
 export type AffinityLevel = 'love' | 'ok' | 'avoid';
 export type MediaKind = 'movie' | 'show';
 
+export type ProviderMonetization = 'flatrate' | 'free' | 'ads' | 'rent' | 'buy';
+
 export interface Provider {
   name: string;
   logoPath?: string;
+  /** How TMDB lists this provider for the title. Empty for sample demo providers. */
+  monetization?: ProviderMonetization[];
 }
 
 export interface Movie {
@@ -83,6 +87,12 @@ export interface ImportedDiaryEntry {
   rewatch: boolean;
 }
 
+export interface MovieReview {
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface TasteProfile {
   favoriteMovies: string[];
   favoriteGenres: string[];
@@ -101,6 +111,8 @@ export interface TasteProfile {
   experimental: number;
   indieAffinity: number;
   rated: Record<string, number>;
+  /** Written reviews keyed by movie id. */
+  reviews?: Record<string, MovieReview>;
   watched: string[];
   inProgress: string[];
   dislikedMovies: string[];
@@ -236,6 +248,8 @@ export interface SessionResult {
   swipesB: number;
   computedAt: number;
   strong: boolean;
+  /** True when the room was closed by saving the pick as a priority for next night. */
+  closedByPriority?: boolean;
 }
 
 export interface MovieSession {

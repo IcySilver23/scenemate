@@ -27,6 +27,7 @@ import {
   defaultFilters,
 } from './constants';
 import { effectiveWeights } from './weights';
+import { providersMatchServices } from './services';
 import {
   affinityDot,
   clearFeatureCache,
@@ -536,8 +537,8 @@ export function passesHardFilters(movie: Movie, filters: NightFilters, region: s
     } else if (movie.originalLanguage !== filters.language) return false;
   }
   if (filters.services.length) {
-    const available = providerNames(movie, region);
-    if (!filters.services.some((s) => available.includes(s))) return false;
+    const providers = movie.providers?.[region] || movie.providers?.US || [];
+    if (!providersMatchServices(providers, filters.services)) return false;
   }
   if (filters.content === 'no_horror') {
     if (movie.genres.includes('Horror') || f.signals.scary >= 0.5) return false;
@@ -896,6 +897,9 @@ export function buildSessionResult(params: RankParams): SessionResultOutput {
   return { result, output, confidence };
 }
 
+/** Extra swipes each person must make after pressing Continue swiping before a new decision can happen. */
+export const REOPEN_EXTRA_SWIPES = 4;
+
 export interface CompletionDecision {
   status: 'ready' | 'needs_choice' | null;
   result: SessionResult | null;
@@ -919,10 +923,16 @@ export function evaluateCompletion(params: RankParams, options?: { maxSwipes?: n
   const counts = participants.map((id) => output.models.session.swipesByUser[id] || 0);
   const minSwipes = solo ? Math.min(8, DEFAULT_MIN_SWIPES) : DEFAULT_MIN_SWIPES;
   const maxSwipesForMode = solo ? Math.min(15, maxSwipes) : maxSwipes;
+  const reopenedAt = typeof session.reopenedAtSwipes === 'number' && session.reopenedAtSwipes >= 0
+    ? session.reopenedAtSwipes
+    : null;
+  // After Continue swiping, every person must add fresh swipes before the room can finish again.
+  const reopenedEnough = reopenedAt === null
+    || participants.every((id) => session.swipes.slice(reopenedAt).filter((swipe) => swipe.userId === id).length >= REOPEN_EXTRA_SWIPES);
 
   if (!result) {
     return {
-      status: counts.some((c) => c >= maxSwipesForMode) ? 'needs_choice' : null,
+      status: reopenedEnough && counts.some((c) => c >= maxSwipesForMode) ? 'needs_choice' : null,
       result: null,
       output,
       message: 'No eligible movies remain. Relax a filter or widen the catalog.',
@@ -934,10 +944,10 @@ export function evaluateCompletion(params: RankParams, options?: { maxSwipes?: n
   const explicitFastFinish = bothExploring && result.confidence.explicitMatch === 1 && result.strong;
   const allAtCap = counts.every((c) => c >= maxSwipesForMode);
 
-  if ((allAtMinimum || explicitFastFinish) && result.confidence.strong) {
+  if (reopenedEnough && (allAtMinimum || explicitFastFinish) && result.confidence.strong) {
     return { status: 'ready', result, output, message: 'Both tastes and tonight’s swipes line up.' };
   }
-  if (allAtCap) {
+  if (reopenedEnough && allAtCap) {
     return {
       status: 'needs_choice',
       result,

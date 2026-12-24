@@ -11,7 +11,7 @@ import type { AffinityLevel } from '../types';
 import {
   DECADES, EMOTIONS, LANGUAGE_LABELS, LENGTH_OPTIONS, PACING_OPTIONS, REGIONS, THEMES,
 } from '../lib/constants';
-import { formatLongDate } from '../lib/format';
+import { formatLongDate, formatShortDate } from '../lib/format';
 
 const AFFINITY_LABELS: Record<AffinityLevel, string> = { love: 'Love them', ok: 'Fine with them', avoid: 'Avoid them' };
 
@@ -26,9 +26,15 @@ export function PartnerProfilePage() {
     () => Object.entries(taste?.rated ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id]) => id),
     [taste?.rated],
   );
+  const reviewEntries = useMemo(
+    () => Object.entries(taste?.reviews ?? {})
+      .map(([movieId, review]) => ({ movieId, review }))
+      .sort((a, b) => new Date(b.review.updatedAt).getTime() - new Date(a.review.updatedAt).getTime()),
+    [taste?.reviews],
+  );
   const resolveIds = useMemo(
-    () => [...new Set([...favoriteIds, ...inProgressIds, ...dislikedIds, ...recentRatedIds])],
-    [favoriteIds, inProgressIds, dislikedIds, recentRatedIds],
+    () => [...new Set([...favoriteIds, ...inProgressIds, ...dislikedIds, ...recentRatedIds, ...reviewEntries.map((entry) => entry.movieId)])],
+    [favoriteIds, inProgressIds, dislikedIds, recentRatedIds, reviewEntries],
   );
   const { engineCatalog, busy: resolving, failed, retry } = useResolveMovies(resolveIds);
 
@@ -76,7 +82,7 @@ export function PartnerProfilePage() {
 
   return (
     <div className="page-wrap pb-12 pt-6 md:pt-10">
-      <Link to="/couple" className="mb-4 inline-flex items-center gap-1.5 text-[12px] font-bold text-muted hover:text-cream">
+      <Link to="/couple" className="mb-4 inline-flex min-h-9 items-center gap-1.5 px-1 text-[12px] font-bold text-muted hover:text-cream">
         <ArrowLeft size={14} /> Back to couple profile
       </Link>
 
@@ -84,7 +90,7 @@ export function PartnerProfilePage() {
         <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-brand/15 blur-[90px]" />
         <div className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-plum/15 blur-[90px]" />
         <div className="relative flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center">
-          <div className="rounded-full p-[3px]" style={{ background: 'linear-gradient(135deg, rgba(255,138,168,.85), rgba(154,117,255,.85))' }}>
+          <div className="shrink-0 self-start rounded-full p-[3px] sm:self-center" style={{ background: 'linear-gradient(135deg, rgba(255,138,168,.85), rgba(154,117,255,.85))' }}>
             <div className="rounded-full bg-[#111118] p-1"><Avatar name={partner.displayName} size="xl" /></div>
           </div>
           <div className="min-w-0">
@@ -175,6 +181,42 @@ export function PartnerProfilePage() {
               </div>
             </div>
           </section>
+
+          {reviewEntries.length > 0 && (
+            <section>
+              <SectionHeader
+                eyebrow="Reviews"
+                title={`Reviews by ${partner.displayName.split(' ')[0]}`}
+                subtitle="What they wrote about the titles they watched."
+              />
+              <div className="space-y-3">
+                {reviewEntries.map(({ movieId, review }) => {
+                  const movie = engineCatalog[movieId];
+                  const rating = taste.rated[movieId];
+                  return (
+                    <article key={movieId} className="panel flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
+                      {movie ? (
+                        <Link to={`/movie/${movie.id}`} className="group flex min-w-0 flex-1 gap-4">
+                          <div className="w-[54px] shrink-0 self-start overflow-hidden rounded-lg border border-white/10 shadow-lg transition-transform group-hover:scale-[1.03]"><MoviePoster movie={movie} size="w342" /></div>
+                          <div className="min-w-0">
+                            <h3 className="font-display text-[1.2rem] font-medium leading-tight tracking-[-0.015em] text-cream group-hover:text-brand-soft">{movie.title}</h3>
+                            <p className="mt-1 text-[11.5px] font-semibold text-faint">{movie.year}{rating ? ` · ${rating} ★` : ''}{review.updatedAt ? ` · ${formatShortDate(review.updatedAt)}` : ''}</p>
+                            <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-cream/85">{review.text}</p>
+                          </div>
+                        </Link>
+                      ) : (
+                        <div className="min-w-0 flex-1">
+                          <div className="skeleton h-5 w-1/2" />
+                          <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-cream/85">{review.text}</p>
+                        </div>
+                      )}
+                      {rating ? <div className="shrink-0"><RatingStars value={rating} size={15} readOnly /></div> : null}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section>
             {favoriteMovies.length > 0 ? (

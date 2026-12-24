@@ -141,6 +141,7 @@ export function HistoryPage() {
                     const movie = engineCatalog[entry.movieId];
                     const mine = myRatingOf(entry);
                     const theirs = partnerRatingOf(entry);
+                    const myReview = profile?.taste.reviews?.[entry.movieId];
                     const key = `joint-${entry.movieId}`;
                     return (
                       <article key={`${entry.movieId}-${entry.watchedAt}`} className="panel flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-5">
@@ -151,6 +152,7 @@ export function HistoryPage() {
                               <h3 className="font-display line-clamp-1 text-[1.25rem] font-medium leading-tight tracking-[-0.015em] text-cream group-hover:text-brand-soft">{movie.title}</h3>
                               <p className="mt-1 text-[11.5px] font-semibold text-faint">{movie.year} · {formatRuntime(movie.runtime) || 'Feature'} · {movie.genres.slice(0, 2).join(' / ')}</p>
                               <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-muted"><CalendarDays size={11} className="text-brand" /> Watched {formatShortDate(entry.watchedAt)}{entry.sessionId ? ' · movie night pick' : ''}</p>
+                              {myReview && <p className="mt-2 line-clamp-2 border-l-2 border-brand/40 pl-2.5 text-[11.5px] italic leading-relaxed text-cream/75">{myReview.text}</p>}
                             </div>
                           </Link>
                         ) : (
@@ -239,8 +241,10 @@ export function HistoryPage() {
                 const picked = session.selectedMovieId || session.result?.movieId;
                 const movie = picked ? engineCatalog[picked] : null;
                 const isActive = session.status === 'swiping' || session.status === 'ready' || session.status === 'lobby';
+                const closedByPriority = Boolean(session.result?.closedByPriority);
+                const statusLabel = closedByPriority ? 'Closed by priority pick' : STATUS_LABELS[session.status];
                 const href = session.status === 'swiping' ? `/night/${session.id}/swipe` : session.status === 'ready' ? `/night/${session.id}/lobby` : `/night/${session.id}/reveal`;
-                const badgeTone = session.status === 'confirmed' ? 'badge-mint' : session.status === 'revealed' ? 'badge-brand' : session.status === 'needs_choice' ? 'badge-amber' : '';
+                const badgeTone = closedByPriority ? 'badge-amber' : session.status === 'confirmed' ? 'badge-mint' : session.status === 'revealed' ? 'badge-brand' : session.status === 'needs_choice' ? 'badge-amber' : '';
                 return (
                   <article key={session.id} className="panel flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-5">
                     {picked ? (
@@ -249,7 +253,7 @@ export function HistoryPage() {
                           <div className="w-[58px] shrink-0 overflow-hidden rounded-xl border border-white/10 shadow-lg transition-transform group-hover:scale-[1.03]"><MoviePoster movie={movie} size="w342" /></div>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className={`badge ${badgeTone} !px-2.5 !py-1 !text-[10px]`}>{STATUS_LABELS[session.status]}</span>
+                              <span className={`badge ${badgeTone} !px-2.5 !py-1 !text-[10px]`}>{statusLabel}</span>
                               {session.result?.confidence && <span className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10px] text-muted">Signal {percentage(session.result.confidence.overall)}</span>}
                             </div>
                             <h3 className="font-display mt-2 line-clamp-1 text-[1.25rem] font-medium leading-tight tracking-[-0.015em] text-cream group-hover:text-brand-soft">{movie.title}</h3>
@@ -260,7 +264,7 @@ export function HistoryPage() {
                         <div className="flex min-w-0 flex-1 items-center gap-4">
                           <div className="skeleton h-[87px] w-[58px] shrink-0 !rounded-xl" />
                           <div className="min-w-0 flex-1">
-                            <span className={`badge ${badgeTone} !px-2.5 !py-1 !text-[10px]`}>{STATUS_LABELS[session.status]}</span>
+                            <span className={`badge ${badgeTone} !px-2.5 !py-1 !text-[10px]`}>{statusLabel}</span>
                             <div className="skeleton mt-2.5 h-5 w-1/2" />
                             <p className="mt-1.5 text-[11.5px] text-faint">{MODE_LABELS[session.mode]} · {formatShortDate(session.updatedAt)}</p>
                           </div>
@@ -271,7 +275,7 @@ export function HistoryPage() {
                         <span className="flex h-[80px] w-[58px] shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.035] text-brand">{session.status === 'swiping' ? <Clock size={20} /> : <MapPin size={20} />}</span>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className={`badge ${badgeTone} !px-2.5 !py-1 !text-[10px]`}>{STATUS_LABELS[session.status]}</span>
+                            <span className={`badge ${badgeTone} !px-2.5 !py-1 !text-[10px]`}>{statusLabel}</span>
                             {session.result?.confidence && <span className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10px] text-muted">Signal {percentage(session.result.confidence.overall)}</span>}
                           </div>
                           <h3 className="font-display mt-2 line-clamp-1 text-[1.2rem] font-medium leading-tight tracking-[-0.015em] text-cream">{isActive ? 'Night still in progress' : 'No title chosen'}</h3>
@@ -289,7 +293,7 @@ export function HistoryPage() {
                         </button>
                       )}
                       <Link to={href} className="btn btn-secondary btn-sm">
-                        {session.status === 'swiping' ? 'Resume swiping' : session.status === 'ready' ? 'Open lobby' : session.status === 'confirmed' ? 'View pick' : session.status === 'revealed' ? 'View reveal' : isActive ? 'Open room' : 'See shortlist'}
+                        {session.status === 'swiping' ? 'Resume swiping' : session.status === 'ready' ? 'Open lobby' : session.status === 'confirmed' ? (closedByPriority ? 'View priority' : 'View pick') : session.status === 'revealed' ? 'View reveal' : isActive ? 'Open room' : 'See shortlist'}
                         {isActive ? <ChevronRight size={14} /> : <ArrowUpRight size={14} />}
                       </Link>
                     </div>
@@ -322,6 +326,7 @@ export function HistoryPage() {
               <div className="space-y-2.5">
                 {filteredRatings.map(({ movieId, rating, movie }) => {
                   const partnerRating = partner?.taste.rated[movieId];
+                  const myReview = profile?.taste.reviews?.[movieId];
                   const key = `rate-${movieId}`;
                   if (!movie) {
                     return failed.includes(movieId) ? (
@@ -337,6 +342,7 @@ export function HistoryPage() {
                         <div className="min-w-0">
                           <h3 className="font-display line-clamp-1 text-[1.15rem] font-medium leading-tight tracking-[-0.015em] text-cream group-hover:text-brand-soft">{movie.title}</h3>
                           <p className="mt-1 text-[11.5px] font-semibold text-faint">{movie.year} · {movie.genres.slice(0, 2).join(' / ')}{rating <= 2 && profile?.taste.dislikedMovies.includes(movieId) ? ' · excluded from picks' : ''}{rating >= 4 && profile?.taste.favoriteMovies.includes(movieId) ? ' · favorite' : ''}</p>
+                          {myReview && <p className="mt-2 line-clamp-2 border-l-2 border-brand/40 pl-2.5 text-[11.5px] italic leading-relaxed text-cream/75">{myReview.text}</p>}
                         </div>
                       </Link>
                       <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2">

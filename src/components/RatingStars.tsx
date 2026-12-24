@@ -45,14 +45,14 @@ export function RatingStars({ value, onChange, size = 20, allowClear = false, cl
 
   return (
     <div
-      className={`inline-flex items-center ${className}`}
+      className={`inline-flex items-center ${interactive ? 'rating-stars-interactive' : ''} ${className}`}
       role={interactive ? 'radiogroup' : 'img'}
       aria-label={interactive ? `Rating: ${displayValue} out of 5 stars. Use arrow keys to change.` : `${displayValue} out of 5 stars`}
     >
       {Array.from({ length: 5 }).map((_, i) => {
         const fill = Math.max(0, Math.min(1, value - i));
         return (
-          <span key={i} className="relative inline-block shrink-0" style={{ width: size, height: size }}>
+          <span key={i} className="rating-star relative inline-block shrink-0" style={{ width: size, height: size }}>
             <Star size={size} className="absolute inset-0 text-white/40" fill="currentColor" strokeWidth={0} aria-hidden="true" />
             <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
               <Star size={size} className="text-amber" fill="currentColor" strokeWidth={0} aria-hidden="true" />

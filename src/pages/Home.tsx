@@ -30,7 +30,7 @@ function sessionStatusLabel(s: MovieSession): string {
   if (s.status === 'ready') return 'Your pick is ready';
   if (s.status === 'needs_choice') return 'Shortlist ready';
   if (s.status === 'revealed') return 'Waiting for both to confirm';
-  return 'Confirmed';
+  return s.result?.closedByPriority ? 'Closed by priority pick' : 'Confirmed';
 }
 
 function sessionModeLabel(s: MovieSession): string {
@@ -269,7 +269,7 @@ export function HomePage() {
               {sharedMovies.slice(0, 5).map((m) => (
                 <div key={m.id} className="w-10 overflow-hidden rounded-lg border border-white/10"><MoviePoster movie={m} size="w342" /></div>
               ))}
-              <Link to="/watchlist?tab=shared" className="ml-auto inline-flex items-center gap-1 text-[12px] font-bold text-brand hover:underline">Open list <ArrowRight size={13} /></Link>
+              <Link to="/watchlist?tab=shared" className="ml-auto inline-flex min-h-9 items-center gap-1 px-1 text-[12px] font-bold text-brand hover:underline">Open list <ArrowRight size={13} /></Link>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3">
@@ -285,7 +285,7 @@ export function HomePage() {
           <MovieRow
             title={partner ? `More ideas for ${profile?.displayName?.split(' ')[0]} & ${partner.displayName.split(' ')[0]}` : 'More ideas for you'}
             subtitle="Ranked by both taste profiles, tonight’s fit and a little discovery."
-            action={<Link to="/discover" className="inline-flex items-center gap-1 text-[12px] font-bold text-muted transition-colors hover:text-cream">See all <ChevronRight size={15} /></Link>}
+            action={<Link to="/discover" className="inline-flex min-h-9 items-center gap-1 px-1 text-[12px] font-bold text-muted transition-colors hover:text-cream">See all <ChevronRight size={15} /></Link>}
           >
             {more.map(({ movie, score }, idx) => (
               <RowItem key={movie.id}>
@@ -301,12 +301,13 @@ export function HomePage() {
           <MovieRow
             title="Saved for a future night"
             subtitle={couple ? `Your shared watchlist with ${partner?.displayName || 'your partner'}.` : 'Your shared watchlist.'}
-            action={<Link to="/watchlist?tab=shared" className="inline-flex items-center gap-1 text-[12px] font-bold text-muted transition-colors hover:text-cream">Open watchlist <ChevronRight size={15} /></Link>}
+            action={<Link to="/watchlist?tab=shared" className="inline-flex min-h-9 items-center gap-1 px-1 text-[12px] font-bold text-muted transition-colors hover:text-cream">Open watchlist <ChevronRight size={15} /></Link>}
           >
             {sharedMovies.map((movie) => (
               <RowItem key={movie.id}>
                 <MovieCard
                   movie={movie}
+                  priority={prioritySet.has(movie.id)}
                   badge={prioritySet.has(movie.id) ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span> : undefined}
                 />
               </RowItem>

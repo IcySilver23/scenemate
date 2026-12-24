@@ -107,7 +107,7 @@ describe('Letterboxd file parsing', () => {
       'watched.csv': 'Date,Name,Year,Letterboxd URI\n2024-01-01,Inception,2010,https://x\n2024-01-02,Whiplash,2014,https://x\n',
       'watchlist.csv': 'Date,Name,Year,Letterboxd URI\n2024-03-01,Whiplash,2014,https://x\n2024-03-01,Dune,2021,https://x\n',
       'diary.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch\n2024-04-01,Arrival,2016,https://x,4,Yes\n',
-      'reviews.csv': 'Date,Name,Year,Letterboxd URI,Review\n2024-01-01,Inception,2010,https://x,Great\n2024-04-01,Arrival,2016,https://x,Good\n',
+      'reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Review,Watched Date\n2023-12-01,Inception,2010,https://x,4,Old take,2023-12-01\n2024-01-01,Inception,2010,https://x,4.5,Great,2024-01-02\n2024-04-01,Arrival,2016,https://x,5,Good,2024-04-03\n',
       'profile.csv': 'Username\nSomeone\n',
     });
     expect(parsed.films.map((f) => f.name).sort()).toEqual(['Arrival', 'Dune', 'Inception', 'Parasite', 'Whiplash']);
@@ -118,6 +118,11 @@ describe('Letterboxd file parsing', () => {
     expect(parsed.watchedKeys).toContain(keyOf('Whiplash', 2014));
     expect([...parsed.watchlistKeys].sort()).toEqual([keyOf('Dune', 2021), keyOf('Whiplash', 2014)].sort());
     expect(parsed.diary).toEqual([{ key: keyOf('Arrival', 2016), date: '2024-04-01', rating: 4, rewatch: true }]);
+    // Duplicate reviews for one film keep the newest one.
+    expect(parsed.reviews).toEqual([
+      { key: keyOf('Inception', 2010), date: '2024-01-02', text: 'Great' },
+      { key: keyOf('Arrival', 2016), date: '2024-04-03', text: 'Good' },
+    ]);
     expect(parsed.reviewCount).toBe(2);
   });
 
@@ -126,6 +131,7 @@ describe('Letterboxd file parsing', () => {
     expect(parsed.films).toHaveLength(1);
     expect(parsed.ratings).toEqual([]);
     expect(parsed.watchlistKeys).toEqual([]);
+    expect(parsed.reviews).toEqual([]);
     expect(parsed.reviewCount).toBe(0);
   });
 
@@ -252,6 +258,10 @@ describe('building the imported taste profile', () => {
     watchedKeys: [keyOf('Inception', 2010), keyOf('Arrival', 2016)],
     watchlistKeys: [keyOf('Arrival', 2016), keyOf('Dune', 2021)],
     diary: [{ key: keyOf('Arrival', 2016), date: '2024-04-01', rating: 5, rewatch: false }],
+    reviews: [
+      { key: keyOf('Inception', 2010), date: '2024-01-02', text: 'Great' },
+      { key: keyOf('Arrival', 2016), date: '2024-04-03', text: 'Good' },
+    ],
     reviewCount: 2,
   };
   const selected: Record<string, Movie> = {
@@ -264,6 +274,7 @@ describe('building the imported taste profile', () => {
   it('merges by default and never overwrites existing ratings without confirmation', () => {
     const current = taste({
       rated: { '1': 2, '9': 4 },
+      reviews: { '1': { text: 'My own take', createdAt: '2025-01-01T00:00:00.000Z', updatedAt: '2025-01-01T00:00:00.000Z' } },
       watched: ['1', '9'],
       watchlist: ['9'],
       favoriteMovies: ['9'],
@@ -285,11 +296,21 @@ describe('building the imported taste profile', () => {
     expect(summary.watchlistAdded).toBe(1);
     expect(summary.favoritesAdded).toBe(0);
     expect(summary.diarySaved).toBe(1);
+    expect(summary.reviewsStored).toBe(1);
+    expect(summary.reviewsKept).toBe(1);
+    expect(next.reviews?.['1'].text).toBe('My own take');
+    expect(next.reviews?.['4']).toEqual({
+      text: 'Good',
+      createdAt: '2024-04-03T12:00:00.000Z',
+      updatedAt: '2024-04-03T12:00:00.000Z',
+    });
     expect(next.letterboxd?.reviewCount).toBe(2);
     expect(next.letterboxd?.diary).toEqual([{ movieId: '4', date: '2024-04-01', rating: 5, rewatch: false }]);
     expect(next.favoriteGenres).toEqual(['Drama']);
     // The input taste is not changed.
     expect(current.rated).toEqual({ '1': 2, '9': 4 });
+    expect(current.reviews?.['1'].text).toBe('My own take');
+    expect(current.reviews?.['4']).toBeUndefined();
   });
 
   it('overwrites existing ratings when confirmed and suggests favorites from 4.5+ ratings', () => {
@@ -301,6 +322,10 @@ describe('building the imported taste profile', () => {
     expect(summary.ratingsApplied).toBe(2);
     expect(summary.ratingsKept).toBe(0);
     expect(summary.favoritesAdded).toBe(1);
+    expect(summary.reviewsStored).toBe(2);
+    expect(summary.reviewsKept).toBe(0);
+    expect(next.reviews?.['1'].text).toBe('Great');
+    expect(next.reviews?.['4'].text).toBe('Good');
   });
 
   it('replaces film data in replace mode but keeps profile preferences', () => {
@@ -310,6 +335,7 @@ describe('building the imported taste profile', () => {
       watchlist: ['9'],
       favoriteMovies: ['9'],
       dislikedMovies: ['8'],
+      reviews: { '9': { text: 'Old own review', createdAt: '2025-01-01T00:00:00.000Z', updatedAt: '2025-01-01T00:00:00.000Z' } },
       favoriteGenres: ['Comedy'],
       horrorTolerance: 3,
     });
@@ -320,6 +346,9 @@ describe('building the imported taste profile', () => {
     expect(next.watchlist).toEqual(['3']);
     expect(next.favoriteMovies).toEqual(['1']);
     expect(next.dislikedMovies).toEqual([]);
+    expect(next.reviews?.['9']).toBeUndefined();
+    expect(next.reviews?.['1'].text).toBe('Great');
+    expect(next.reviews?.['4'].text).toBe('Good');
     expect(next.favoriteGenres).toEqual(['Comedy']);
     expect(next.horrorTolerance).toBe(3);
     expect(summary.watchedAdded).toBe(3);
@@ -334,6 +363,8 @@ describe('building the imported taste profile', () => {
     expect(next.watchlist).toEqual([]);
     expect(summary.matchedFilms).toBe(1);
     expect(summary.filmsTotal).toBe(4);
+    expect(summary.reviewsStored).toBe(1);
+    expect(next.reviews?.['1'].text).toBe('Great');
   });
 });
 

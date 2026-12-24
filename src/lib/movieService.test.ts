@@ -102,7 +102,7 @@ describe('fetchLiveMovie backfill', () => {
       },
       videos: { results: [] },
       release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] },
-      'watch/providers': { results: { US: { link: 'https://www.themoviedb.org/movie/603/watch?locale=US', flatrate: [{ provider_id: 1899, provider_name: 'Max', logo_path: '/max.jpg' }] } } },
+      'watch/providers': { results: { US: { link: 'https://www.themoviedb.org/movie/603/watch?locale=US', flatrate: [{ provider_id: 1899, provider_name: 'Max', logo_path: '/max.jpg' }], ads: [{ provider_id: 337, provider_name: 'Tubi', logo_path: '/tubi.jpg' }] } } },
     };
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(details), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
@@ -114,6 +114,9 @@ describe('fetchLiveMovie backfill', () => {
     expect(movie.cast).toEqual(['Keanu Reeves', 'Laurence Fishburne']);
     expect(movie.contentRating).toBe('R');
     expect(movie.providers?.US?.[0]?.name).toBe('Max');
+    expect(movie.providers?.US?.[0]?.monetization).toEqual(['flatrate']);
+    expect(movie.providers?.US?.[1]?.name).toBe('Tubi');
+    expect(movie.providers?.US?.[1]?.monetization).toEqual(['ads']);
     expect(movie.providersUpdatedAt).toBeTruthy();
     expect(JSON.parse(storage.get(cacheKey)!).value.cast).toEqual(['Keanu Reeves', 'Laurence Fishburne']);
 

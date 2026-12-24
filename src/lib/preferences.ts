@@ -92,6 +92,36 @@ export function rateMovieInTaste(taste: TasteProfile, movieId: string, rating: n
   return next;
 }
 
+export const MAX_REVIEW_LENGTH = 5000;
+
+/** Adds or updates a review. Posting a review also marks the title as watched. */
+export function saveReviewInTaste(taste: TasteProfile, movieId: string, text: string, now = new Date().toISOString()): TasteProfile {
+  const clean = text.trim().slice(0, MAX_REVIEW_LENGTH);
+  if (!clean) return deleteReviewInTaste(taste, movieId);
+  const reviews = { ...(taste.reviews ?? {}) };
+  const existing = reviews[movieId];
+  reviews[movieId] = {
+    text: clean,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+  return {
+    ...taste,
+    reviews,
+    watched: taste.watched.includes(movieId) ? taste.watched : [...taste.watched, movieId],
+    inProgress: (taste.inProgress ?? []).filter((id) => id !== movieId),
+    watchlist: taste.watchlist.filter((id) => id !== movieId),
+  };
+}
+
+/** Removes a review without changing the rating or watched status. */
+export function deleteReviewInTaste(taste: TasteProfile, movieId: string): TasteProfile {
+  if (!taste.reviews?.[movieId]) return taste;
+  const reviews = { ...taste.reviews };
+  delete reviews[movieId];
+  return { ...taste, reviews };
+}
+
 export function toggleFavoriteInTaste(taste: TasteProfile, movieId: string): TasteProfile {
   const isFavorite = taste.favoriteMovies.includes(movieId);
   return {

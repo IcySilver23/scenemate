@@ -14,7 +14,7 @@ import { TrailerModal } from '../components/MovieBits';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Modal, Spinner } from '../components/Ui';
 import type { CandidateScore, Decision, MediaKind, Movie, MovieSession, ReasonScope, RejectReason } from '../types';
 import { REJECT_REASONS, featureLabel, kindLabel, mediaKindOf } from '../lib/constants';
-import { buildSessionResult, evaluateCompletion, participantIds, remainingForUser, type RankOutput, type RankParams } from '../lib/recommendation';
+import { REOPEN_EXTRA_SWIPES, buildSessionResult, evaluateCompletion, participantIds, remainingForUser, type RankOutput, type RankParams } from '../lib/recommendation';
 import { describeMood } from '../lib/moodParser';
 import { fetchTvmazeShow, getCachedTvmazeShow, getSeedItems, imageUrl, isTvmazeShowId, posterUrl } from '../lib/movieService';
 import { formatShortDate, formatTitleRuntime, percentage } from '../lib/format';
@@ -323,7 +323,13 @@ export function SwipePage() {
   const minSwipes = isSolo ? 8 : 10;
   const ids = session ? participantIds(session) : [];
   const totalCount = ids.reduce((sum, uid) => sum + (counts[uid] || 0), 0);
-  const progress = Math.min(1, totalCount / (minSwipes * Math.max(1, ids.length)));
+  const requiredPerUser = ids.map((uid) => {
+    if (!session || session.reopenedAtSwipes === undefined) return minSwipes;
+    const beforeReopen = session.swipes.slice(0, session.reopenedAtSwipes).filter((swipe) => swipe.userId === uid).length;
+    return Math.max(minSwipes, beforeReopen + REOPEN_EXTRA_SWIPES);
+  });
+  const totalRequired = requiredPerUser.reduce((sum, value) => sum + value, 0) || minSwipes;
+  const progress = Math.min(1, totalCount / totalRequired);
   const topScore = topCandidate ? output?.ranked.find((c) => c.movieId === topCandidate.movieId) : null;
   const infoCandidate = infoMovie && output ? output.ranked.find((c) => c.movieId === infoMovie.id) : null;
   const remainingForOther = session && output && otherId ? remainingForUser(output.ranked, session, otherId).length : 0;

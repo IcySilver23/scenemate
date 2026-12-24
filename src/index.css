@@ -188,7 +188,7 @@
 .btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: var(--color-cream); }
 .btn-danger { background: rgba(255, 107, 107, 0.12); color: #ffb1b1; border-color: rgba(255, 107, 107, 0.25); }
 .btn-danger:hover:not(:disabled) { background: rgba(255, 107, 107, 0.2); }
-.btn-sm { padding: 0.58rem 0.9rem; font-size: 0.78rem; }
+.btn-sm { padding: 0.58rem 0.9rem; font-size: 0.78rem; min-height: 2.25rem; }
 .btn-lg { padding: 1.02rem 1.75rem; font-size: 0.95rem; }
 .btn-icon { width: 2.75rem; height: 2.75rem; padding: 0; flex: none; }
 .btn-block { width: 100%; }
@@ -250,6 +250,10 @@ select.field { appearance: none; background-image: url("data:image/svg+xml,%3Csv
   color: #e3dcff;
 }
 .chip-sm { padding: 0.4rem 0.68rem; font-size: 0.72rem; }
+@media (max-width: 767px) {
+  .chip { min-height: 2.25rem; }
+  .chip-sm { min-height: 2rem; }
+}
 
 /* ---------- Surfaces ---------- */
 .panel {
@@ -313,6 +317,12 @@ select.field { appearance: none; background-image: url("data:image/svg+xml,%3Csv
 .media-scrim { background: linear-gradient(to top, rgba(6, 6, 9, 0.98) 0%, rgba(6, 6, 9, 0.78) 24%, rgba(6, 6, 9, 0.28) 58%, rgba(6, 6, 9, 0.05) 100%); }
 .media-scrim-soft { background: linear-gradient(to top, rgba(6, 6, 9, 0.9) 0%, rgba(6, 6, 9, 0.3) 48%, transparent 100%); }
 .media-scrim-left { background: linear-gradient(90deg, rgba(6, 6, 9, 0.96) 0%, rgba(6, 6, 9, 0.7) 38%, rgba(6, 6, 9, 0.12) 75%, transparent 100%); }
+
+/* Bigger star touch targets on phones so half stars are easier to tap. */
+@media (max-width: 767px) {
+  .rating-stars-interactive .rating-star { width: 2rem !important; height: 2rem !important; }
+  .rating-stars-interactive .rating-star svg { width: 2rem; height: 2rem; }
+}
 
 /* ---------- Swipe deck ---------- */
 .swipe-card {

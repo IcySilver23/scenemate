@@ -1,4 +1,5 @@
 import type { Movie } from '../types';
+import { addDemoFreeProvider } from './services';
 
 interface CatalogFile {
   generatedAt: string;
@@ -29,9 +30,10 @@ export async function loadSeedCatalog(): Promise<CatalogFile> {
       import('../data/shows.json'),
     ])
       .then(([movieMod, showMod]) => {
-        catalog = (movieMod.default ?? movieMod) as unknown as CatalogFile;
+        const movieFile = (movieMod.default ?? movieMod) as unknown as CatalogFile;
         const showFile = (showMod.default ?? showMod) as unknown as ShowCatalogFile;
-        shows = showFile.shows || [];
+        catalog = { ...movieFile, movies: (movieFile.movies || []).map((movie) => addDemoFreeProvider(movie, movie.id)) };
+        shows = (showFile.shows || []).map((movie) => addDemoFreeProvider(movie, movie.id));
         movieMap = null;
         return catalog;
       })

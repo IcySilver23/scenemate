@@ -90,6 +90,9 @@ describe('hard filters', () => {
     // Canal+ is not part of the representative US provider list.
     expect(passesHardFilters(withNetflix, { ...base, services: ['Canal+'] }, 'US')).toBe(false);
     expect(passesHardFilters(withNetflix, { ...base, services: [] }, 'US')).toBe(true);
+    const withFree = { ...withNetflix, providers: { US: [{ name: 'Tubi', monetization: ['free' as const] }] } };
+    expect(passesHardFilters(withFree, { ...base, services: ['Free'] }, 'US')).toBe(true);
+    expect(passesHardFilters(withFree, { ...base, services: ['Netflix'] }, 'US')).toBe(false);
   });
 
   it('enforces content comfort and rewatch settings', () => {
@@ -301,6 +304,38 @@ describe('intelligent completion', () => {
     expect(decision.result!.topPickId).toBe(decision.result!.movieId);
     expect(typeof decision.result!.fairnessPenalty).toBe('number');
     expect(decision.result!.reasons.length).toBeGreaterThan(0);
+  });
+
+  it('requires fresh swipes from both people before deciding again after Continue swiping', () => {
+    const session = makeSession({ filters: { ...defaultFilters(), allowRewatches: false, maxRuntime: 150 } });
+    const base = rank(session).output;
+    const picks = base.ranked.slice(0, 16);
+    const swipes: SwipeRecord[] = [];
+    picks.slice(0, 12).forEach((candidate, index) => {
+      const decision = index < 6 ? 'super' : 'like';
+      swipes.push({ movieId: candidate.movieId, userId: alex.id, decision, at: Date.now() - 3000 + index });
+      swipes.push({ movieId: candidate.movieId, userId: sam.id, decision, at: Date.now() - 2900 + index });
+    });
+    const reopened = makeSession({ swipes, reopenedAtSwipes: swipes.length, filters: { ...defaultFilters(), allowRewatches: false, maxRuntime: 150 } });
+    expect(evaluateCompletion(rank(reopened).params).status).toBeNull();
+
+    // One extra swipe each is not enough to bounce back to the same pick.
+    const firstExtra = picks[13];
+    const oneEach: SwipeRecord[] = [
+      ...swipes,
+      { movieId: firstExtra.movieId, userId: alex.id, decision: 'like', at: Date.now() - 2000 },
+      { movieId: firstExtra.movieId, userId: sam.id, decision: 'like', at: Date.now() - 1900 },
+    ];
+    const stillReopened = makeSession({ swipes: oneEach, reopenedAtSwipes: swipes.length, filters: { ...defaultFilters(), allowRewatches: false, maxRuntime: 150 } });
+    expect(evaluateCompletion(rank(stillReopened).params).status).toBeNull();
+
+    const enoughSwipes: SwipeRecord[] = [...swipes];
+    picks.slice(12, 16).forEach((candidate, index) => {
+      enoughSwipes.push({ movieId: candidate.movieId, userId: alex.id, decision: 'like', at: Date.now() - 1500 + index });
+      enoughSwipes.push({ movieId: candidate.movieId, userId: sam.id, decision: 'like', at: Date.now() - 1400 + index });
+    });
+    const readyAgain = makeSession({ swipes: enoughSwipes, reopenedAtSwipes: swipes.length, filters: { ...defaultFilters(), allowRewatches: false, maxRuntime: 150 } });
+    expect(evaluateCompletion(rank(readyAgain).params).status).toBe('ready');
   });
 
   it('allows an early finish when both partners explicitly like the same film', () => {

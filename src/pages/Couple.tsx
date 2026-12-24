@@ -308,7 +308,7 @@ export function CouplePage() {
           <MovieRow
             title="Bridges your tastes"
             subtitle="Titles that combine what each of you loves, instead of alternating between your lanes."
-            action={<Link to="/discover" className="inline-flex items-center gap-1 text-[12px] font-bold text-muted hover:text-cream">Discover more <ArrowRight size={14} /></Link>}
+            action={<Link to="/discover" className="inline-flex min-h-9 items-center gap-1 px-1 text-[12px] font-bold text-muted hover:text-cream">Discover more <ArrowRight size={14} /></Link>}
           >
             {bridgeMovies.map(({ movie }) => <RowItem key={movie.id}><MovieCard movie={movie} /></RowItem>)}
           </MovieRow>
@@ -393,6 +393,7 @@ export function CouplePage() {
                 <MovieCard
                   movie={m}
                   compact
+                  priority={prioritySet.has(m.id)}
                   badge={prioritySet.has(m.id) ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span> : undefined}
                 />
               </div>
@@ -406,7 +407,7 @@ export function CouplePage() {
           eyebrow="Night history"
           title="Your nights so far"
           subtitle="Completed sessions and the movie or show you chose."
-          action={<Link to="/history" className="inline-flex items-center gap-1 text-[12px] font-bold text-muted hover:text-cream">Full history <ArrowRight size={14} /></Link>}
+          action={<Link to="/history" className="inline-flex min-h-9 items-center gap-1 px-1 text-[12px] font-bold text-muted hover:text-cream">Full history <ArrowRight size={14} /></Link>}
         />
         {confirmedSessions.length === 0 ? (
           <div className="panel flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">

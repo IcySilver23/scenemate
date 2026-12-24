@@ -4,13 +4,14 @@ interface ServiceFilterBarProps {
   options: string[];
   selected: string[];
   loading?: boolean;
+  live?: boolean;
   onToggle: (name: string) => void;
   onClear: () => void;
   regionLabel: string;
 }
 
-/** "On my services" chips backed by the live TMDB region provider list. */
-export function ServiceFilterBar({ options, selected, loading = false, onToggle, onClear, regionLabel }: ServiceFilterBarProps) {
+/** "On my services" chips backed by the TMDB region provider list (or demo samples). */
+export function ServiceFilterBar({ options, selected, loading = false, live = true, onToggle, onClear, regionLabel }: ServiceFilterBarProps) {
   if (loading && options.length === 0) {
     return <p className="text-[11.5px] text-faint">Loading streaming services for {regionLabel}…</p>;
   }
@@ -27,7 +28,7 @@ export function ServiceFilterBar({ options, selected, loading = false, onToggle,
           <button type="button" onClick={onClear} className="text-[11px] font-semibold text-faint hover:text-cream">Clear</button>
         )}
       </div>
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+      <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto pr-1 pb-1">
         {options.map((name) => {
           const active = selected.includes(name);
           return (
@@ -45,8 +46,8 @@ export function ServiceFilterBar({ options, selected, loading = false, onToggle,
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-faint">
         {selected.length
-          ? `Only titles available on ${selected.join(' or ')} in ${regionLabel}. Uses live TMDB availability.`
-          : `Pick the services you have in ${regionLabel} to filter titles by live TMDB availability.`}
+          ? `Only titles available on ${selected.join(' or ')} in ${regionLabel}. ${live ? 'Uses live TMDB availability.' : 'Uses sample regional availability.'}`
+          : `Pick the services you have in ${regionLabel} to filter titles by ${live ? 'live TMDB' : 'sample regional'} availability.`}
       </p>
     </div>
   );

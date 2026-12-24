@@ -255,7 +255,7 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
                 <div className="panel-soft p-3"><dt className="text-faint">Favorites suggested</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.favoritesAdded}</dd></div>
                 <div className="panel-soft p-3"><dt className="text-faint">Watched added</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.watchedAdded}</dd></div>
                 <div className="panel-soft p-3"><dt className="text-faint">Watchlist added</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.watchlistAdded}</dd></div>
-                <div className="panel-soft p-3"><dt className="text-faint">Diary / reviews stored</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.diarySaved} / {applied.reviewsStored}</dd></div>
+                <div className="panel-soft p-3"><dt className="text-faint">Diary entries / reviews saved</dt><dd className="mt-1 text-lg font-bold text-cream">{applied.diarySaved} / {applied.reviewsStored}</dd></div>
               </dl>
               <p className="mt-3 text-[11.5px] leading-relaxed text-faint">
                 Matched {applied.matchedFilms} of {applied.filmsTotal} films. Unmatched or skipped films were ignored.
@@ -308,7 +308,7 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
                 {chosenCount > 0 ? ` (${chosenCount} picked)` : ''}, and{' '}
                 <strong className="text-cream/70">{unmatched.length}</strong> not found.
                 {failedFilms.length > 0 && <>{' '}Could not check <strong className="text-amber">{failedFilms.length}</strong>.</>}
-                {' '}Reviews read: {parsed.reviewCount}. Reviews and diary entries become history only; ratings come from ratings.csv.
+                {' '}Reviews read: {parsed.reviewCount}. Imported reviews appear on your profile and movie pages; ratings come from ratings.csv.
               </div>
 
               {failedFilms.length > 0 && (
@@ -403,9 +403,9 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[#ff5c8a]"
                 />
                 <span>
-                  Overwrite my existing SceneMate ratings with Letterboxd ratings.
+                  Overwrite my existing SceneMate ratings and reviews with Letterboxd ones.
                   <span className="block text-[11px] text-faint">
-                    {mode === 'replace' ? 'Replace mode starts with no ratings.' : 'Off keeps your current rating when the same film exists in both.'}
+                    {mode === 'replace' ? 'Replace mode starts with no ratings or reviews.' : 'Off keeps your current rating and review when the same film exists in both.'}
                   </span>
                 </span>
               </label>
@@ -419,7 +419,9 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
                   <strong className="text-cream">{preview.summary.favoritesAdded}</strong> favorite{preview.summary.favoritesAdded === 1 ? '' : 's'} suggested,{' '}
                   <strong className="text-cream">{preview.summary.watchedAdded}</strong> watched added,{' '}
                   <strong className="text-cream">{preview.summary.watchlistAdded}</strong> watchlist added,{' '}
-                  <strong className="text-cream">{preview.summary.diarySaved}</strong> diary entr{preview.summary.diarySaved === 1 ? 'y' : 'ies'} saved.
+                  <strong className="text-cream">{preview.summary.diarySaved}</strong> diary entr{preview.summary.diarySaved === 1 ? 'y' : 'ies'} saved, and{' '}
+                  <strong className="text-cream">{preview.summary.reviewsStored}</strong> review{preview.summary.reviewsStored === 1 ? '' : 's'} saved
+                  {preview.summary.reviewsKept > 0 ? ` (${preview.summary.reviewsKept} existing kept)` : ''}.
                 </p>
                 <p className="mt-1 text-[11px] text-faint">4.5–5 star ratings become favorites. Imported ratings feed recommendations immediately.</p>
               </div>
@@ -462,7 +464,7 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
               <div className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5 text-[11.5px] leading-relaxed text-muted">
                 <p className="font-bold text-cream">How to get the file</p>
                 <p className="mt-1">In Letterboxd, open <strong>Settings → Data → Export your data</strong>. Leave the downloaded ZIP as it is and upload it here.</p>
-                <p className="mt-1 text-faint">Ratings, watched films, watchlist, diary and reviews are read in your browser. Reviews and diary entries become history only; ratings come from ratings.csv. The file is never uploaded.</p>
+                <p className="mt-1 text-faint">Ratings, watched films, watchlist, diary and reviews are read in your browser. Imported reviews are added to your profile and movie pages. The file is never uploaded.</p>
               </div>
             </div>
           )}

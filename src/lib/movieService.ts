@@ -1,8 +1,9 @@
-import type { MediaKind, Movie, NightFilters, Provider } from '../types';
+import type { MediaKind, Movie, NightFilters, Provider, ProviderMonetization } from '../types';
 import { normalizeTitle } from './letterboxd';
 import { getSeedItems, getSeedMovies, getSeedShows } from './seedCatalog';
 import { mediaKindOf } from './constants';
 import { reportError } from './errorReporting';
+import { FREE_SERVICES_OPTION, canonicalServiceKey, demoFreeProvider, isFreeServiceName, providerMatchesService } from './services';
 
 export { getSeedMovieMap, getSeedItems, getSeedMovies, getSeedShows, isSeedCatalogLoaded, loadSeedCatalog, seedCatalogAttribution, seedShowAttribution } from './seedCatalog';
 
@@ -135,7 +136,10 @@ function tvmazeProviders(seed: number): Record<string, Provider[]> {
       const name = pool[(seed * 2 + offset) % pool.length];
       if (!picked.includes(name)) picked.push(name);
     }
-    providers[region] = picked.map((name) => ({ name }));
+    const providersForRegion: Provider[] = picked.map((name) => ({ name }));
+    const free = demoFreeProvider(region, `tvmaze-${seed}`);
+    if (free) providersForRegion.push(free);
+    providers[region] = providersForRegion;
   }
   return providers;
 }
@@ -383,8 +387,8 @@ export async function getTvmazeShowCandidates(filters: NightFilters, region: str
         } else if (languageCode !== language) continue;
       }
       if (filters.services.length) {
-        const available = (tvmazeProviders(row[0])[region] || []).map((provider) => provider.name);
-        if (!filters.services.some((service) => available.includes(service))) continue;
+        const available = tvmazeProviders(row[0])[region] || [];
+        if (!filters.services.some((service) => available.some((provider) => providerMatchesService(provider, service)))) continue;
       }
       if (filters.content === 'no_horror' && genres.includes('Horror')) continue;
       if (filters.content === 'family' && genres.some((genre) => ['Horror', 'Thriller', 'Crime', 'War'].includes(genre))) continue;
@@ -1004,22 +1008,25 @@ async function withStaleCache<T>(cacheKey: string, load: () => Promise<T>): Prom
   }
 }
 
-function normalizeProviderName(name: string): string {
-  return name.toLowerCase().replace(/amazon|plus|\+|channel|network|tv/g, '').replace(/[^a-z0-9]/g, '');
-}
-
 function providersFromWatch(data: any, region: string): Provider[] {
   const entry = data?.results?.[region] || data?.results?.US;
   if (!entry) return [];
-  const groups = [entry.flatrate, entry.free, entry.ads, entry.rent, entry.buy].filter(Boolean).flat() as any[];
-  const seen = new Set<number>();
-  const out: Provider[] = [];
-  for (const p of groups) {
-    if (!p || seen.has(p.provider_id)) continue;
-    seen.add(p.provider_id);
-    out.push({ name: p.provider_name, logoPath: p.logo_path });
+  const groups: [ProviderMonetization, any[]][] = [
+    ['flatrate', entry.flatrate], ['free', entry.free], ['ads', entry.ads], ['rent', entry.rent], ['buy', entry.buy],
+  ];
+  const byId = new Map<number, Provider>();
+  for (const [type, rows] of groups) {
+    for (const p of (rows || []) as any[]) {
+      if (!p) continue;
+      const existing = byId.get(p.provider_id);
+      if (existing) {
+        if (!existing.monetization?.includes(type)) existing.monetization = [...(existing.monetization || []), type];
+        continue;
+      }
+      byId.set(p.provider_id, { name: p.provider_name, logoPath: p.logo_path, monetization: [type] });
+    }
   }
-  return out.slice(0, 8);
+  return [...byId.values()];
 }
 
 function mapTvDetails(d: any, region: string): Movie {
@@ -1306,20 +1313,21 @@ export async function getBrowsePage(region: string, page = 1, kind: MediaKind = 
 export async function getDiscoverByServices(region: string, services: string[], genre: string, page = 1, kind: MediaKind = 'movie'): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
   const show = kind === 'show';
-  const cacheKey = `discover:${kind}:${region}:${services.map((s) => normalizeProviderName(s)).sort().join('|')}:${genre}:${safePage}`;
+  const cacheKey = `discover:${kind}:${region}:${services.map((s) => canonicalServiceKey(s)).sort().join('|')}:${genre}:${safePage}`;
   return withStaleCache(cacheKey, async () => {
     const providers = await getRegionProviderList(region, kind);
     const ids = providers
-      .filter((p) => services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
+      .filter((p) => services.some((name) => (name === FREE_SERVICES_OPTION ? isFreeServiceName(p.provider_name) : providerMatchesService({ name: p.provider_name }, name))))
       .map((p) => p.provider_id);
     if (!ids.length) return { movies: [], page: safePage, totalPages: 1 };
+    const freeOnly = services.every((name) => name === FREE_SERVICES_OPTION);
     const params: Record<string, string | number | undefined> = {
       include_adult: 'false',
       page: safePage,
       region,
       watch_region: region,
       with_watch_providers: ids.join('|'),
-      with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
+      with_watch_monetization_types: freeOnly ? 'free|ads' : 'flatrate|free|ads|rent|buy',
       sort_by: 'popularity.desc',
       'vote_count.gte': 20,
     };
@@ -1547,11 +1555,12 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
     try {
       const providers = await getRegionProviderList(region, kind);
       const selected = providers
-        .filter((p) => filters.services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
+        .filter((p) => filters.services.some((name) => (name === FREE_SERVICES_OPTION ? isFreeServiceName(p.provider_name) : providerMatchesService({ name: p.provider_name }, name))))
         .map((p) => p.provider_id);
       if (selected.length) {
         baseParams.with_watch_providers = selected.join('|');
-        baseParams.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
+        const freeOnly = filters.services.every((name) => name === FREE_SERVICES_OPTION);
+        baseParams.with_watch_monetization_types = freeOnly ? 'free|ads' : 'flatrate|free|ads|rent|buy';
       }
     } catch {
       // The engine will apply provider names once details are hydrated.

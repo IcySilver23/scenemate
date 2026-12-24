@@ -9,7 +9,8 @@ import { useResolveMovies } from '../hooks/useResolveMovies';
 import { useMyServices } from '../hooks/useMyServices';
 import type { MediaKind } from '../types';
 import { mediaKindOf, REGIONS } from '../lib/constants';
-import { priorityFirst } from '../lib/watchlist';
+import { priorityFirst, sortPriorityFirst } from '../lib/watchlist';
+import { movieMatchesServices } from '../lib/services';
 
 type Tab = 'mine' | 'shared';
 type WatchlistSort = 'added' | 'runtime' | 'release';
@@ -68,12 +69,9 @@ export function WatchlistPage() {
       });
     }
     if (serviceFilterActive) {
-      const wanted = new Set(myServices.selected.map((s) => s.toLowerCase()));
       list = list.filter((id) => {
         const movie = engineCatalog[id];
-        if (!movie) return false;
-        const names = (movie.providers?.[region] || movie.providers?.US || []).map((p) => p.name.toLowerCase());
-        return names.some((name) => wanted.has(name));
+        return Boolean(movie && movieMatchesServices(movie, region, myServices.selected));
       });
     }
     if (sort !== 'added') {
@@ -87,10 +85,10 @@ export function WatchlistPage() {
       list.sort((a, b) => key(b) - key(a));
     }
     if (prioritySet.size > 0) {
-      list.sort((a, b) => Number(prioritySet.has(b)) - Number(prioritySet.has(a)));
+      list = sortPriorityFirst(list, couple?.priorityWatchlist, (id) => id);
     }
     return list;
-  }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort, prioritySet]);
+  }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort, prioritySet, couple?.priorityWatchlist]);
 
   async function remove(movieId: string, shared: boolean) {
     if (busyId) return;
@@ -163,16 +161,15 @@ export function WatchlistPage() {
 
       {ids.length > 0 && (
         <div className="mt-5 space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
-          {movieSource === 'live' && (
-            <ServiceFilterBar
-              options={myServices.options}
-              selected={myServices.selected}
-              loading={myServices.loading}
-              onToggle={myServices.toggle}
-              onClear={myServices.clear}
-              regionLabel={regionLabel}
-            />
-          )}
+          <ServiceFilterBar
+            options={myServices.options}
+            selected={myServices.selected}
+            loading={myServices.loading}
+            live={movieSource === 'live'}
+            onToggle={myServices.toggle}
+            onClear={myServices.clear}
+            regionLabel={regionLabel}
+          />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by kind">
               <button type="button" onClick={() => setKindFilter('all')} className={`chip chip-sm ${kindFilter === 'all' ? 'chip-active' : ''}`} aria-pressed={kindFilter === 'all'}>All titles</button>
@@ -294,6 +291,7 @@ export function WatchlistPage() {
                   <div key={movie.id} className="min-w-0">
                     <MovieCard
                       movie={movie}
+                      priority={isPriority}
                       badge={isPriority
                         ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span>
                         : myRating && myRating >= 4 ? <span className="badge badge-brand !px-2 !py-1 !text-[10px]"><Heart size={10} fill="currentColor" /> Loved</span> : undefined}
@@ -303,7 +301,7 @@ export function WatchlistPage() {
                         type="button"
                         onClick={() => void remove(movie.id, tab === 'shared')}
                         disabled={busyId !== null}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-faint transition-colors hover:text-red-300 disabled:opacity-50"
+                        className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-faint transition-colors hover:text-red-300 disabled:opacity-50"
                         aria-label={`Remove ${movie.title} from ${tab === 'shared' ? 'shared' : 'your'} watchlist`}
                       >
                         <Trash2 size={11} /> Remove
@@ -313,7 +311,7 @@ export function WatchlistPage() {
                           type="button"
                           onClick={() => void moveToShared(movie.id)}
                           disabled={busyId !== null}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-plum transition-colors hover:text-plum/80 disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-plum transition-colors hover:text-plum/80 disabled:opacity-50"
                         >
                           <Heart size={11} /> Share for both
                         </button>
@@ -323,7 +321,7 @@ export function WatchlistPage() {
                           type="button"
                           onClick={() => void moveToMine(movie.id)}
                           disabled={busyId !== null}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-faint transition-colors hover:text-cream disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-faint transition-colors hover:text-cream disabled:opacity-50"
                         >
                           <Bookmark size={11} /> Keep for me
                         </button>

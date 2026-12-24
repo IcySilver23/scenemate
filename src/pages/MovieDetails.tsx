@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, Ban, Bookmark, Check, Clock, ExternalLink, Eye, Film, Heart, Play, Share2, Sparkles, Star, Users,
+  ArrowLeft, Ban, Bookmark, Check, Clock, ExternalLink, Eye, Film, Heart, MessageSquare, Pencil, Play, Share2, Sparkles, Star, Trash2, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Backdrop, MoviePoster } from '../components/MoviePoster';
@@ -17,13 +17,14 @@ import { cosine, getMovieFeatures } from '../lib/features';
 import { buildUserModel, fitUser } from '../lib/recommendation';
 import { appUrl, formatLongDate, formatRuntime, formatShortDate, formatTitleRuntime, percentage, safeWatchUrl } from '../lib/format';
 import { LANGUAGE_LABELS, kindLabel, mediaKindOf } from '../lib/constants';
+import { MAX_REVIEW_LENGTH } from '../lib/preferences';
 
 export function MovieDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const {
     profile, partner, couple, engineCatalog, movieSource, region, rememberMovie,
-    toggleWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress, rateMovie, notify,
+    toggleWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress, rateMovie, saveReview, deleteReview, notify,
   } = useApp();
   const [movie, setMovie] = useState<Movie | null>(() => (id ? engineCatalog[id] || null : null));
   const [loading, setLoading] = useState(!movie);
@@ -32,6 +33,10 @@ export function MovieDetailsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [editingReview, setEditingReview] = useState(false);
+  const [reviewDraft, setReviewDraft] = useState('');
+  const [reviewBusy, setReviewBusy] = useState<'' | 'save' | 'delete'>('');
+  const [reviewError, setReviewError] = useState('');
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -77,6 +82,9 @@ export function MovieDetailsPage() {
 
   useEffect(() => {
     setMovie(id ? engineCatalog[id] || null : null);
+    setEditingReview(false);
+    setReviewDraft('');
+    setReviewError('');
     setLoading(true);
     void load();
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -131,6 +139,8 @@ export function MovieDetailsPage() {
   const isInProgress = Boolean((profile?.taste.inProgress ?? []).includes(movie.id));
   const myRating = profile?.taste.rated[movie.id] || 0;
   const partnerRating = partner?.taste.rated[movie.id];
+  const myReview = profile?.taste.reviews?.[movie.id];
+  const partnerReview = partner?.taste.reviews?.[movie.id];
   const providers = movie.providers?.[region] || movie.providers?.US || [];
   const watchUrl = safeWatchUrl(movie);
   const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -162,6 +172,36 @@ export function MovieDetailsPage() {
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not save your rating.');
     } finally { setRatingBusy(false); }
+  }
+
+  async function handleSaveReview(event: FormEvent) {
+    event.preventDefault();
+    if (!movie || reviewBusy) return;
+    const text = reviewDraft.trim();
+    if (!text) { setReviewError('Write something before you post your review.'); return; }
+    setReviewBusy('save');
+    setReviewError('');
+    try {
+      await saveReview(movie.id, text);
+      setEditingReview(false);
+      notify(myReview ? 'Review updated.' : 'Review posted.', 'success');
+    } catch (e) {
+      setReviewError(e instanceof Error ? e.message : 'Could not save your review.');
+    } finally { setReviewBusy(''); }
+  }
+
+  async function handleDeleteReview() {
+    if (!movie || reviewBusy) return;
+    setReviewBusy('delete');
+    setReviewError('');
+    try {
+      await deleteReview(movie.id);
+      setReviewDraft('');
+      setEditingReview(false);
+      notify('Review deleted.', 'success');
+    } catch (e) {
+      setReviewError(e instanceof Error ? e.message : 'Could not delete your review.');
+    } finally { setReviewBusy(''); }
   }
 
   async function shareMovie() {
@@ -210,7 +250,7 @@ export function MovieDetailsPage() {
                 {movie.audienceScore ? <span className="inline-flex items-center gap-1 text-cream/70"><Users size={13} /> IMDb {movie.audienceScore.toFixed(1)}</span> : null}
               </div>
               <div className="mt-3.5 flex flex-wrap gap-2">
-                {movie.genres.map((g) => <Link key={g} to={isShow ? '/discover?kind=show' : '/discover'} className="rounded-full border border-white/15 bg-black/30 px-3 py-1.5 text-[11.5px] font-bold text-cream/85 backdrop-blur-sm transition-colors hover:border-brand/40 hover:text-cream">{g}</Link>)}
+                {movie.genres.map((g) => <Link key={g} to={isShow ? '/discover?kind=show' : '/discover'} className="inline-flex min-h-8 items-center rounded-full border border-white/15 bg-black/30 px-3 py-1.5 text-[11.5px] font-bold text-cream/85 backdrop-blur-sm transition-colors hover:border-brand/40 hover:text-cream">{g}</Link>)}
               </div>
               <p className="mt-5 max-w-[680px] text-[0.95rem] leading-relaxed text-cream/82">{movie.overview}</p>
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
@@ -307,6 +347,86 @@ export function MovieDetailsPage() {
                   )}
                 </div>
               </div>
+            </section>
+
+            {/* Reviews */}
+            <section className="panel p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="eyebrow mb-1.5">Reviews</p>
+                  <h2 className="font-display text-[1.6rem] font-medium leading-tight tracking-[-0.02em] text-cream">What did you think?</h2>
+                  <p className="mt-1.5 max-w-[540px] text-[12.5px] leading-relaxed text-muted">Write a review of {movie.title}. Posting also marks it as watched. Your partner can read it on your profile and on this page.</p>
+                </div>
+                {myReview && !editingReview && (
+                  <button
+                    type="button"
+                    onClick={() => { setReviewDraft(myReview.text); setReviewError(''); setEditingReview(true); }}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    <Pencil size={13} /> Edit review
+                  </button>
+                )}
+              </div>
+              {reviewError && <div className="mt-4"><ErrorBanner message={reviewError} /></div>}
+
+              {myReview && !editingReview ? (
+                <article className="mt-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      {myRating > 0 && <RatingStars value={myRating} size={16} readOnly />}
+                      <span className="text-[11px] font-semibold text-faint">Reviewed {formatShortDate(myReview.updatedAt)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteReview()}
+                      disabled={reviewBusy !== ''}
+                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-red-300 transition-colors hover:bg-danger/10 hover:text-red-200 disabled:opacity-60"
+                    >
+                      {reviewBusy === 'delete' ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 size={12} />} Delete review
+                    </button>
+                  </div>
+                  <p className="mt-3 whitespace-pre-line text-[13.5px] leading-relaxed text-cream/90">{myReview.text}</p>
+                </article>
+              ) : (
+                <form onSubmit={handleSaveReview} className="mt-4">
+                  <label htmlFor="movie-review" className="sr-only">Your review</label>
+                  <textarea
+                    id="movie-review"
+                    className="field min-h-[132px] resize-y leading-relaxed"
+                    value={reviewDraft}
+                    onChange={(e) => setReviewDraft(e.target.value)}
+                    maxLength={MAX_REVIEW_LENGTH}
+                    placeholder="Share your thoughts. What worked, what did not, and who should watch it?"
+                  />
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-faint">{reviewDraft.length} / {MAX_REVIEW_LENGTH}</span>
+                    <div className="flex items-center gap-2">
+                      {myReview && (
+                        <button type="button" onClick={() => { setEditingReview(false); setReviewDraft(''); setReviewError(''); }} disabled={reviewBusy !== ''} className="btn btn-ghost btn-sm">Cancel</button>
+                      )}
+                      <button type="submit" disabled={reviewBusy !== '' || !reviewDraft.trim()} className="btn btn-primary btn-sm">
+                        {reviewBusy === 'save' ? <Spinner className="h-3.5 w-3.5" /> : <MessageSquare size={13} />} {myReview ? 'Update review' : 'Post review'}
+                      </button>
+                    </div>
+                  </div>
+                  {!isWatched && <p className="mt-2 text-[11px] leading-relaxed text-faint">Posting a review will also mark this {noun} as watched.</p>}
+                </form>
+              )}
+
+              {partner && (
+                <div className="mt-5 border-t border-white/[0.07] pt-4">
+                  <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">{partner.displayName.split(' ')[0]}’s review</p>
+                  {partnerReview ? (
+                    <div className="mt-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {partnerRating ? <RatingStars value={partnerRating} size={15} readOnly /> : null}
+                        <span className="text-[11px] font-semibold text-faint">{formatShortDate(partnerReview.updatedAt)}</span>
+                      </div>
+                      <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-cream/85">{partnerReview.text}</p>
+                    </div>
+                  ) : <p className="mt-1.5 text-[12px] text-faint">No review yet.</p>}
+                </div>
+              )}
             </section>
 
             {/* Cast & crew */}

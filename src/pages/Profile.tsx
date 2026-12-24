@@ -103,7 +103,16 @@ export function ProfilePage() {
     () => Object.entries(taste.rated).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id]) => id),
     [taste.rated],
   );
-  const resolveIds = useMemo(() => [...new Set([...favoriteIds, ...inProgressIds, ...dislikedIds, ...recentRatedIds])], [favoriteIds, inProgressIds, dislikedIds, recentRatedIds]);
+  const reviewEntries = useMemo(
+    () => Object.entries(taste.reviews ?? {})
+      .map(([movieId, review]) => ({ movieId, review }))
+      .sort((a, b) => new Date(b.review.updatedAt).getTime() - new Date(a.review.updatedAt).getTime()),
+    [taste.reviews],
+  );
+  const resolveIds = useMemo(
+    () => [...new Set([...favoriteIds, ...inProgressIds, ...dislikedIds, ...recentRatedIds, ...reviewEntries.map((entry) => entry.movieId)])],
+    [favoriteIds, inProgressIds, dislikedIds, recentRatedIds, reviewEntries],
+  );
   const { engineCatalog, busy: resolving, failed, retry } = useResolveMovies(resolveIds);
 
   const ratedEntries = Object.entries(taste.rated);
@@ -424,9 +433,9 @@ export function ProfilePage() {
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <span className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10.5px] text-cream/75">Region: {REGIONS.find((r) => r.code === region)?.label || region}</span>
                 {partner && couple ? (
-                  <Link to="/couple/partner" className="badge badge-mint !px-2.5 !py-1 !text-[10.5px] transition-opacity hover:opacity-85"><Heart size={10} fill="currentColor" /> {partner.displayName}</Link>
+                  <Link to="/couple/partner" className="badge badge-mint min-h-8 !px-3 !py-1 !text-[10.5px] transition-opacity hover:opacity-85"><Heart size={10} fill="currentColor" /> {partner.displayName}</Link>
                 ) : (
-                  <Link to="/couple" className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10.5px] text-cream/70 transition-colors hover:text-cream"><Users size={10} /> Connect a partner</Link>
+                  <Link to="/couple" className="badge min-h-8 !bg-white/[0.06] !px-3 !py-1 !text-[10.5px] text-cream/70 transition-colors hover:text-cream"><Users size={10} /> Connect a partner</Link>
                 )}
                 <span className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10.5px] text-faint">{movieSource === 'live' ? 'Live TMDB' : 'Demo catalog'}</span>
               </div>
@@ -523,6 +532,43 @@ export function ProfilePage() {
               onRestore={async (previous) => { await saveTaste(previous); }}
             />
           </section>
+
+          {/* Reviews */}
+          {reviewEntries.length > 0 && (
+            <section>
+              <SectionHeader
+                eyebrow="Reviews"
+                title="Your reviews"
+                subtitle="Reviews you wrote. Your partner can see them on your profile and on each title page."
+              />
+              <div className="space-y-3">
+                {reviewEntries.map(({ movieId, review }) => {
+                  const movie = engineCatalog[movieId];
+                  const rating = taste.rated[movieId];
+                  return (
+                    <article key={movieId} className="panel flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
+                      {movie ? (
+                        <Link to={`/movie/${movie.id}`} className="group flex min-w-0 flex-1 gap-4">
+                          <div className="w-[54px] shrink-0 self-start overflow-hidden rounded-lg border border-white/10 shadow-lg transition-transform group-hover:scale-[1.03]"><MoviePoster movie={movie} size="w342" /></div>
+                          <div className="min-w-0">
+                            <h3 className="font-display text-[1.2rem] font-medium leading-tight tracking-[-0.015em] text-cream group-hover:text-brand-soft">{movie.title}</h3>
+                            <p className="mt-1 text-[11.5px] font-semibold text-faint">{movie.year}{rating ? ` · ${rating} ★` : ''}{review.updatedAt ? ` · ${formatShortDate(review.updatedAt)}` : ''}</p>
+                            <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-cream/85">{review.text}</p>
+                          </div>
+                        </Link>
+                      ) : (
+                        <div className="min-w-0 flex-1">
+                          <div className="skeleton h-5 w-1/2" />
+                          <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-cream/85">{review.text}</p>
+                        </div>
+                      )}
+                      {rating ? <div className="shrink-0"><RatingStars value={rating} size={15} readOnly /></div> : null}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Favorites */}
           <section>

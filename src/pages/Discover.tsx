@@ -11,6 +11,7 @@ import { defaultFilters, GENRES, MEDIA_KIND_OPTIONS, REGIONS, kindLabel, mediaKi
 import { rankMovies } from '../lib/recommendation';
 import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, searchMoviesPage } from '../lib/movieService';
 import { useMyServices } from '../hooks/useMyServices';
+import { movieMatchesServices } from '../lib/services';
 import { formatRuntime, percentage } from '../lib/format';
 
 const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Documentary', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
@@ -267,7 +268,8 @@ export function DiscoverPage() {
   }, [movieSource, region, kind, genre]);
 
   useEffect(() => {
-    if (movieSource !== 'live' || !serviceKey) {
+    if (movieSource !== 'live') return;
+    if (!serviceKey) {
       restoredServiceRef.current = null;
       setFilteredCatalog(null);
       setFilteredError('');
@@ -304,6 +306,25 @@ export function DiscoverPage() {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movieSource, region, genre, serviceKey, kind]);
+
+  useEffect(() => {
+    if (movieSource !== 'demo') return;
+    if (!serviceKey) {
+      restoredServiceRef.current = null;
+      setFilteredCatalog(null);
+      setFilteredError('');
+      setFilteredLoading(false);
+      return;
+    }
+    const services = serviceKey.split('|').filter(Boolean);
+    const source = catalog.length ? catalog : Object.values(engineCatalog).filter((m) => mediaKindOf(m) === kind);
+    setFilteredCatalog(source.filter((movie) => movieMatchesServices(movie, region, services)));
+    setFilteredPage(1);
+    setFilteredTotalPages(1);
+    setFilteredError('');
+    setFilteredLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movieSource, region, kind, serviceKey, catalog]);
 
   async function loadMoreFiltered() {
     const services = myServices.selected;
@@ -629,18 +650,17 @@ export function DiscoverPage() {
           )}
 
           {/* On my services */}
-          {movieSource === 'live' && (
-            <section className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
-              <ServiceFilterBar
-                options={myServices.options}
-                selected={myServices.selected}
-                loading={myServices.loading}
-                onToggle={myServices.toggle}
-                onClear={myServices.clear}
-                regionLabel={regionLabel}
-              />
-            </section>
-          )}
+          <section className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
+            <ServiceFilterBar
+              options={myServices.options}
+              selected={myServices.selected}
+              loading={myServices.loading}
+              live={movieSource === 'live'}
+              onToggle={myServices.toggle}
+              onClear={myServices.clear}
+              regionLabel={regionLabel}
+            />
+          </section>
 
           {/* Genre chips */}
           <section>
