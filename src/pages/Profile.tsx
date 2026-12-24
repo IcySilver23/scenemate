@@ -624,13 +624,22 @@ export function ProfilePage() {
             ) : (
               <>
                 <div className="mt-4 space-y-2">
-                  {distribution.map(({ stars, count }) => (
-                    <div key={stars} className="flex items-center gap-2.5 text-[11px]">
-                      <span className="flex w-8 shrink-0 items-center gap-1 font-semibold text-cream/70">{stars} <Star size={10} className="text-amber" fill="currentColor" /></span>
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full rounded-full bg-gradient-to-r from-brand to-plum" style={{ width: `${(count / maxDist) * 100}%` }} /></div>
-                      <span className="w-4 shrink-0 text-right text-faint">{count}</span>
-                    </div>
-                  ))}
+                  {distribution.map(({ stars, count }) => {
+                    const row = (
+                      <>
+                        <span className="flex w-8 shrink-0 items-center gap-1 font-semibold text-cream/70">{stars} <Star size={10} className="text-amber" fill="currentColor" /></span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full rounded-full bg-gradient-to-r from-brand to-plum" style={{ width: `${(count / maxDist) * 100}%` }} /></div>
+                        <span className="w-4 shrink-0 text-right text-faint">{count}</span>
+                      </>
+                    );
+                    return count > 0 ? (
+                      <Link key={stars} to={`/ratings/${stars}`} title={`See all your ${stars}-star ratings`} className="-mx-1 flex items-center gap-2.5 rounded-lg px-1 py-0.5 text-[11px] transition-colors hover:bg-white/[0.05]">
+                        {row}
+                      </Link>
+                    ) : (
+                      <div key={stars} className="-mx-1 flex items-center gap-2.5 px-1 py-0.5 text-[11px] opacity-55">{row}</div>
+                    );
+                  })}
                 </div>
                 {topRated.length > 0 && (
                   <div className="mt-5 border-t border-white/[0.07] pt-4">
