@@ -1297,18 +1297,90 @@ export async function refreshMovieProviders(movie: Movie, region: string, force 
   return updated;
 }
 
+export type BrowseSort = 'popular' | 'rating' | 'newest' | 'oldest';
+export type BrowseRuntime = 'short' | 'medium' | 'long';
+
+export interface BrowseOptions {
+  sort?: BrowseSort;
+  minRating?: number;
+  /** Decade filter such as '2020s', '2010s', '2000s' or 'older'. */
+  decade?: string;
+  runtime?: BrowseRuntime;
+  genre?: string;
+}
+
+function hasBrowseOptions(options: BrowseOptions | undefined): options is BrowseOptions {
+  if (!options) return false;
+  return Boolean(options.minRating || options.decade || options.runtime || options.genre || (options.sort && options.sort !== 'popular'));
+}
+
+function applyBrowseOptions(params: Record<string, string | number | undefined>, show: boolean, options: BrowseOptions): void {
+  const dateField = show ? 'first_air_date' : 'primary_release_date';
+  const sort = options.sort || 'popular';
+  params.sort_by = sort === 'rating'
+    ? 'vote_average.desc'
+    : sort === 'newest'
+      ? `${dateField}.desc`
+      : sort === 'oldest'
+        ? `${dateField}.asc`
+        : 'popularity.desc';
+  if (options.minRating) params['vote_average.gte'] = options.minRating;
+  if (sort === 'rating') params['vote_count.gte'] = Math.max(Number(params['vote_count.gte']) || 0, 200);
+  else if (options.minRating && !params['vote_count.gte']) params['vote_count.gte'] = 20;
+  if (options.decade) {
+    if (options.decade === 'older') params[`${dateField}.lte`] = '1999-12-31';
+    else {
+      const start = Number(options.decade.slice(0, 4));
+      if (Number.isFinite(start) && start > 1900) {
+        params[`${dateField}.gte`] = `${start}-01-01`;
+        params[`${dateField}.lte`] = `${start + 9}-12-31`;
+      }
+    }
+  }
+  if (options.runtime && !show) {
+    if (options.runtime === 'short') params['with_runtime.lte'] = 95;
+    else if (options.runtime === 'medium') { params['with_runtime.gte'] = 96; params['with_runtime.lte'] = 130; }
+    else { params['with_runtime.gte'] = 131; }
+  }
+  const genreId = show ? TV_GENRE_ID_BY_NAME[options.genre || ''] : GENRE_ID_BY_NAME[options.genre || ''];
+  if (genreId) params.with_genres = genreId;
+}
+
 export async function getBrowseCatalog(mode: MovieSourceMode, region: string, kind: MediaKind = 'movie'): Promise<Movie[]> {
   if (mode === 'demo') return kind === 'show' ? getSeedShows() : getSeedMovies();
   const first = await getBrowsePage(region, 1, kind);
   return first.movies;
 }
 
-/** One page of live browse lists (popular, top rated, now playing / on the air) with duplicates removed. */
-export async function getBrowsePage(region: string, page = 1, kind: MediaKind = 'movie'): Promise<BrowsePage> {
+/** One page of live browse lists (popular, top rated, now playing / on the air) with duplicates removed. With options it uses TMDB discover for the chosen sort and filters. */
+export async function getBrowsePage(region: string, page = 1, kind: MediaKind = 'movie', options?: BrowseOptions): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
   const show = kind === 'show';
-  const cacheKey = `browse:${kind}:${region}:${safePage}`;
+  const optionKey = hasBrowseOptions(options) ? JSON.stringify(options) : 'default';
+  const cacheKey = `browse:${kind}:${region}:${safePage}:${optionKey}`;
   return withStaleCache(cacheKey, async () => {
+    if (hasBrowseOptions(options)) {
+      const params: Record<string, string | number | undefined> = {
+        include_adult: 'false',
+        page: safePage,
+        region,
+      };
+      applyBrowseOptions(params, show, options);
+      const data = await tmdb<any>(show ? 'discover/tv' : 'discover/movie', params);
+      const seen = new Set<string>();
+      const movies: Movie[] = [];
+      for (const row of (data.results || []) as any[]) {
+        const m = mapSummary(row, kind);
+        if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); movies.push(m); }
+      }
+      const out: BrowsePage = {
+        movies,
+        page: safePage,
+        totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
+      };
+      writeCache(cacheKey, out, 1000 * 60 * 60 * 6);
+      return out;
+    }
     const [popular, top, nowPlaying] = await Promise.all([
       tmdb<any>(show ? 'tv/popular' : 'movie/popular', { page: safePage, region }),
       tmdb<any>(show ? 'tv/top_rated' : 'movie/top_rated', { page: safePage, region }),
@@ -1330,11 +1402,12 @@ export async function getBrowsePage(region: string, page = 1, kind: MediaKind = 
   });
 }
 
-/** Live TMDB discover results limited to the chosen streaming services (and optional genre) in a region. */
-export async function getDiscoverByServices(region: string, services: string[], genre: string, page = 1, kind: MediaKind = 'movie'): Promise<BrowsePage> {
+/** Live TMDB discover results limited to the chosen streaming services (and optional genre and filters) in a region. */
+export async function getDiscoverByServices(region: string, services: string[], genre: string, page = 1, kind: MediaKind = 'movie', options?: BrowseOptions): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
   const show = kind === 'show';
-  const cacheKey = `discover:${kind}:${region}:${services.map((s) => canonicalServiceKey(s)).sort().join('|')}:${genre}:${safePage}`;
+  const optionKey = hasBrowseOptions(options) ? JSON.stringify(options) : 'default';
+  const cacheKey = `discover:${kind}:${region}:${services.map((s) => canonicalServiceKey(s)).sort().join('|')}:${genre}:${safePage}:${optionKey}`;
   return withStaleCache(cacheKey, async () => {
     const providers = await getRegionProviderList(region, kind);
     const ids = providers
@@ -1352,8 +1425,7 @@ export async function getDiscoverByServices(region: string, services: string[], 
       sort_by: 'popularity.desc',
       'vote_count.gte': 20,
     };
-    const genreId = show ? TV_GENRE_ID_BY_NAME[genre] : GENRE_ID_BY_NAME[genre];
-    if (genreId) params.with_genres = genreId;
+    applyBrowseOptions(params, show, { ...(options || {}), genre });
     const data = await tmdb<any>(show ? 'discover/tv' : 'discover/movie', params);
     const seen = new Set<string>();
     const movies: Movie[] = [];
@@ -1372,23 +1444,26 @@ export async function getDiscoverByServices(region: string, services: string[], 
 }
 
 export type UpcomingCategory = 'movie' | 'show' | 'anime';
+export type UpcomingSort = 'popular' | 'soonest' | 'latest';
 
 /** Upcoming movies, shows or anime with future release or first-air dates. */
-export async function getUpcomingPage(region: string, category: UpcomingCategory, page = 1): Promise<BrowsePage> {
+export async function getUpcomingPage(region: string, category: UpcomingCategory, page = 1, sort: UpcomingSort = 'popular'): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
   const kind: MediaKind = category === 'movie' ? 'movie' : 'show';
-  const cacheKey = `upcoming:v2:${category}:${region}:${safePage}`;
+  const cacheKey = `upcoming:v3:${category}:${sort}:${region}:${safePage}`;
   return withStaleCache(cacheKey, async () => {
     const today = new Date().toISOString().slice(0, 10);
+    const dateField = category === 'movie' ? 'primary_release_date' : 'first_air_date';
+    const sortBy = sort === 'soonest' ? `${dateField}.asc` : sort === 'latest' ? `${dateField}.desc` : 'popularity.desc';
     let data: any;
     if (category === 'movie') {
       // Discover covers every future release, not only the next few weeks.
-      // Documentaries (genre 99) are left out. Popular titles stay at the top.
+      // Documentaries (genre 99) are left out.
       data = await tmdb<any>('discover/movie', {
         include_adult: 'false',
         page: safePage,
         region,
-        sort_by: 'popularity.desc',
+        sort_by: sortBy,
         'primary_release_date.gte': today,
         without_genres: '99',
       });
@@ -1397,7 +1472,7 @@ export async function getUpcomingPage(region: string, category: UpcomingCategory
       const params: Record<string, string | number | undefined> = {
         include_adult: 'false',
         page: safePage,
-        sort_by: 'popularity.desc',
+        sort_by: sortBy,
         'first_air_date.gte': today,
         'first_air_date.lte': `${year + 1}-12-31`,
         without_genres: '99',

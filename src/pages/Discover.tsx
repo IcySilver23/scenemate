@@ -9,12 +9,15 @@ import { EmptyState, ErrorBanner, Modal, SectionHeader, Spinner } from '../compo
 import type { MediaKind, Movie, MovieSession } from '../types';
 import { defaultFilters, GENRES, MEDIA_KIND_OPTIONS, REGIONS, kindLabel, mediaKindOf } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
-import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, getUpcomingPage, searchMoviesPage, type UpcomingCategory } from '../lib/movieService';
+import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, getUpcomingPage, searchMoviesPage, type BrowseOptions, type UpcomingCategory, type UpcomingSort } from '../lib/movieService';
 import { useMyServices } from '../hooks/useMyServices';
 import { movieMatchesServices } from '../lib/services';
 import { formatRuntime, percentage } from '../lib/format';
 
 const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Documentary', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
+
+type DiscoverSort = 'match' | 'popular' | 'rating' | 'newest' | 'oldest' | 'shortest' | 'title';
+type DiscoverRuntime = 'any' | 'short' | 'medium' | 'long';
 
 const DISCOVER_STATE_KEY = 'scenemate.discover.state.v1';
 const DISCOVER_BROWSE_KEY = 'scenemate.discover.browse.v1';
@@ -169,11 +172,25 @@ export function DiscoverPage() {
   const [filteredError, setFilteredError] = useState('');
   const myServices = useMyServices(user?.id, region, movieSource);
   const serviceKey = myServices.selected.join('|');
+  const [browseSort, setBrowseSort] = useState<DiscoverSort>('match');
+  const [minRating, setMinRating] = useState('any');
+  const [runtimeFilter, setRuntimeFilter] = useState<DiscoverRuntime>('any');
+  const [decadeFilter, setDecadeFilter] = useState('any');
+  const browseOptions = useMemo<BrowseOptions>(() => ({
+    sort: browseSort === 'rating' ? 'rating' : browseSort === 'newest' ? 'newest' : browseSort === 'oldest' ? 'oldest' : 'popular',
+    minRating: minRating === 'any' ? undefined : Number(minRating),
+    decade: decadeFilter === 'any' ? undefined : decadeFilter,
+    runtime: runtimeFilter === 'any' ? undefined : runtimeFilter,
+    genre: genre === 'All' ? undefined : genre,
+  }), [browseSort, minRating, runtimeFilter, decadeFilter, genre]);
+  const browseOptionKey = JSON.stringify(browseOptions);
+  const browseFiltersActive = browseSort !== 'match' || minRating !== 'any' || runtimeFilter !== 'any' || decadeFilter !== 'any';
   const regionLabel = REGIONS.find((r) => r.code === region)?.label || region;
   const [surprise, setSurprise] = useState<Movie | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [upcomingCategory, setUpcomingCategory] = useState<UpcomingCategory>('movie');
+  const [upcomingSort, setUpcomingSort] = useState<UpcomingSort>('popular');
   const [upcomingItems, setUpcomingItems] = useState<Movie[]>([]);
   const [upcomingLoading, setUpcomingLoading] = useState(false);
   const [upcomingError, setUpcomingError] = useState('');
@@ -216,7 +233,7 @@ export function DiscoverPage() {
     if (upcomingLoadingMore || upcomingPage >= upcomingTotalPages) return;
     setUpcomingLoadingMore(true);
     try {
-      const next = await getUpcomingPage(region, upcomingCategory, upcomingPage + 1);
+      const next = await getUpcomingPage(region, upcomingCategory, upcomingPage + 1, upcomingSort);
       next.movies.forEach((m) => rememberMovie(m));
       setUpcomingItems((prev) => {
         const seen = new Set(prev.map((m) => m.id));
@@ -244,7 +261,7 @@ export function DiscoverPage() {
     setUpcomingError('');
     setUpcomingPage(1);
     setUpcomingTotalPages(1);
-    getUpcomingPage(region, upcomingCategory, 1)
+    getUpcomingPage(region, upcomingCategory, 1, upcomingSort)
       .then((page) => {
         if (!alive) return;
         page.movies.forEach((m) => rememberMovie(m));
@@ -262,7 +279,7 @@ export function DiscoverPage() {
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isUpcomingView, movieSource, region, upcomingCategory, upcomingTick]);
+  }, [isUpcomingView, movieSource, region, upcomingCategory, upcomingSort, upcomingTick]);
 
   function selectKind(next: MediaKind) {
     setGenre('All');
@@ -319,7 +336,7 @@ export function DiscoverPage() {
         setTopRated([...all].filter((m) => m.voteCount > 4000).sort((a, b) => b.voteAverage - a.voteAverage || b.popularity - a.popularity).slice(0, 18));
         setUpcoming([]);
       } else {
-        const [first, lists] = await Promise.all([getBrowsePage(region, 1, kind), getLiveLists(region, kind)]);
+        const [first, lists] = await Promise.all([getBrowsePage(region, 1, kind, browseOptions), getLiveLists(region, kind)]);
         setCatalog(first.movies);
         setBrowsePage(first.page);
         setBrowseTotalPages(first.totalPages);
@@ -342,7 +359,7 @@ export function DiscoverPage() {
     }
     void loadBrowse();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [movieSource, region, kind]);
+  }, [movieSource, region, kind, browseOptionKey]);
 
   useEffect(() => {
     if (movieSource === 'demo' && kind === 'show') {
@@ -376,7 +393,7 @@ export function DiscoverPage() {
     setFilteredError('');
     (async () => {
       try {
-        const page = await getDiscoverByServices(region, services, genre, 1, kind);
+        const page = await getDiscoverByServices(region, services, genre, 1, kind, browseOptions);
         if (!alive) return;
         page.movies.forEach((m) => rememberMovie(m));
         setFilteredCatalog(page.movies);
@@ -393,7 +410,7 @@ export function DiscoverPage() {
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [movieSource, region, genre, serviceKey, kind]);
+  }, [movieSource, region, genre, serviceKey, kind, browseOptionKey]);
 
   useEffect(() => {
     if (movieSource !== 'demo') return;
@@ -419,7 +436,7 @@ export function DiscoverPage() {
     if (filteredLoadingMore || !services.length || filteredPage >= filteredTotalPages) return;
     setFilteredLoadingMore(true);
     try {
-      const next = await getDiscoverByServices(region, services, genre, filteredPage + 1, kind);
+      const next = await getDiscoverByServices(region, services, genre, filteredPage + 1, kind, browseOptions);
       next.movies.forEach((m) => rememberMovie(m));
       setFilteredCatalog((prev) => {
         const seen = new Set((prev || []).map((m) => m.id));
@@ -555,7 +572,7 @@ export function DiscoverPage() {
     if (movieSource !== 'live' && !(movieSource === 'demo' && kind === 'show')) return;
     setLoadingMore(true);
     try {
-      const next = movieSource === 'demo' ? await getTvmazeCatalogPage(browsePage + 1, genre) : await getBrowsePage(region, browsePage + 1, kind);
+      const next = movieSource === 'demo' ? await getTvmazeCatalogPage(browsePage + 1, genre) : await getBrowsePage(region, browsePage + 1, kind, browseOptions);
       if (movieSource === 'live') next.movies.forEach((m) => rememberMovie(m));
       setCatalog((prev) => {
         const seen = new Set(prev.map((m) => m.id));
@@ -610,9 +627,64 @@ export function DiscoverPage() {
 
   const genreMovies = useMemo(() => {
     const source = filteredCatalog !== null ? filteredCatalog : (catalog.length ? catalog : Object.values(engineCatalog).filter((m) => mediaKindOf(m) === kind));
-    const filtered = genre === 'All' ? source : source.filter((m) => m.genres.includes(genre));
-    return [...filtered].sort((a, b) => b.popularity + b.voteAverage * 4 - (a.popularity + a.voteAverage * 4));
-  }, [catalog, filteredCatalog, genre, engineCatalog, kind]);
+    let filtered = genre === 'All' ? source : source.filter((m) => m.genres.includes(genre));
+    if (minRating !== 'any') {
+      const min = Number(minRating);
+      filtered = filtered.filter((m) => m.voteAverage >= min);
+    }
+    if (kind === 'movie' && runtimeFilter !== 'any') {
+      filtered = filtered.filter((m) => {
+        if (!m.runtime) return false;
+        if (runtimeFilter === 'short') return m.runtime <= 95;
+        if (runtimeFilter === 'medium') return m.runtime > 95 && m.runtime <= 130;
+        return m.runtime > 130;
+      });
+    }
+    if (decadeFilter !== 'any') {
+      filtered = filtered.filter((m) => {
+        const year = m.year || 0;
+        if (decadeFilter === 'older') return year > 0 && year < 2000;
+        const start = Number(decadeFilter.slice(0, 4));
+        return year >= start && year <= start + 9;
+      });
+    }
+    const dateValue = (m: Movie) => {
+      const date = m.releaseDate ? new Date(m.releaseDate).getTime() : NaN;
+      return Number.isFinite(date) ? date : null;
+    };
+    const list = [...filtered];
+    if (browseSort === 'popular') list.sort((a, b) => b.popularity - a.popularity);
+    else if (browseSort === 'rating') list.sort((a, b) => b.voteAverage - a.voteAverage || b.voteCount - a.voteCount);
+    else if (browseSort === 'newest' || browseSort === 'oldest') {
+      const dir = browseSort === 'newest' ? -1 : 1;
+      list.sort((a, b) => {
+        const da = dateValue(a);
+        const db = dateValue(b);
+        if (da === null && db === null) return 0;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return (da - db) * dir;
+      });
+    } else if (browseSort === 'shortest') {
+      list.sort((a, b) => {
+        const ra = a.runtime > 0 ? a.runtime : Infinity;
+        const rb = b.runtime > 0 ? b.runtime : Infinity;
+        return ra - rb || b.popularity - a.popularity;
+      });
+    } else if (browseSort === 'title') {
+      list.sort((a, b) => a.title.localeCompare(b.title));
+    } else {
+      list.sort((a, b) => (b.popularity + b.voteAverage * 4) - (a.popularity + a.voteAverage * 4));
+    }
+    return list;
+  }, [catalog, filteredCatalog, genre, engineCatalog, kind, minRating, runtimeFilter, decadeFilter, browseSort]);
+
+  const clearBrowseFilters = () => {
+    setBrowseSort('match');
+    setMinRating('any');
+    setRuntimeFilter('any');
+    setDecadeFilter('any');
+  };
 
   function handleSurprise() {
     if (spinning) return;
@@ -764,10 +836,58 @@ export function DiscoverPage() {
           {/* Genre chips */}
           <section>
             <SectionHeader eyebrow="Browse" title={genre === 'All' ? 'Explore by genre' : genre} subtitle={genre === 'All' ? 'Pick a lane, or stay open and scroll what is popular.' : `${genreMovies.length} ${genreMovies.length === 1 ? noun : nounPlural} to explore.`} />
-            <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+            <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
               {DISCOVER_GENRES.map((g) => (
                 <button key={g} type="button" onClick={() => setGenre(g)} className={`chip chip-sm shrink-0 ${genre === g ? 'chip-active' : ''}`} aria-pressed={genre === g}>{g === 'Science Fiction' ? 'Sci-Fi' : g}</button>
               ))}
+            </div>
+            <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
+              <div className="flex items-center gap-2">
+                <label htmlFor="discover-sort" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Sort</label>
+                <select id="discover-sort" value={browseSort} onChange={(e) => setBrowseSort(e.target.value as DiscoverSort)} className="field !w-auto !py-2 !px-3 text-[12px]">
+                  <option value="match">Best match</option>
+                  <option value="popular">Most popular</option>
+                  <option value="rating">Top rated</option>
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                  <option value="shortest">Shortest runtime</option>
+                  <option value="title">Title A–Z</option>
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor="discover-rating" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Rating</label>
+                <select id="discover-rating" value={minRating} onChange={(e) => setMinRating(e.target.value)} className="field !w-auto !py-2 !px-3 text-[12px]">
+                  <option value="any">Any rating</option>
+                  <option value="6">6.0 or higher</option>
+                  <option value="7">7.0 or higher</option>
+                  <option value="8">8.0 or higher</option>
+                  <option value="9">9.0 or higher</option>
+                </select>
+              </div>
+              {kind === 'movie' && (
+                <div className="flex items-center gap-2">
+                  <label htmlFor="discover-runtime" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Length</label>
+                  <select id="discover-runtime" value={runtimeFilter} onChange={(e) => setRuntimeFilter(e.target.value as DiscoverRuntime)} className="field !w-auto !py-2 !px-3 text-[12px]">
+                    <option value="any">Any length</option>
+                    <option value="short">Under 1h 36m</option>
+                    <option value="medium">1h 36m to 2h 10m</option>
+                    <option value="long">Over 2h 10m</option>
+                  </select>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <label htmlFor="discover-decade" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Year</label>
+                <select id="discover-decade" value={decadeFilter} onChange={(e) => setDecadeFilter(e.target.value)} className="field !w-auto !py-2 !px-3 text-[12px]">
+                  <option value="any">Any year</option>
+                  <option value="2020s">2020s</option>
+                  <option value="2010s">2010s</option>
+                  <option value="2000s">2000s</option>
+                  <option value="older">Before 2000</option>
+                </select>
+              </div>
+              {browseFiltersActive && (
+                <button type="button" onClick={clearBrowseFilters} className="text-[11px] font-bold text-brand-soft transition-colors hover:text-brand">Clear filters</button>
+              )}
             </div>
                         {loading || filteredLoading ? (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
@@ -871,22 +991,37 @@ export function DiscoverPage() {
               <Bookmark size={14} /> Upcoming watchlist{upcomingList.length > 0 ? ` (${upcomingList.length})` : ''}
             </Link>
           </div>
-          <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Upcoming category">
-            {([
-              { id: 'movie' as const, label: 'Movies', Icon: Film },
-              { id: 'show' as const, label: 'Shows', Icon: Tv },
-              { id: 'anime' as const, label: 'Anime', Icon: Sparkles },
-            ]).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setUpcomingCategory(id)}
-                className={`chip ${upcomingCategory === id ? 'chip-active' : ''}`}
-                aria-pressed={upcomingCategory === id}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Upcoming category">
+              {([
+                { id: 'movie' as const, label: 'Movies', Icon: Film },
+                { id: 'show' as const, label: 'Shows', Icon: Tv },
+                { id: 'anime' as const, label: 'Anime', Icon: Sparkles },
+              ]).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setUpcomingCategory(id)}
+                  className={`chip ${upcomingCategory === id ? 'chip-active' : ''}`}
+                  aria-pressed={upcomingCategory === id}
+                >
+                  <Icon size={14} /> {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="upcoming-sort" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Sort</label>
+              <select
+                id="upcoming-sort"
+                value={upcomingSort}
+                onChange={(e) => setUpcomingSort(e.target.value as UpcomingSort)}
+                className="field !w-auto !py-2 !px-3 text-[12px]"
               >
-                <Icon size={14} /> {label}
-              </button>
-            ))}
+                <option value="popular">Most popular</option>
+                <option value="soonest">Soonest release</option>
+                <option value="latest">Furthest release</option>
+              </select>
+            </div>
           </div>
           {movieSource !== 'live' ? (
             <div className="panel flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">

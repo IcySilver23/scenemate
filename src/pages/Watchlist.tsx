@@ -13,7 +13,7 @@ import { priorityFirst, sortPriorityFirst } from '../lib/watchlist';
 import { movieMatchesServices } from '../lib/services';
 
 type Tab = 'mine' | 'shared' | 'upcoming';
-type WatchlistSort = 'added' | 'soonest' | 'runtime' | 'release';
+type WatchlistSort = 'added' | 'soonest' | 'latest' | 'popular' | 'runtime' | 'release';
 
 export function WatchlistPage() {
   const { profile, user, partner, couple, region, movieSource, toggleWatchlist, toggleUpcomingWatchlist, requestSharedMovie, respondToSharedRequest, dismissSharedResponse, notify } = useApp();
@@ -92,14 +92,25 @@ export function WatchlistPage() {
         return Boolean(movie && movieMatchesServices(movie, region, myServices.selected));
       });
     }
-    if (sort === 'soonest') {
+    if (sort === 'soonest' || sort === 'latest') {
       const dateKey = (id: string) => {
         const movie = engineCatalog[id];
-        if (!movie) return Infinity;
-        const date = movie.releaseDate ? new Date(movie.releaseDate).getTime() : NaN;
-        return Number.isFinite(date) ? date : Infinity;
+        const date = movie?.releaseDate ? new Date(movie.releaseDate).getTime() : NaN;
+        return Number.isFinite(date) ? date : null;
       };
-      list.sort((a, b) => dateKey(a) - dateKey(b));
+      const dir = sort === 'soonest' ? 1 : -1;
+      list.sort((a, b) => {
+        const da = dateKey(a);
+        const db = dateKey(b);
+        // Titles without a release date stay at the end in both directions.
+        if (da === null && db === null) return 0;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return (da - db) * dir;
+      });
+    } else if (sort === 'popular') {
+      const key = (id: string) => engineCatalog[id]?.popularity || 0;
+      list.sort((a, b) => key(b) - key(a));
     } else if (sort !== 'added') {
       const key = (id: string) => {
         const movie = engineCatalog[id];
@@ -350,8 +361,9 @@ export function WatchlistPage() {
             >
               {tab === 'upcoming' ? (
                 <>
-                  <option value="soonest">Soonest release first</option>
-                  <option value="added">Recently added first</option>
+                  <option value="popular">Most popular</option>
+                  <option value="soonest">Soonest release</option>
+                  <option value="latest">Furthest release</option>
                 </>
               ) : (
                 <>
