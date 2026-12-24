@@ -42,7 +42,7 @@ export function DeleteRoomDialog({ session, open, onClose, onDeleted }: DeleteRo
     <Modal open={open} onClose={close} eyebrow="Host only" title="Delete this room?">
       {session && (
         <p className="text-[12.5px] leading-relaxed text-muted">
-          Room {session.code} and its setup, swipes and presence will be removed for both of you. Completed movie nights stay in History. This cannot be undone.
+          Room {session.code} and its setup, swipes and presence will be removed for both of you. Completed nights stay in History. This cannot be undone.
         </p>
       )}
       {error && <div className="mt-3 rounded-2xl border border-danger/25 bg-danger/10 px-4 py-3 text-[12.5px] text-red-100" role="alert">{error}</div>}

@@ -171,13 +171,13 @@ export function LandingPage() {
         <main id="main-content" tabIndex={-1} className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-14 lg:py-8">
           <div className="max-w-[590px]">
             <div>
-              <p className="eyebrow mb-5">Movie nights, decided together</p>
+              <p className="eyebrow mb-5">Movie and show nights, decided together</p>
               <h1 className="font-display text-balance text-[2.9rem] font-medium leading-[0.98] tracking-[-0.038em] text-cream sm:text-[3.7rem] lg:text-[4.15rem]">
                 Stop scrolling.<br />
                 <span className="text-brand">Start watching</span> together.
               </h1>
               <p className="mt-6 max-w-[490px] text-[0.98rem] leading-relaxed text-muted sm:text-[1.04rem]">
-                SceneMate learns what each of you loves, adapts after every swipe, and finds the one film you will both say yes to. No endless debate. No compromise picks.
+                SceneMate learns what each of you loves, adapts after every swipe, and finds the movie or show you will both say yes to. No endless debate. No compromise picks.
               </p>
               <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2.5 text-[12px] font-semibold text-cream/80">
                 <span className="inline-flex items-center gap-1.5"><Sparkles size={14} className="text-brand" /> Learns both tastes</span>

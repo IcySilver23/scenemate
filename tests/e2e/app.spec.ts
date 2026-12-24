@@ -75,7 +75,7 @@ test.describe('SceneMate browser flows', () => {
     await signOut(guest);
     await guest.goto(lobbyPath);
     await expect(guest).toHaveURL(/\/$/);
-    await expect(guest.getByText('Continue to your movie night room')).toBeVisible();
+    await expect(guest.getByText('Continue to your night room')).toBeVisible();
 
     await signIn(guest, 'demo.sam@scenemate.app', 'scenemate-demo');
     await expect(guest).toHaveURL(new RegExp(`${lobbyPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
@@ -126,7 +126,7 @@ test.describe('SceneMate browser flows', () => {
     await signOut(guest);
     await guest.goto(lobbyPath);
     await expect(guest).toHaveURL(/\/$/);
-    await expect(guest.getByText('Continue to your movie night room')).toBeVisible();
+    await expect(guest.getByText('Continue to your night room')).toBeVisible();
 
     await guest.locator('#auth-name').fill('Riley Invited');
     await guest.locator('#auth-email').fill(uniqueEmail('riley'));
@@ -189,7 +189,7 @@ test.describe('SceneMate browser flows', () => {
     await page2.goto('/profile');
     await expect(page2.getByRole('heading', { level: 1, name: 'Sam' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Start a movie night' }).first().click();
+    await page.getByRole('link', { name: 'Start a night' }).first().click();
     await expect(page).toHaveURL(/\/night\/new$/);
     await page.getByRole('button', { name: /Two devices/ }).click();
     await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
@@ -307,7 +307,7 @@ test.describe('SceneMate browser flows', () => {
       page.waitForURL(/\/swipe$/),
       page2.waitForURL(/\/swipe$/),
     ]);
-    await expect.poll(async () => (await shownBrowserNotifications(page2)).map((item) => item.title)).toContain('Movie night started');
+    await expect.poll(async () => (await shownBrowserNotifications(page2)).map((item) => item.title)).toContain('Night started');
 
     await swipeInterested(page);
     await swipeInterested(page2);
@@ -320,7 +320,7 @@ test.describe('SceneMate browser flows', () => {
     await dismissRevealCurtain(page2);
     await page.getByRole('button', { name: /Let.s watch it/ }).click();
     await expect(page2.getByText('Alex confirmed', { exact: true })).toBeVisible();
-    await expect.poll(async () => (await shownBrowserNotifications(page2)).map((item) => item.title)).toContain('Partner confirmed the film');
+    await expect.poll(async () => (await shownBrowserNotifications(page2)).map((item) => item.title)).toContain('Partner confirmed the pick');
   });
 
   test('shared watchlist and partner ratings update in real time', async ({ page, context }) => {
@@ -362,7 +362,7 @@ test.describe('SceneMate browser flows', () => {
     await page.getByRole('button', { name: /^Create (movie night room|room)$/ }).click();
 
     await expect(page).toHaveURL(/\/night\/[^/]+\/lobby$/);
-    const schedule = page.getByRole('region', { name: 'Scheduled movie night' });
+    const schedule = page.getByRole('region', { name: 'Scheduled night' });
     await expect(schedule).toBeVisible();
     await expect(schedule.getByText(/Your time · America\/New_York/)).toBeVisible();
     await expect(schedule.getByText(/Sam's time:.*America\/Los_Angeles/)).toBeVisible();
@@ -370,9 +370,9 @@ test.describe('SceneMate browser flows', () => {
     await expect(schedule).toContainText(expected.la);
 
     await page.goto('/');
-    const next = page.getByRole('region', { name: 'Next scheduled movie night' });
+    const next = page.getByRole('region', { name: 'Next scheduled night' });
     await expect(next).toBeVisible();
-    await expect(next.getByText('Next movie night')).toBeVisible();
+    await expect(next.getByText('Next night')).toBeVisible();
     await expect(next.getByText(/Your time · America\/New_York/)).toBeVisible();
     await expect(next.getByText(/Sam's time:.*America\/Los_Angeles/)).toBeVisible();
     await expect(next).toContainText(expected.ny);
@@ -463,7 +463,7 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.locator('dt', { hasText: 'Ratings applied' }).locator('xpath=following-sibling::dd')).toHaveText('2');
     await page.getByRole('button', { name: 'Close' }).click();
 
-    await expect(page.getByText('Films rated', { exact: true }).locator('..')).toContainText('2');
+    await expect(page.getByText('Titles rated', { exact: true }).locator('..')).toContainText('2');
     await page.goto('/watchlist');
     await expect(page.getByRole('button', { name: 'Remove Arrival from your watchlist' })).toBeVisible();
   });
@@ -514,9 +514,154 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByText('Rating saved. Future picks will use it.')).toBeVisible();
 
     await page.goto('/profile');
-    await expect(page.getByText('Films rated', { exact: true }).locator('..')).toContainText('1');
+    await expect(page.getByText('Titles rated', { exact: true }).locator('..')).toContainText('1');
     await expect(page.getByText('4.0 ★', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
+  });
+
+  test('picks, swipes and rates a show in a solo show night', async ({ page }) => {
+    const email = uniqueEmail('shows');
+    await signUp(page, 'Riley Shows', email);
+    await finishOnboardingLater(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /^Shows\b/ }).click();
+    await page.getByRole('button', { name: /Start solo night/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/swipe$/);
+    await expect(page.getByText('TV show', { exact: true }).first()).toBeVisible();
+
+    for (let i = 0; i < 3; i += 1) await swipeInterested(page);
+    await page.getByRole('button', { name: /Decide now/ }).click();
+    await expect(page).toHaveURL(/\/reveal$/);
+    await dismissRevealCurtain(page);
+    await expect(page.getByText('Why this show')).toBeVisible();
+    await page.getByRole('button', { name: /Let.s watch it/ }).click();
+    await expect(page.getByText('Confirmed for tonight')).toBeVisible();
+    await expect(page.getByText(/is tonight.s show\./)).toBeVisible();
+
+    // Discover shows and rate one. Ratings use the same taste profile as films.
+    await page.goto('/discover');
+    await page.getByRole('button', { name: /^Shows\b/ }).click();
+    await page.getByRole('link', { name: /Breaking Bad/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Breaking Bad' })).toBeVisible();
+    await page.getByRole('radio', { name: '4 stars' }).click();
+    await expect(page.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('link', { name: 'Make it a show night' })).toBeVisible();
+
+    await page.goto('/profile');
+    await expect(page.getByText('Titles rated', { exact: true }).locator('..')).toContainText('1');
+  });
+
+  test('searches and opens a show from the full TVMaze catalog', async ({ page }) => {
+    const email = uniqueEmail('full-shows');
+    await signUp(page, 'Riley Catalog', email);
+    await finishOnboardingLater(page);
+
+    // Fixture for a show outside the bundled 502 picks. The full catalog shard still drives search and navigation.
+    await page.route('https://api.tvmaze.com/shows/91776*', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 91776,
+        name: "Nation's Dumbest",
+        premiered: '2026-01-15',
+        averageRuntime: 30,
+        genres: ['Comedy'],
+        language: 'English',
+        summary: '<p>Silly clips and the stories behind them.</p>',
+        rating: { average: 8.2 },
+        weight: 80,
+        status: 'Running',
+        network: { name: 'TruTV' },
+        image: { medium: '', original: '' },
+        _embedded: { cast: [{ person: { name: 'A Host' } }] },
+      }),
+    }));
+
+    await page.goto('/discover');
+    await page.getByRole('button', { name: /^Shows\b/ }).click();
+    await expect(page.getByText(/all [\d,]+ shows and anime/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Explore by genre/ })).toBeVisible();
+
+    // "dumbest" is a word match, not the title start, for a show outside the bundled picks.
+    await page.getByLabel('Search shows').fill('dumbest');
+    await page.getByRole('link', { name: /Nation's Dumbest/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: "Nation's Dumbest" })).toBeVisible();
+    await expect(page.getByText('Silly clips and the stories behind them.')).toBeVisible();
+    await expect(page.getByText('A Host').first()).toBeVisible();
+    await page.getByRole('radio', { name: '4 stars' }).click();
+    await expect(page.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
+
+    // The details link carries the show into a show night and keeps it in the swipe pool.
+    await page.getByRole('link', { name: 'Make it a show night' }).click();
+    await expect(page).toHaveURL(/\/night\/new\?show=tvmaze-91776/);
+    await expect(page.getByRole('button', { name: /^Shows\b/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('keeps a full-catalog show summary after undo and reload', async ({ page }) => {
+    const email = uniqueEmail('show-summary');
+    await signUp(page, 'Riley Summary', email);
+    await finishOnboardingLater(page);
+
+    const summary = 'Silly clips and the stories behind them.';
+    const otherSummary = 'A quieter second show for the deck.';
+    const showDetails = (id: number, name: string, text: string, cast: string) => ({
+      id,
+      name,
+      premiered: id === 91776 ? '2026-01-15' : '2020-01-15',
+      averageRuntime: 30,
+      genres: ['Comedy'],
+      language: 'English',
+      summary: `<p>${text}</p>`,
+      rating: { average: id === 91776 ? 9.2 : 2 },
+      weight: id === 91776 ? 100 : 5,
+      status: 'Running',
+      network: { name: 'TruTV' },
+      image: { medium: '', original: '' },
+      _embedded: { cast: [{ person: { name: cast } }] },
+    });
+    // Only full-catalog compact rows are offered to this show night.
+    await page.route('**/tvmaze/browse/all-*.json', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        [91776, "Nation's Dumbest", 2026, 30, 'Comedy', 'English', 9.2, 100, ''],
+        [91777, 'Other Show', 2020, 30, 'Comedy', 'English', 2, 5, ''],
+      ]),
+    }));
+    await page.route('https://api.tvmaze.com/shows/91776*', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(showDetails(91776, "Nation's Dumbest", summary, 'A Host')),
+    }));
+    await page.route('https://api.tvmaze.com/shows/91777*', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(showDetails(91777, 'Other Show', otherSummary, 'Another Host')),
+    }));
+
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /^Shows\b/ }).click();
+    await page.getByRole('button', { name: /Start solo night/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/swipe$/);
+    await expect(page.getByRole('heading', { level: 2, name: "Nation's Dumbest" })).toBeVisible();
+    await expect(page.getByText(summary)).toBeVisible();
+    await expect(page.getByText('No synopsis is available yet.')).toHaveCount(0);
+
+    // Undo brings the show back to the top with its remembered summary.
+    await swipeInterested(page);
+    await expect(page.getByRole('heading', { level: 2, name: 'Other Show' })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo last swipe' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: "Nation's Dumbest" })).toBeVisible();
+    await expect(page.getByText(summary)).toBeVisible();
+    await expect(page.getByText('No synopsis is available yet.')).toHaveCount(0);
+
+    // Reload with the details endpoint down: the saved summary still shows at once.
+    await page.unroute('https://api.tvmaze.com/shows/91776*');
+    await page.route('https://api.tvmaze.com/shows/91776*', (route) => route.abort());
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 2, name: "Nation's Dumbest" })).toBeVisible();
+    await expect(page.getByText(summary)).toBeVisible();
+    await expect(page.getByText('No synopsis is available yet.')).toHaveCount(0);
   });
 
   test('supports keyboard focus, dialog focus trap and star rating keys', async ({ page }) => {
@@ -665,7 +810,7 @@ test.describe('SceneMate browser flows', () => {
     }));
     await enterDemoCouple(page);
     await page.goto('/movie/tmdb-999999');
-    await expect(page.getByRole('heading', { name: 'We could not find that film' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'We could not find that title' })).toBeVisible();
     await expect(page.getByText('The movie service is temporarily unavailable. Try again soon.')).toBeVisible();
     const reports = await page.evaluate(() => JSON.parse(localStorage.getItem('scenemate.errors.v1') || '[]'));
     expect(reports.some((item: { source?: string; context?: { status?: number } }) => item.source === 'movie-service' && item.context?.status === 503)).toBe(true);

@@ -60,8 +60,8 @@ export function detectNotificationEvents(
       if (isPartnerHost && session.status === 'lobby') {
         events.push({
           kind: 'room_invite',
-          title: 'Movie night invite',
-          body: `${partnerName} started a movie night. Open the lobby to join.`,
+          title: 'Night invite',
+          body: `${partnerName} started a movie or show night. Open the lobby to join.`,
           url: `/night/${session.id}/lobby`,
           tag: `room-invite-${session.id}`,
         });
@@ -76,7 +76,7 @@ export function detectNotificationEvents(
     ) {
       events.push({
         kind: 'room_join',
-        title: 'Partner joined your movie night',
+        title: 'Partner joined your night',
         body: `${partnerName} joined room ${session.code}. Open the lobby when you are ready.`,
         url: `/night/${session.id}/lobby`,
         tag: `room-join-${session.id}-${session.memberIds.length}`,
@@ -86,7 +86,7 @@ export function detectNotificationEvents(
     if (old.status === 'lobby' && session.status === 'swiping' && isPartnerHost) {
       events.push({
         kind: 'night_start',
-        title: 'Movie night started',
+        title: 'Night started',
         body: `${partnerName} started the night. Open the room to swipe.`,
         url: `/night/${session.id}/swipe`,
         tag: `night-start-${session.id}`,
@@ -100,7 +100,7 @@ export function detectNotificationEvents(
       const movieTitle = movieId && context.movieTitle ? context.movieTitle(movieId) : undefined;
       events.push({
         kind: 'confirmation',
-        title: 'Partner confirmed the film',
+        title: 'Partner confirmed the pick',
         body: `${partnerName} confirmed ${movieTitle ? `"${movieTitle}"` : 'the pick for tonight'}. Open the reveal to see the details.`,
         url: `/night/${session.id}/reveal`,
         tag: `confirm-${session.id}`,

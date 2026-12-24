@@ -24,14 +24,14 @@ const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
 const ROUTE_TITLES: [RegExp, string][] = [
   [/^\/$/, 'Home'],
   [/^\/discover/, 'Discover'],
-  [/^\/movie\//, 'Movie details'],
+  [/^\/movie\//, 'Title details'],
   [/^\/watchlist/, 'Watchlist'],
   [/^\/history/, 'History'],
   [/^\/couple/, 'Couple'],
   [/^\/profile/, 'Profile'],
-  [/^\/night\/new/, 'Movie night setup'],
-  [/^\/night\/.*\/lobby/, 'Movie night lobby'],
-  [/^\/night\/.*\/swipe/, 'Movie night'],
+  [/^\/night\/new/, 'Night setup'],
+  [/^\/night\/.*\/lobby/, 'Night lobby'],
+  [/^\/night\/.*\/swipe/, 'Night'],
   [/^\/night\/.*\/reveal/, 'Tonight’s pick'],
   [/^\/terms\/?$/, 'Terms of use'],
   [/^\/privacy\/?$/, 'Privacy policy'],
@@ -111,10 +111,10 @@ function SidebarContent() {
       </nav>
       <div className="mt-7 px-4">
         <NavLink to="/night/new" className="btn btn-primary btn-block">
-          <Sparkles size={16} /> Start a movie night
+          <Sparkles size={16} /> Start a night
         </NavLink>
         <p className="mt-3 px-1 text-center text-[11px] leading-relaxed text-faint">
-          {movieSource === 'live' ? 'Live movies & providers from TMDB' : 'Real movie catalog · sample region providers'}
+          {movieSource === 'live' ? 'Live movies, shows & providers from TMDB' : 'Real movie and show catalog · sample region providers'}
         </p>
       </div>
       <div className="mt-auto px-4 pb-5">
@@ -286,7 +286,7 @@ export function NotFoundPage() {
     <div className="app-shell flex min-h-[100dvh] flex-col items-center justify-center px-6 text-center">
       <SearchX size={36} className="text-brand" />
       <h1 className="font-display mt-5 text-4xl font-medium tracking-[-0.03em]">This scene was cut.</h1>
-      <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">The page you wanted does not exist. Head back home and pick a movie instead.</p>
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">The page you wanted does not exist. Head back home and pick something to watch instead.</p>
       <NavLink to="/" className="btn btn-primary mt-6"><Home size={16} /> Back to home</NavLink>
     </div>
   );

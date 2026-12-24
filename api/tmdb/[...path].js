@@ -7,6 +7,7 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 const ALLOWED = [
   /^configuration$/,
   /^genre\/movie\/list$/,
+  /^genre\/tv\/list$/,
   /^movie\/popular$/,
   /^movie\/top_rated$/,
   /^movie\/upcoming$/,
@@ -22,6 +23,15 @@ const ALLOWED = [
   /^movie\/\d+\/(similar|recommendations|external_ids)$/,
   /^movie\/\d+\/watch\/providers$/,
   /^watch\/providers\/movie$/,
+  /^tv\/popular$/,
+  /^tv\/top_rated$/,
+  /^tv\/on_the_air$/,
+  /^trending\/tv\/week$/,
+  /^discover\/tv$/,
+  /^search\/tv$/,
+  /^tv\/\d+$/,
+  /^tv\/\d+\/watch\/providers$/,
+  /^watch\/providers\/tv$/,
 ];
 
 export default async function handler(req, res) {

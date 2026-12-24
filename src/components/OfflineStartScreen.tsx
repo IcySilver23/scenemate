@@ -41,7 +41,7 @@ export function OfflineStartScreen() {
               SceneMate opened offline.
             </h1>
             <p className="mt-3 text-[13px] leading-relaxed text-muted">
-              You need a connection to sign in, load movie details or sync movie nights. Saved pages and queued swipes stay on this device.
+              You need a connection to sign in, load movie and show details, or sync nights. Saved pages and queued swipes stay on this device.
             </p>
             <p className="mt-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 text-[12px] leading-relaxed text-cream/80">
               Tip: open SceneMate once while online after you install it, so this device saves the pages you need.

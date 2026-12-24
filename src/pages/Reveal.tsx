@@ -14,15 +14,15 @@ import { RatingStars } from '../components/RatingStars';
 import { TrailerModal } from '../components/MovieBits';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Spinner } from '../components/Ui';
 import type { CandidateScore, ConfidenceComponents, Movie, MovieSession, NightFilters } from '../types';
-import { defaultFilters, featureLabel, STRONG_CONFIDENCE } from '../lib/constants';
+import { defaultFilters, featureLabel, kindLabel, mediaKindOf, STRONG_CONFIDENCE } from '../lib/constants';
 import {
   buildSessionResult, combineMoods, type RankParams,
 } from '../lib/recommendation';
 import { getMovieFeatures } from '../lib/features';
-import { formatRuntime, formatShortDate, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
+import { formatRuntime, formatShortDate, formatTitleRuntime, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
 import { isPresenceOnline, lastSeenText, withPresenceSeenAt } from '../lib/presence';
 import { moodFeatures, moodLabel } from '../lib/moodParser';
-import { getSeedMovies, refreshMovieProviders } from '../lib/movieService';
+import { fetchTvmazeShow, getSeedItems, isTvmazeShowId, refreshMovieProviders } from '../lib/movieService';
 
 function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; onDone: () => void }) {
   useEffect(() => {
@@ -37,7 +37,7 @@ function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; 
       exit={{ opacity: 0, transition: { duration: 0.65, ease: 'easeInOut' } }}
       role="dialog"
       aria-modal="true"
-      aria-label="Revealing tonight's movie"
+      aria-label="Revealing tonight's pick"
     >
       <div className="absolute inset-0">
         <Backdrop movie={movie} className="h-full w-full scale-110 object-cover opacity-20 blur-2xl" size="w1280" />
@@ -94,7 +94,7 @@ function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; 
           animate={{ opacity: 1 }}
           transition={{ delay: 1.65, duration: 0.5 }}
         >
-          Tonight’s pick for {names} · {movie.year} · {formatRuntime(movie.runtime)}
+          Tonight’s pick for {names} · {movie.year} · {formatTitleRuntime(movie)}
         </motion.p>
       </div>
 
@@ -120,12 +120,12 @@ function ConfidenceRow({ label, value, hint }: { label: string; value: number; h
 const COMPONENT_COPY: { key: keyof ConfidenceComponents; label: string; hint: string }[] = [
   { key: 'profileDepth', label: 'Taste profile depth', hint: 'How much rating, favorite and swipe data exists for both of you.' },
   { key: 'sessionEvidence', label: 'Tonight’s signal', hint: 'How many swipes the room has collected so far.' },
-  { key: 'mutualFit', label: 'Strength of the match', hint: 'How highly the selected film scores after all weights are applied.' },
+  { key: 'mutualFit', label: 'Strength of the match', hint: 'How highly the selected title scores after all weights are applied.' },
   { key: 'fairness', label: 'Fairness to both', hint: 'Geometric mean of both predicted fit scores. Low if one person is settling.' },
   { key: 'topMargin', label: 'Lead over second place', hint: 'How far the pick is ahead of the next candidate.' },
   { key: 'consistency', label: 'Swipe consistency', hint: 'How often swipes tonight were positive rather than passes.' },
-  { key: 'candidatePool', label: 'Viable options', hint: 'How many eligible films remain in the pool.' },
-  { key: 'explicitMatch', label: 'Mutual like', hint: 'Both of you liked or super-liked this exact film tonight.' },
+  { key: 'candidatePool', label: 'Viable options', hint: 'How many eligible titles remain in the pool.' },
+  { key: 'explicitMatch', label: 'Mutual like', hint: 'Both of you liked or super-liked this exact title tonight.' },
 ];
 
 export function RevealPage() {
@@ -176,6 +176,10 @@ export function RevealPage() {
   const profileB = resolveProfile(canonicalB);
   const paramsReady = Boolean(session && user && profileA && profileB);
 
+  const sessionKind = session?.filters?.kind === 'show' ? 'show' : 'movie';
+  const noun = kindLabel(sessionKind);
+  const nounPlural = kindLabel(sessionKind, true);
+
   const catalogMap = useMemo(() => {
     if (session?.catalog?.length) return { ...engineCatalog, ...Object.fromEntries(session.catalog.map((m) => [m.id, m])) };
     return engineCatalog;
@@ -183,8 +187,9 @@ export function RevealPage() {
 
   const sessionMovies = useMemo(() => {
     if (session?.catalog?.length) return session.catalog;
-    return Object.values(engineCatalog).filter((m) => m.posterPath && m.backdropPath && m.runtime > 0 && m.genres.length > 0 && m.overview);
-  }, [session?.catalog, engineCatalog]);
+    const all = Object.values(engineCatalog).filter((m) => mediaKindOf(m) === sessionKind && m.posterPath && m.backdropPath && m.runtime > 0 && m.genres.length > 0 && m.overview);
+    return all.length ? all : getSeedItems().filter((m) => mediaKindOf(m) === sessionKind);
+  }, [session?.catalog, engineCatalog, sessionKind]);
 
   const makeParams = useCallback((sess: MovieSession): RankParams | null => {
     if (!profileA || !profileB) return null;
@@ -202,6 +207,7 @@ export function RevealPage() {
   const selectedId = session?.selectedMovieId || session?.result?.movieId || engineResult?.movieId || null;
   const baseSelectedMovie = selectedId ? catalogMap[selectedId] || null : null;
   const selectedMovie = freshMovie && baseSelectedMovie && freshMovie.id === baseSelectedMovie.id ? freshMovie : baseSelectedMovie;
+  const selectedKind = selectedMovie ? mediaKindOf(selectedMovie) : sessionKind;
 
   useEffect(() => {
     if (movieSource !== 'live' || !selectedMovie) return;
@@ -213,6 +219,24 @@ export function RevealPage() {
         rememberMovie(updated);
       })
       .catch(() => { /* Keep the saved provider data when the refresh fails. */ });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMovie?.id, movieSource, region]);
+
+  // A full-catalog TVMaze pick starts as a compact card. Load its summary and cast for the reveal screen.
+  useEffect(() => {
+    if (movieSource !== 'demo' || !selectedMovie || !isTvmazeShowId(selectedMovie.id)) return;
+    if (selectedMovie.overview && selectedMovie.overview !== 'No synopsis is available yet.') return;
+    let alive = true;
+    fetchTvmazeShow(selectedMovie.id, region)
+      .then((full) => {
+        if (!alive) return;
+        if (full.overview && full.overview !== 'No synopsis is available yet.') {
+          setFreshMovie(full);
+          rememberMovie(full);
+        }
+      })
+      .catch(() => { /* Keep the compact card when TVMaze details are unavailable. */ });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMovie?.id, movieSource, region]);
@@ -333,7 +357,7 @@ export function RevealPage() {
     const f = session.filters;
     const opts: { label: string; changes: Partial<NightFilters> }[] = [];
     if (f.maxRuntime < 240) opts.push({ label: `Allow up to ${formatRuntime(Math.min(240, f.maxRuntime + 30))}`, changes: { maxRuntime: Math.min(240, f.maxRuntime + 30) } });
-    if (!f.allowRewatches) opts.push({ label: 'Allow films you have already seen', changes: { allowRewatches: true } });
+    if (!f.allowRewatches) opts.push({ label: `Allow ${nounPlural} you have already seen`, changes: { allowRewatches: true } });
     if (f.excludedGenres.length) opts.push({ label: `Un-exclude ${f.excludedGenres.slice(0, 3).join(', ')}`, changes: { excludedGenres: [] } });
     if (f.services.length) opts.push({ label: 'Search every streaming service', changes: { services: [] } });
     if (f.content !== 'any') opts.push({ label: 'Relax content comfort to “Anything”', changes: { content: 'any' } });
@@ -341,7 +365,7 @@ export function RevealPage() {
     if (f.yearFrom > 1950) opts.push({ label: `Include films from ${f.yearFrom - 10}`, changes: { yearFrom: Math.max(1920, f.yearFrom - 10) } });
     if (f.yearTo < new Date().getFullYear() + 2) opts.push({ label: 'Include newer releases', changes: { yearTo: new Date().getFullYear() + 2 } });
     return opts.slice(0, 5);
-  }, [session]);
+  }, [session, nounPlural]);
 
   if (!user) return null;
   if (loading && !session) {
@@ -354,7 +378,7 @@ export function RevealPage() {
       </div>
     );
   }
-  if (!session.memberIds.includes(user.id)) return <EmptyState icon={Sparkles} title="Not your room" text="This movie night belongs to another couple." className="min-h-[80dvh]" />;
+  if (!session.memberIds.includes(user.id)) return <EmptyState icon={Sparkles} title="Not your room" text="This night belongs to another couple." className="min-h-[80dvh]" />;
   if (!isSolo && (!partner || !profileA || !profileB)) {
     return <div className="flex min-h-[100dvh] items-center justify-center bg-canvas"><LoadingBlock label="Loading both taste profiles…" /></div>;
   }
@@ -370,7 +394,7 @@ export function RevealPage() {
     try {
       const saved = await confirmSelection(session.id, selectedId, isSameDevice ? confirmActorId : undefined);
       setSession(saved);
-      if (saved.status === 'confirmed') notify('It’s official. Enjoy the movie together.', 'success');
+      if (saved.status === 'confirmed') notify('It’s official. Enjoy the watch together.', 'success');
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not confirm your choice.');
     } finally {
@@ -443,9 +467,9 @@ export function RevealPage() {
     setActionError('');
     try {
       await markWatched(selectedId, session.id);
-      notify('Marked as watched. Rate it below to improve your next movie night.', 'success');
+      notify(`Marked as watched. Rate it below to improve your next ${sessionKind} night.`, 'success');
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'Could not mark the film as watched.');
+      setActionError(e instanceof Error ? e.message : `Could not mark the ${noun} as watched.`);
     } finally {
       setMarking(false);
     }
@@ -477,8 +501,8 @@ export function RevealPage() {
             <h1 className="font-display text-balance text-[2.2rem] font-medium leading-[1.04] tracking-[-0.03em] text-cream sm:text-[2.8rem]">The filters are a little too tight.</h1>
             <p className="mt-3 max-w-[560px] text-[0.94rem] leading-relaxed text-muted">
               {session.swipes.length === 0
-                ? 'No film fits every preference you set for tonight. Relax one filter and we will reopen the deck, or go back and choose from a wider catalog.'
-                : 'You have been through every film that fits these preferences, and none stands out enough to call a winner. Relax a filter below, keep swiping with a wider pool, or start a fresh night.'}
+                ? `No ${noun} fits every preference you set for tonight. Relax one filter and we will reopen the deck, or go back and choose from a wider catalog.`
+                : `You have been through every ${noun} that fits these preferences, and none stands out enough to call a winner. Relax a filter below, keep swiping with a wider pool, or start a fresh night.`}
             </p>
             {actionError && <div className="mt-4"><ErrorBanner message={actionError} /></div>}
 
@@ -553,7 +577,7 @@ export function RevealPage() {
                   <p className="text-sm font-bold text-amber">{session.status === 'needs_choice' ? 'It’s a close call, not a clear winner.' : 'We can pick, but this one is not a slam dunk.'}</p>
                   <p className="mt-1 max-w-[640px] text-[12.5px] leading-relaxed text-cream/70">
                     {selectedCandidate && selectedCandidate.parts.tasteA < 0.5 || selectedCandidate && selectedCandidate.parts.tasteB < 0.5
-                      ? 'One of you is less excited about this film than the other. Relax a filter, keep swiping, or pick another title from the shortlist below.'
+                      ? 'One of you is less excited about this title than the other. Relax a filter, keep swiping, or pick another title from the shortlist below.'
                       : 'Tonight’s signals are not strong enough to be certain. Relax a filter, keep swiping, or pick another title from the shortlist below.'}
                   </p>
                 </div>
@@ -577,7 +601,7 @@ export function RevealPage() {
                       <div className="w-9 shrink-0 overflow-hidden rounded-md"><MoviePoster movie={movie} size="w342" /></div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[11.5px] font-bold text-cream">{movie.title}</p>
-                        <p className="mt-0.5 text-[10px] text-faint">{formatRuntime(movie.runtime)} · {percentage(Math.min(candidate.tasteA, candidate.tasteB))} low fit</p>
+                        <p className="mt-0.5 text-[10px] text-faint">{formatTitleRuntime(movie)} · {percentage(Math.min(candidate.tasteA, candidate.tasteB))} low fit</p>
                       </div>
                       {choosingId === movie.id ? <Spinner className="h-3.5 w-3.5 text-brand" /> : <ChevronRight size={14} className="shrink-0 text-faint group-hover:text-brand" />}
                     </button>
@@ -593,8 +617,8 @@ export function RevealPage() {
           <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex items-center gap-3 rounded-2xl border border-mint/25 bg-mint/[0.09] px-4 py-3.5 backdrop-blur-md">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint/20 text-mint"><Check size={17} strokeWidth={3} /></span>
             <div>
-              <p className="text-sm font-bold text-mint">It’s official. {selectedMovie.title} is tonight’s film.</p>
-              <p className="mt-0.5 text-[12px] text-cream/75">{isSolo ? 'Enjoy the movie.' : isSameDevice ? `${profileA?.displayName.split(' ')[0]} and ${profileB?.displayName.split(' ')[0]} both confirmed.` : `Both you and ${partnerName} confirmed.`} Mark it watched after the credits to rate it together.</p>
+              <p className="text-sm font-bold text-mint">It’s official. {selectedMovie.title} is tonight’s {kindLabel(selectedKind)}.</p>
+              <p className="mt-0.5 text-[12px] text-cream/75">{isSolo ? 'Enjoy it.' : isSameDevice ? `${profileA?.displayName.split(' ')[0]} and ${profileB?.displayName.split(' ')[0]} both confirmed.` : `Both you and ${partnerName} confirmed.`} Mark it watched after the credits to rate it together.</p>
             </div>
           </motion.div>
         )}
@@ -610,7 +634,7 @@ export function RevealPage() {
               </motion.div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <span className="badge badge-amber"><Star size={11} fill="currentColor" /> {selectedMovie.voteAverage.toFixed(1)} TMDB</span>
-                <span className="badge !bg-white/[0.08] text-cream/80"><Clock size={11} /> {formatRuntime(selectedMovie.runtime)}</span>
+                <span className="badge !bg-white/[0.08] text-cream/80"><Clock size={11} /> {formatTitleRuntime(selectedMovie)}</span>
                 {selectedMovie.contentRating && <span className="badge !bg-white/[0.08] text-cream/80">{selectedMovie.contentRating}</span>}
               </div>
               <div className="mt-3">
@@ -649,10 +673,11 @@ export function RevealPage() {
                 <h1 className="font-display text-balance text-[2.35rem] font-medium leading-[0.98] tracking-[-0.038em] text-cream sm:text-[3.3rem] lg:text-[4.05rem]">{selectedMovie.title}</h1>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] font-semibold text-cream/70">
                   <span>{selectedMovie.year}</span>
-                  <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/70" /> {formatRuntime(selectedMovie.runtime)}</span>
+                  <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/70" /> {formatTitleRuntime(selectedMovie)}</span>
+                  {selectedMovie.kind === 'show' && selectedMovie.seasons ? <span>{selectedMovie.seasons} season{selectedMovie.seasons === 1 ? '' : 's'}</span> : null}
                   <span className="text-cream/60">·</span>
                   <span>{selectedMovie.genres.join(' / ')}</span>
-                  {selectedMovie.director && <><span className="text-cream/35">·</span><span>Directed by {selectedMovie.director}</span></>}
+                  {selectedMovie.director && <><span className="text-cream/35">·</span><span>{selectedMovie.kind === 'show' ? 'Created by' : 'Directed by'} {selectedMovie.director}</span></>}
                 </div>
               </div>
             </div>
@@ -736,7 +761,7 @@ export function RevealPage() {
             {/* Why this movie */}
             <section className="mt-9 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
               <div className="rounded-2xl border border-white/[0.08] bg-black/25 p-5 backdrop-blur-md sm:p-6">
-                <p className="eyebrow mb-1.5">Why this movie</p>
+                <p className="eyebrow mb-1.5">Why this {kindLabel(selectedKind)}</p>
                 <h2 className="font-display text-[1.65rem] font-medium leading-tight tracking-[-0.02em] text-cream">The reasoning, not just the result.</h2>
                 <ul className="mt-4 space-y-3">
                   {selectedReasons.map((reason, i) => (
@@ -802,7 +827,7 @@ export function RevealPage() {
               </section>
             ) : (
               <section className="mt-4 rounded-2xl border border-plum/25 bg-plum/[0.08] p-4 text-[12.5px] leading-relaxed text-cream/75 backdrop-blur-md">
-                You chose this film from the alternatives, so the confidence readout for the original top pick no longer applies. Both of you can still confirm it, choose another alternative or keep swiping.
+                You chose this title from the alternatives, so the confidence readout for the original top pick no longer applies. Both of you can still confirm it, choose another alternative or keep swiping.
               </section>
             )}
 
@@ -855,7 +880,7 @@ export function RevealPage() {
                   <p className="mt-1.5 max-w-[500px] text-[12.5px] leading-relaxed text-muted">
                     {alreadyWatched
                       ? 'Your rating feeds directly into future recommendations — and your shared history as a couple.'
-                      : 'Mark the film as watched once you finish it. Then both of you can rate it, and SceneMate learns what worked for next time.'}
+                      : 'Mark the title as watched once you finish it. Then both of you can rate it, and SceneMate learns what worked for next time.'}
                   </p>
                 </div>
                 {!alreadyWatched && (

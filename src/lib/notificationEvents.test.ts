@@ -64,18 +64,18 @@ describe('notification event detection', () => {
       context,
     );
     expect(joined).toEqual([expect.objectContaining({
-      kind: 'room_join', title: 'Partner joined your movie night', url: '/night/session-1/lobby',
+      kind: 'room_join', title: 'Partner joined your night', url: '/night/session-1/lobby',
     })]);
   });
 
-  it('notifies when a partner starts a night and confirms the film', () => {
+  it('notifies when a partner starts a night and confirms the pick', () => {
     const start = detectNotificationEvents(
       snapshot({ sessions: [session({ status: 'lobby' })] }),
       snapshot({ sessions: [session({ status: 'swiping' })] }),
       context,
     );
     expect(start).toEqual([expect.objectContaining({
-      kind: 'night_start', title: 'Movie night started', url: '/night/session-1/swipe',
+      kind: 'night_start', title: 'Night started', url: '/night/session-1/swipe',
       body: 'Sam started the night. Open the room to swipe.',
     })]);
 
@@ -87,7 +87,7 @@ describe('notification event detection', () => {
       context,
     );
     expect(confirmed).toEqual([expect.objectContaining({
-      kind: 'confirmation', title: 'Partner confirmed the film', url: '/night/session-1/reveal',
+      kind: 'confirmation', title: 'Partner confirmed the pick', url: '/night/session-1/reveal',
       body: 'Sam confirmed "Inception". Open the reveal to see the details.',
     })]);
 

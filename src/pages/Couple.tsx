@@ -229,13 +229,13 @@ export function CouplePage() {
               <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                 <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-mint" /> Connected {formatShortDate(couple?.createdAt)}</span>
                 <span className="text-faint">·</span>
-                <span>{confirmedSessions.length} movie night{confirmedSessions.length === 1 ? '' : 's'} completed</span>
+                <span>{confirmedSessions.length} night{confirmedSessions.length === 1 ? '' : 's'} completed</span>
               </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <Link to="/watchlist?tab=shared" className="btn btn-secondary"><Heart size={16} /> Shared watchlist</Link>
-            <Link to="/night/new" className="btn btn-primary"><Play size={16} /> Start a movie night</Link>
+            <Link to="/night/new" className="btn btn-primary"><Play size={16} /> Start a night</Link>
           </div>
         </div>
       </section>
@@ -261,7 +261,7 @@ export function CouplePage() {
           <div className="mt-6 space-y-5">
             <MeterRow label="Genres" value={genreOverlap.ratio} hint={genreOverlap.shared.length ? `Shared: ${genreOverlap.shared.slice(0, 4).join(', ')}` : 'No shared favorite genres yet.'} />
             <MeterRow label="Storytelling" value={themeOverlap.ratio} hint={sharedThemeLabels.length ? `Shared: ${sharedThemeLabels.slice(0, 3).join(', ')}` : 'No shared storytelling styles picked yet.'} />
-            <MeterRow label="Ratings on films you both rated" value={ratingMetric} hint={ratingAgreement !== null ? `${sharedRatedIds.length} film${sharedRatedIds.length === 1 ? '' : 's'} in common. Closer ratings score higher.` : 'Rate more films to measure this.'} />
+            <MeterRow label="Ratings on titles you both rated" value={ratingMetric} hint={ratingAgreement !== null ? `${sharedRatedIds.length} title${sharedRatedIds.length === 1 ? '' : 's'} in common. Closer ratings score higher.` : 'Rate more titles to measure this.'} />
             <MeterRow label="Directors & actors" value={peopleOverlap.ratio} hint={peopleOverlap.shared.length ? `Both follow ${peopleOverlap.shared.slice(0, 3).join(', ')}.` : 'No shared favorites in people yet.'} />
             <MeterRow label="Eras & languages" value={eraOverlap.ratio} hint={eraOverlap.shared.length ? 'You welcome many of the same eras and languages.' : 'Your era and language picks differ.'} />
           </div>
@@ -307,7 +307,7 @@ export function CouplePage() {
         <div className="mb-10">
           <MovieRow
             title="Bridges your tastes"
-            subtitle="Films that combine what each of you loves, instead of alternating between your lanes."
+            subtitle="Titles that combine what each of you loves, instead of alternating between your lanes."
             action={<Link to="/discover" className="inline-flex items-center gap-1 text-[12px] font-bold text-muted hover:text-cream">Discover more <ArrowRight size={14} /></Link>}
           >
             {bridgeMovies.map(({ movie }) => <RowItem key={movie.id}><MovieCard movie={movie} /></RowItem>)}
@@ -322,10 +322,10 @@ export function CouplePage() {
               <p className="eyebrow mb-1">Both loved</p>
               <h2 className="font-display text-[1.65rem] font-medium leading-tight tracking-[-0.02em] text-cream">Your greatest hits</h2>
             </div>
-            <span className="badge badge-mint">{bothLoved.length} film{bothLoved.length === 1 ? '' : 's'}</span>
+            <span className="badge badge-mint">{bothLoved.length} title{bothLoved.length === 1 ? '' : 's'}</span>
           </div>
           {bothLoved.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-white/10 p-5 text-center text-[12.5px] leading-relaxed text-faint">No joint favorites yet. Finish a movie night and rate the film together — both ratings of 4 or more land here.</p>
+            <p className="rounded-2xl border border-dashed border-white/10 p-5 text-center text-[12.5px] leading-relaxed text-faint">No joint favorites yet. Finish a night and rate the title together — both ratings of 4 or more land here.</p>
           ) : (
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
               {bothLoved.slice(0, 8).map((j) => {
@@ -351,7 +351,7 @@ export function CouplePage() {
             <span className="badge badge-plum">{oneLoved.length}</span>
           </div>
           {oneLoved.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-white/10 p-5 text-center text-[12.5px] leading-relaxed text-faint">Nothing here yet. When one of you rates a film you watched together 4+ and the other rates it under 3.5, it appears here.</p>
+            <p className="rounded-2xl border border-dashed border-white/10 p-5 text-center text-[12.5px] leading-relaxed text-faint">Nothing here yet. When one of you rates a title you watched together 4+ and the other rates it under 3.5, it appears here.</p>
           ) : (
             <div className="space-y-2.5">
               {oneLoved.slice(0, 5).map((j) => {
@@ -383,8 +383,8 @@ export function CouplePage() {
         </div>
         {sharedWatch.length === 0 ? (
           <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-dashed border-white/10 p-5 sm:flex-row sm:items-center">
-            <p className="text-[13px] leading-relaxed text-muted">Nothing saved yet. Tap the bookmark on any film and choose “Shared” to keep it here for a future night.</p>
-            <Link to="/discover" className="btn btn-primary btn-sm shrink-0"><Sparkles size={14} /> Find films</Link>
+            <p className="text-[13px] leading-relaxed text-muted">Nothing saved yet. Tap the bookmark on any movie or show and choose “Shared” to keep it here for a future night.</p>
+            <Link to="/discover" className="btn btn-primary btn-sm shrink-0"><Sparkles size={14} /> Find titles</Link>
           </div>
         ) : (
           <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
@@ -395,15 +395,15 @@ export function CouplePage() {
 
       <section className="mb-8">
         <SectionHeader
-          eyebrow="Movie night history"
+          eyebrow="Night history"
           title="Your nights so far"
-          subtitle="Completed sessions and the film you chose."
+          subtitle="Completed sessions and the movie or show you chose."
           action={<Link to="/history" className="inline-flex items-center gap-1 text-[12px] font-bold text-muted hover:text-cream">Full history <ArrowRight size={14} /></Link>}
         />
         {confirmedSessions.length === 0 ? (
           <div className="panel flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[13px] text-muted">No completed movie nights yet. Your first pick is waiting.</p>
-            <Link to="/night/new" className="btn btn-primary btn-sm"><Play size={14} /> Start a movie night</Link>
+            <p className="text-[13px] text-muted">No completed nights yet. Your first pick is waiting.</p>
+            <Link to="/night/new" className="btn btn-primary btn-sm"><Play size={14} /> Start a night</Link>
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -413,7 +413,7 @@ export function CouplePage() {
                 <div key={s.id} className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3">
                   <div className="w-12 shrink-0">{movie ? <MovieCard movie={movie} compact showRating={false} /> : <div className="skeleton aspect-[2/3] w-full" />}</div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-bold text-cream">{movie?.title || 'Movie night'}</p>
+                    <p className="truncate text-[13px] font-bold text-cream">{movie?.title || 'Night'}</p>
                     <p className="mt-0.5 text-[11px] text-faint">{formatShortDate(s.updatedAt)} · {s.mode === 'solo' ? 'Solo' : s.mode === 'same_device' ? 'Same device' : 'Two devices'}</p>
                   </div>
                   <Users size={15} className="shrink-0 text-faint" />

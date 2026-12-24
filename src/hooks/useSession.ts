@@ -9,14 +9,14 @@ export function useSession(sessionId: string | undefined) {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async (quiet = false) => {
-    if (!sessionId) { setLoading(false); setError('Movie night not found.'); return; }
+    if (!sessionId) { setLoading(false); setError('Night not found.'); return; }
     if (!quiet) setLoading(true);
     try {
       const next = await getSession(sessionId);
-      if (!next) setError('This movie night does not exist, has expired, or you are not part of it.');
+      if (!next) setError('This night does not exist, has expired, or you are not part of it.');
       else { setError(null); setSession(next); }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load this movie night.');
+      setError(e instanceof Error ? e.message : 'Could not load this night.');
     } finally {
       setLoading(false);
     }

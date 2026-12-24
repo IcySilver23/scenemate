@@ -85,6 +85,10 @@ export async function dismissRevealCurtain(page: Page): Promise<void> {
   if (await skip.isVisible().catch(() => false)) {
     // The short intro can close by itself while a busy worker is about to click.
     await skip.click({ timeout: 2500 }).catch(() => undefined);
+    // A slow worker can miss the first click while the intro is still on screen.
+    if (await page.getByRole('dialog', { name: /Revealing tonight/ }).count()) {
+      await skip.click({ force: true, timeout: 1000 }).catch(() => undefined);
+    }
   }
   await expect(page.getByRole('dialog', { name: /Revealing tonight/ })).toHaveCount(0);
   await expect(confirm).toBeVisible();

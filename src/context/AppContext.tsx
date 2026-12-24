@@ -577,7 +577,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [updateProfile]);
 
   const rememberMovie = useCallback((movie: Movie) => {
-    setKnownMovies((prev) => (prev[movie.id] ? prev : { ...prev, [movie.id]: movie }));
+    setKnownMovies((prev) => {
+      const existing = prev[movie.id];
+      if (!existing) return { ...prev, [movie.id]: movie };
+      const hasSummary = (item: Movie) => Boolean(item.overview && item.overview.trim() && item.overview !== 'No synopsis is available yet.');
+      if (hasSummary(existing) && !hasSummary(movie)) return prev;
+      return { ...prev, [movie.id]: { ...existing, ...movie } };
+    });
   }, []);
 
   const createInviteCode = useCallback(async () => {
@@ -614,7 +620,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const memberIds = input.mode === 'solo' || !curCouple || curCouple.memberIds.length < 2
       ? [curUser.id]
       : curCouple.memberIds;
-    if (input.mode === 'same_device' && memberIds.length < 2) throw new Error('Connect your partner before starting a same-device movie night.');
+    if (input.mode === 'same_device' && memberIds.length < 2) throw new Error('Connect your partner before starting a same-device night.');
     const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
     const participants: MovieSession['participants'] = {};
     for (const id of memberIds) {
@@ -758,7 +764,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     if (backend.mode === 'cloud' && !isOnlineNow()) {
       const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId && isUuid(s.id)) || null;
-      if (!session) throw new Error('Movie night not found.');
+      if (!session) throw new Error('Night not found.');
       const check = canQueueOfflineSwipe({ session, actingUserId: actingId, signedInUserId: curUser.id, online: false, cloud: true });
       if (!check.ok) throw new Error(check.reason || 'Reconnect to save this swipe.');
       const nextTaste = applySwipeToTaste(cur.taste, swipe);
@@ -807,7 +813,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     try {
       const session = await backend.addSwipe(sessionId, swipe as SwipeRecord & { userId: string });
-      if (!session) throw new Error('Movie night not found.');
+      if (!session) throw new Error('Night not found.');
       await tasteWrite.catch(() => undefined);
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
       return session;
@@ -833,7 +839,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const isSelf = actingId === curUser.id;
     if (backend.mode === 'cloud' && !isOnlineNow()) {
       const session = sessionsRef.current.find((s) => s.id === sessionId) || readOfflineSnapshot(curUser.id)?.sessions.find((s) => s.id === sessionId && isUuid(s.id)) || null;
-      if (!session) throw new Error('Movie night not found.');
+      if (!session) throw new Error('Night not found.');
       const check = canQueueOfflineSwipe({ session, actingUserId: actingId, signedInUserId: curUser.id, online: false, cloud: true });
       if (!check.ok) throw new Error(check.reason || 'Reconnect to undo that swipe.');
       const pendingId = offlineSwipeId(sessionId, { ...swipe, userId: actingId });
@@ -878,7 +884,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const session = await backend.removeSwipe(sessionId, actingId, swipe.movieId);
       await tasteWrite.catch(() => undefined);
-      if (!session) throw new Error('Movie night not found.');
+      if (!session) throw new Error('Night not found.');
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
       return session;
     } catch (error) {
@@ -895,12 +901,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const curUser = userRef.current;
     if (!curUser) throw new Error('Sign in first.');
     const fresh = await backend.getSession(sessionId);
-    if (!fresh) throw new Error('Movie night not found.');
+    if (!fresh) throw new Error('Night not found.');
     const selected = movieId || fresh.selectedMovieId;
     if (!selected) throw new Error('There is no selected movie to confirm yet.');
     // Two-device rooms confirm for the signed-in user. Same-device rooms confirm on behalf of the person holding the phone.
     const confirmer = fresh.mode === 'same_device' && actingUserId && fresh.memberIds.includes(actingUserId) ? actingUserId : curUser.id;
-    if (!fresh.memberIds.includes(confirmer)) throw new Error('You are not part of this movie night.');
+    if (!fresh.memberIds.includes(confirmer)) throw new Error('You are not part of this night.');
     const nextConfirmations = [...new Set([...(fresh.confirmations || []), confirmer])];
     const required = fresh.memberIds.length ? fresh.memberIds : [fresh.hostId];
     const allConfirmed = required.every((id) => nextConfirmations.includes(id));
@@ -922,7 +928,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const chooseMovie = useCallback(async (sessionId: string, movieId: string) => {
     const fresh = await backend.getSession(sessionId);
-    if (!fresh) throw new Error('Movie night not found.');
+    if (!fresh) throw new Error('Night not found.');
     const patch: Partial<MovieSession> = {
       selectedMovieId: movieId,
       confirmations: [],
@@ -947,7 +953,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const finalizeSession = useCallback(async (sessionId: string, patch: { status: MovieSession['status']; result?: SessionResult; selectedMovieId?: string; alternatives?: string[]; shortlist?: string[]; confirmations?: string[] }) => {
     const fresh = await backend.getSession(sessionId);
-    if (!fresh) throw new Error('Movie night not found.');
+    if (!fresh) throw new Error('Night not found.');
     // Once a session is confirmed, a late recompute must not reopen it.
     if (fresh.status === 'confirmed' && patch.status !== 'confirmed') return fresh;
     const nextPatch = { ...patch, ...evaluationPatch({ ...fresh, ...patch }) };

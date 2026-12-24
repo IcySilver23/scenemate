@@ -525,6 +525,8 @@ export interface FilterContext {
 
 export function passesHardFilters(movie: Movie, filters: NightFilters, region: string, context?: Partial<FilterContext>): boolean {
   const f = featuresFor(movie);
+  const wantedKind = filters.kind === 'show' ? 'show' : 'movie';
+  if ((movie.kind === 'show' ? 'show' : 'movie') !== wantedKind) return false;
   if (movie.runtime > filters.maxRuntime) return false;
   if (movie.year < filters.yearFrom || movie.year > filters.yearTo) return false;
   if (filters.excludedGenres.some((g) => movie.genres.includes(g))) return false;
@@ -859,7 +861,7 @@ export function buildSessionResult(params: RankParams): SessionResultOutput {
   if (matched.length) reasons.push(`It matches tonight’s mood: ${humanList(matched, 3)}.`);
   if (!solo && output.models.couple.confidence > 0.18 && top.parts.couple > 0.56) {
     const jointMatches = output.models.couple.jointLikedIds.filter((id) => id !== movie.id).map((id) => catalog[id]?.title).filter(Boolean);
-    if (jointMatches.length) reasons.push(`It sits close to films you enjoyed together, like ${humanList(jointMatches, 2)}.`);
+    if (jointMatches.length) reasons.push(`It sits close to titles you enjoyed together, like ${humanList(jointMatches, 2)}.`);
   }
   if (confidence.mutualFit > 0.7 && !confidence.explicitMatch) reasons.push('Our models predict a strong fit for both of you, so neither person is settling.');
   else if (top.fairnessPenalty < 0.015 && !solo && confidence.fairness > 0.7 && !confidence.explicitMatch) reasons.push('Both of you are predicted to enjoy this — it is not a compromise pick.');

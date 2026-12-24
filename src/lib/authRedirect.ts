@@ -12,7 +12,7 @@ export function safeRedirectPath(value: string | null | undefined): string | nul
 export function inviteDestinationLabel(path: string | null | undefined): string | null {
   const safe = safeRedirectPath(path);
   if (!safe) return null;
-  if (safe.startsWith('/night/')) return 'Continue to your movie night room';
+  if (safe.startsWith('/night/')) return 'Continue to your night room';
   if (safe.startsWith('/couple')) return 'Continue to your partner invite';
   return 'Continue where you left off';
 }

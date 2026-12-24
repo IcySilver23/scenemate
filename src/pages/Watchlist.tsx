@@ -106,7 +106,7 @@ export function WatchlistPage() {
         <div>
           <p className="eyebrow mb-2">Watchlist</p>
           <h1 className="font-display text-balance text-[2.3rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[3rem]">Saved for later. <span className="text-cream/60">One day soon.</span></h1>
-          <p className="mt-2.5 max-w-[560px] text-[0.93rem] leading-relaxed text-muted">Keep a private shortlist for yourself and a shared one for the two of you. Saving a film for a night never locks it out of your picks.</p>
+          <p className="mt-2.5 max-w-[560px] text-[0.93rem] leading-relaxed text-muted">Keep a private shortlist for yourself and a shared one for the two of you. Saving a title for a night never locks it out of your picks.</p>
         </div>
         {partner && couple && (
           <div className="flex shrink-0 items-center gap-1.5">
@@ -152,7 +152,7 @@ export function WatchlistPage() {
             </select>
             {serviceFilterActive && (
               <span className="text-[11px] font-semibold text-faint">
-                {visibleIds.length} of {ids.length} film{ids.length === 1 ? '' : 's'} on your services
+                {visibleIds.length} of {ids.length} title{ids.length === 1 ? '' : 's'} on your services
               </span>
             )}
           </div>
@@ -161,31 +161,31 @@ export function WatchlistPage() {
 
       {error && <div className="mt-5"><ErrorBanner message={error} /></div>}
       {failed.length > 0 && (
-        <div className="mt-5"><ErrorBanner message={`${failed.length} saved film${failed.length === 1 ? '' : 's'} could not be loaded from the movie service.`} onRetry={retry} /></div>
+        <div className="mt-5"><ErrorBanner message={`${failed.length} saved title${failed.length === 1 ? '' : 's'} could not be loaded from the catalog.`} onRetry={retry} /></div>
       )}
 
       <div className="mt-7">
-        <h2 className="sr-only">{tab === 'shared' ? 'Shared saved films' : 'Your saved films'}</h2>
+        <h2 className="sr-only">{tab === 'shared' ? 'Shared saved titles' : 'Your saved titles'}</h2>
         {tab === 'shared' && !couple ? (
           <div className="panel py-4">
             <EmptyState
               icon={Heart}
               title="A shared watchlist needs two"
-              text="Connect with your partner first. Then either of you can save films for both of you to see here."
+              text="Connect with your partner first. Then either of you can save movies and shows for both of you to see here."
               action={<Link to="/couple" className="btn btn-primary">Connect with a partner</Link>}
             />
           </div>
         ) : loading ? (
           <PageSkeleton cards={6} />
         ) : ids.length > 0 && serviceFilterActive && visibleIds.length === 0 && resolving ? (
-          <p className="py-6 text-center text-[12px] text-faint">Checking streaming availability for your saved films…</p>
+          <p className="py-6 text-center text-[12px] text-faint">Checking streaming availability for your saved titles…</p>
         ) : ids.length > 0 && serviceFilterActive && visibleIds.length === 0 ? (
           <div className="panel py-4">
             <EmptyState
               icon={Bookmark}
-              title="No saved films on your services"
-              text={`None of the films in this list are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another service, clear the filter, or check the other list.`}
-              action={<button type="button" onClick={myServices.clear} className="btn btn-secondary btn-sm">Show all saved films</button>}
+              title="No saved titles on your services"
+              text={`None of the titles in this list are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another service, clear the filter, or check the other list.`}
+              action={<button type="button" onClick={myServices.clear} className="btn btn-secondary btn-sm">Show all saved titles</button>}
             />
           </div>
         ) : ids.length === 0 ? (
@@ -194,11 +194,11 @@ export function WatchlistPage() {
               <EmptyState
                 icon={Bookmark}
                 title="Your watchlist is empty"
-                text="Tap the bookmark on any film card or movie page. Your partner cannot see this personal list unless you save the film for both of you."
+                text="Tap the bookmark on any movie or show card or detail page. Your partner cannot see this personal list unless you save the title for both of you."
                 action={
                   <div className="flex flex-wrap justify-center gap-2.5">
                     <Link to="/discover" className="btn btn-primary"><Sparkles size={15} /> Browse Discover</Link>
-                    {partner && couple && <Link to="/night/new" className="btn btn-secondary">Start a movie night</Link>}
+                    {partner && couple && <Link to="/night/new" className="btn btn-secondary">Start a night</Link>}
                   </div>
                 }
               />
@@ -208,15 +208,15 @@ export function WatchlistPage() {
               <EmptyState
                 icon={Heart}
                 title="Nothing saved for both of you yet"
-                text="Your shared watchlist is a private list for two. Save a film for both of you from Discover, a movie page, or after a movie night reveal."
-                action={<Link to="/discover" className="btn btn-primary"><Sparkles size={15} /> Find films to share</Link>}
+                text="Your shared watchlist is a private list for two. Save a movie or show for both of you from Discover, a detail page, or after a night reveal."
+                action={<Link to="/discover" className="btn btn-primary"><Sparkles size={15} /> Find titles to share</Link>}
               />
             </div>
           )
         ) : (
           <>
             {resolving && movies.length > 0 && (
-              <p className="mb-4 text-[12px] text-faint">Loading the rest of your saved films…</p>
+              <p className="mb-4 text-[12px] text-faint">Loading the rest of your saved titles…</p>
             )}
             <div className="grid grid-cols-2 gap-x-3.5 gap-y-7 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {visibleIds.map((id) => {
@@ -225,7 +225,7 @@ export function WatchlistPage() {
                   return failed.includes(id) ? (
                     <div key={id} className="flex aspect-[2/3] flex-col items-center justify-center rounded-[1.1rem] border border-dashed border-white/10 bg-white/[0.02] p-4 text-center">
                       <p className="text-[12px] font-semibold text-muted">Unavailable offline</p>
-                      <p className="mt-1 text-[10.5px] text-faint">This film needs the live movie service.</p>
+                      <p className="mt-1 text-[10.5px] text-faint">This title needs the live catalog.</p>
                     </div>
                   ) : (
                     <div key={id}><div className="skeleton aspect-[2/3] !rounded-[1.1rem]" /><div className="skeleton mt-3 h-4 w-4/5" /></div>
@@ -276,7 +276,7 @@ export function WatchlistPage() {
             <p className="mt-8 text-[11px] leading-relaxed text-faint">
               {tab === 'mine'
                 ? 'Only you can see your personal watchlist. Ratings and swipes shape future picks more than saves do.'
-                : `Shared list for ${profile?.displayName.split(' ')[0]} and ${partner?.displayName.split(' ')[0]}. Either of you can remove a film or move it to a personal list.`}
+                : `Shared list for ${profile?.displayName.split(' ')[0]} and ${partner?.displayName.split(' ')[0]}. Either of you can remove a title or move it to a personal list.`}
             </p>
           </>
         )}

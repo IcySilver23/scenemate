@@ -45,7 +45,7 @@ export function canQueueOfflineSwipe(input: {
   if (online) return { ok: false, reason: 'You are online. This swipe can be sent now.' };
   if (actingUserId !== signedInUserId) return { ok: false, reason: 'Reconnect to swipe for your partner in a same-device room.' };
   if (session.mode === 'same_device') return { ok: false, reason: 'Offline swipes are only saved in solo or two-device rooms. Reconnect to continue this same-device night.' };
-  if (!session.memberIds.includes(signedInUserId)) return { ok: false, reason: 'You are not part of this movie night.' };
+  if (!session.memberIds.includes(signedInUserId)) return { ok: false, reason: 'You are not part of this night.' };
   if (session.status !== 'swiping') return { ok: false, reason: 'This room is not open for swiping.' };
   if (isExpiredSession({ status: session.status, updatedAt: session.updatedAt, scheduledFor: session.scheduledFor }, now)) {
     return { ok: false, reason: 'This room has expired.' };

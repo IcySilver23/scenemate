@@ -1,9 +1,10 @@
-import type { Movie, NightFilters, Provider } from '../types';
+import type { MediaKind, Movie, NightFilters, Provider } from '../types';
 import { normalizeTitle } from './letterboxd';
-import { getSeedMovieMap, getSeedMovies } from './seedCatalog';
+import { getSeedItems, getSeedMovies, getSeedShows } from './seedCatalog';
+import { mediaKindOf } from './constants';
 import { reportError } from './errorReporting';
 
-export { getSeedMovieMap, getSeedMovies, isSeedCatalogLoaded, loadSeedCatalog, seedCatalogAttribution } from './seedCatalog';
+export { getSeedMovieMap, getSeedItems, getSeedMovies, getSeedShows, isSeedCatalogLoaded, loadSeedCatalog, seedCatalogAttribution, seedShowAttribution } from './seedCatalog';
 
 export type MovieSourceMode = 'live' | 'demo';
 
@@ -28,6 +29,680 @@ const GENRE_BY_ID: Record<number, string> = {
   10752: 'War', 37: 'Western',
 };
 const GENRE_ID_BY_NAME: Record<string, number> = Object.fromEntries(Object.entries(GENRE_BY_ID).map(([id, name]) => [name, Number(id)]));
+
+// TMDB uses a different genre list for TV. Map it onto the app's canonical genres.
+const TV_GENRE_BY_ID: Record<number, string> = {
+  16: 'Animation', 18: 'Drama', 35: 'Comedy', 37: 'Western', 80: 'Crime', 99: 'Documentary',
+  27: 'Horror', 53: 'Thriller', 10749: 'Romance', 10751: 'Family', 9648: 'Mystery',
+  10759: 'Action', 10762: 'Family', 10763: 'Documentary', 10764: 'Documentary',
+  10765: 'Science Fiction', 10766: 'Drama', 10767: 'Documentary', 10768: 'War',
+};
+const TV_GENRE_ID_BY_NAME: Record<string, number> = {
+  Action: 10759, Adventure: 10759, Animation: 16, Comedy: 35, Crime: 80, Documentary: 99,
+  Drama: 18, Family: 10751, Fantasy: 10765, Mystery: 9648, 'Science Fiction': 10765,
+  War: 10768, Western: 37, Horror: 27, Romance: 10749, Thriller: 53,
+};
+const TV_GENRE_NAME_MAP: Record<string, string> = {
+  'Action & Adventure': 'Action', 'Sci-Fi & Fantasy': 'Science Fiction', 'War & Politics': 'War',
+  Kids: 'Family', Soap: 'Drama', Reality: 'Documentary', Talk: 'Documentary', News: 'Documentary',
+};
+
+/** True for a show id: live TMDB tv shows and bundled/live TVMaze shows. Movie ids are tmdb-<id>. */
+export function isShowId(id: string): boolean {
+  return id.startsWith('tmdb-tv-') || id.startsWith('tvmaze-');
+}
+
+// ---- Full TVMaze show catalog (demo mode) ----
+// public/tvmaze/ holds the catalog in small on-demand shards: 300-row browse chunks,
+// title-prefix search shards, word-prefix shards and a tiny manifest. A show detail or one
+// search fetches only a small part of the catalog.
+const TVMAZE_SHARD_BASE = `${import.meta.env.BASE_URL || '/'}tvmaze/`;
+const TVMAZE_API_BASE = 'https://api.tvmaze.com';
+const TVMAZE_IMAGE_PREFIX = 'https://static.tvmaze.com/uploads/images/medium_portrait/';
+const TVMAZE_PAGE_SIZE = 60;
+const TVMAZE_SEARCH_PAGE_SIZE = 30;
+const TVMAZE_REQUEST_TIMEOUT_MS = 15_000;
+const TVMAZE_ASSET_TIMEOUT_MS = 12_000;
+const TVMAZE_API_SEARCH_TIMEOUT_MS = 5_000;
+
+// Compact row: [id, name, year, runtime, genresRaw, language, rating, weight, imagePath].
+type TvmazeRow = [number, string, number, number, string, string, number, number, string];
+interface TvmazeShardManifest {
+  chunkSize: number;
+  browse: { all: number; allChunks: number; genres: Record<string, number> };
+  search: { keys: string[] };
+  words: { split: Record<string, string[]> };
+}
+
+let tvmazeManifestPromise: Promise<TvmazeShardManifest> | null = null;
+const tvmazeShardCache = new Map<string, TvmazeRow[]>();
+const tvmazePeopleSearchCache = new Map<string, Movie[]>();
+const tvmazeShowCache = new Map<string, Movie>();
+
+const TVMAZE_GENRE_MAP: Record<string, string> = {
+  Action: 'Action', Adventure: 'Adventure', Anime: 'Animation', Animation: 'Animation',
+  Children: 'Family', Comedy: 'Comedy', Crime: 'Crime', Drama: 'Drama', Espionage: 'Thriller',
+  Family: 'Family', Fantasy: 'Fantasy', History: 'History', Horror: 'Horror', Legal: 'Drama',
+  Medical: 'Drama', Music: 'Music', Mystery: 'Mystery', Romance: 'Romance',
+  'Science-Fiction': 'Science Fiction', Sports: 'Documentary', Supernatural: 'Fantasy',
+  Thriller: 'Thriller', War: 'War', Western: 'Western', Documentary: 'Documentary',
+  Nature: 'Documentary', Travel: 'Documentary', Food: 'Documentary', Reality: 'Documentary',
+  'Talk Show': 'Documentary',
+};
+
+const TVMAZE_LANGUAGE_CODES: Record<string, string> = {
+  English: 'en', Japanese: 'ja', Korean: 'ko', Spanish: 'es', French: 'fr', German: 'de',
+  Italian: 'it', Chinese: 'zh', Mandarin: 'zh', Cantonese: 'zh', Hindi: 'hi', Portuguese: 'pt',
+  Russian: 'ru', Swedish: 'sv', Danish: 'da', Norwegian: 'no', Dutch: 'nl', Polish: 'pl',
+  Turkish: 'tr', Arabic: 'ar', Hebrew: 'he', Thai: 'th', Indonesian: 'id', Vietnamese: 'vi',
+  Finnish: 'fi', Czech: 'cs', Hungarian: 'hu', Greek: 'el', Romanian: 'ro', Ukrainian: 'uk',
+  Icelandic: 'is', Persian: 'fa', Tamil: 'ta', Telugu: 'te', Malayalam: 'ml', Kannada: 'kn',
+};
+
+const TVMAZE_REGION_PROVIDERS: Record<string, string[]> = {
+  US: ['Netflix', 'Prime Video', 'Max', 'Disney+', 'Hulu', 'Apple TV+', 'Paramount+', 'Peacock'],
+  GB: ['Netflix', 'Prime Video', 'Disney+', 'Max', 'Apple TV+', 'Paramount+', 'NOW'],
+  CA: ['Netflix', 'Prime Video', 'Crave', 'Disney+', 'Apple TV+', 'Paramount+'],
+  AU: ['Netflix', 'Prime Video', 'Disney+', 'Stan', 'Binge', 'Apple TV+'],
+  DE: ['Netflix', 'Prime Video', 'Disney+', 'WOW', 'Apple TV+', 'Paramount+'],
+  FR: ['Netflix', 'Prime Video', 'Disney+', 'Max', 'Canal+', 'Apple TV+'],
+  IN: ['Netflix', 'Prime Video', 'JioHotstar', 'ZEE5', 'Apple TV+'],
+  JP: ['Netflix', 'Prime Video', 'Disney+', 'U-NEXT', 'Apple TV+'],
+  BR: ['Netflix', 'Prime Video', 'Max', 'Disney+', 'Globoplay', 'Apple TV+'],
+};
+
+function stripTvmazeHtml(value: unknown): string {
+  return String(value || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+}
+
+function mapTvmazeGenres(rawGenres: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of rawGenres) {
+    const mapped = TVMAZE_GENRE_MAP[raw];
+    if (mapped && !out.includes(mapped)) out.push(mapped);
+  }
+  return out.length ? out : ['Drama'];
+}
+
+function tvmazeProviders(seed: number): Record<string, Provider[]> {
+  const providers: Record<string, Provider[]> = {};
+  for (const [region, pool] of Object.entries(TVMAZE_REGION_PROVIDERS)) {
+    const picked: string[] = [];
+    for (let offset = 0; offset < Math.min(3, pool.length); offset += 1) {
+      const name = pool[(seed * 2 + offset) % pool.length];
+      if (!picked.includes(name)) picked.push(name);
+    }
+    providers[region] = picked.map((name) => ({ name }));
+  }
+  return providers;
+}
+
+function tvmazeKeywordList(rawGenres: string[], genres: string[], language: string): string[] {
+  const isAnime = rawGenres.includes('Anime') || (language === 'Japanese' && genres.includes('Animation'));
+  return [...new Set([
+    ...rawGenres.map((g) => g.toLowerCase()),
+    ...(isAnime ? ['anime', 'manga'] : []),
+  ])].slice(0, 12);
+}
+
+/** Maps a compact index row to the shared Movie model. Overview and cast load from TVMaze on the details page. */
+function mapTvmazeRow(row: TvmazeRow, region?: string): Movie {
+  const [numericId, title, year, runtime, genresRaw, language, rating, weight, imagePath] = row;
+  const rawGenres = genresRaw ? genresRaw.split('|') : [];
+  const genres = mapTvmazeGenres(rawGenres);
+  const image = imagePath ? (/^https?:\/\//.test(imagePath) ? imagePath : `${TVMAZE_IMAGE_PREFIX}${imagePath}`) : '';
+  const providers = tvmazeProviders(numericId);
+  return {
+    id: `tvmaze-${numericId}`,
+    kind: 'show',
+    title,
+    originalTitle: title,
+    year: year || 0,
+    releaseDate: year ? `${year}-01-01` : '',
+    runtime: runtime || 0,
+    genres,
+    keywords: tvmazeKeywordList(rawGenres, genres, language),
+    overview: PLACEHOLDER_OVERVIEW,
+    voteAverage: Math.round((rating || 0) * 10) / 10,
+    voteCount: Math.max(500, Math.round((weight || 0) * 120)),
+    popularity: weight || 0,
+    posterPath: image,
+    backdropPath: image,
+    originalLanguage: TVMAZE_LANGUAGE_CODES[language] || 'en',
+    spokenLanguages: language ? [language] : [],
+    cast: [],
+    providers: region ? { [region]: providers[region] || [] } : providers,
+    source: 'tvmaze',
+  };
+}
+
+/** Maps full TVMaze show details (with embedded cast) to the shared Movie model. */
+function mapTvmazeDetails(data: any, base: Movie | undefined): Movie {
+  const premiered = typeof data?.premiered === 'string' ? data.premiered : '';
+  const rawGenres = Array.isArray(data?.genres) ? (data.genres as string[]) : [];
+  const genres = mapTvmazeGenres(rawGenres);
+  const language = typeof data?.language === 'string' ? data.language : '';
+  const network = data?.network?.name || data?.webChannel?.name || '';
+  const image = data?.image?.original || data?.image?.medium || '';
+  const poster = data?.image?.medium || data?.image?.original || base?.posterPath || '';
+  const rating = typeof data?.rating?.average === 'number' ? data.rating.average : base?.voteAverage || 0;
+  const weight = typeof data?.weight === 'number' ? data.weight : base?.popularity || 0;
+  const cast = ((data?._embedded?.cast || []) as any[])
+    .slice(0, 8)
+    .map((entry) => entry?.person?.name)
+    .filter((name): name is string => Boolean(name));
+  const title = data?.name || base?.title || 'Untitled';
+  return {
+    ...(base || {}),
+    id: `tvmaze-${data?.id}`,
+    kind: 'show',
+    title,
+    originalTitle: title,
+    year: premiered ? Number(premiered.slice(0, 4)) || base?.year || 0 : base?.year || 0,
+    releaseDate: premiered || base?.releaseDate || '',
+    runtime: data?.averageRuntime || data?.runtime || base?.runtime || 0,
+    genres,
+    keywords: tvmazeKeywordList(rawGenres, genres, language),
+    overview: stripTvmazeHtml(data?.summary) || base?.overview || PLACEHOLDER_OVERVIEW,
+    tagline: network || base?.tagline || '',
+    voteAverage: Math.round((rating || 0) * 10) / 10,
+    voteCount: Math.max(500, Math.round(weight * 120)),
+    popularity: weight,
+    posterPath: poster,
+    backdropPath: image || base?.backdropPath || '',
+    originalLanguage: TVMAZE_LANGUAGE_CODES[language] || base?.originalLanguage || 'en',
+    spokenLanguages: language ? [language] : base?.spokenLanguages || [],
+    cast,
+    network: network || base?.network || '',
+    showStatus: data?.status || base?.showStatus || '',
+    providers: base?.providers || tvmazeProviders(Number(data?.id) || 0),
+    source: 'tvmaze',
+  };
+}
+
+async function fetchTvmazeAsset<T>(path: string): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TVMAZE_ASSET_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${TVMAZE_SHARD_BASE}${path}`, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Show catalog request failed (${res.status})`);
+    return await res.json() as T;
+  } catch (error) {
+    reportError(error, { source: 'movie-service', context: { path: `tvmaze/${path}` } });
+    throw new MovieServiceError('Could not load the show catalog. Check your connection and try again.', 'offline');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadTvmazeManifest(): Promise<TvmazeShardManifest> {
+  if (!tvmazeManifestPromise) {
+    tvmazeManifestPromise = fetchTvmazeAsset<TvmazeShardManifest>('manifest.json')
+      .then((manifest) => {
+        if (!manifest || !manifest.browse || !manifest.search || !manifest.words) {
+          throw new MovieServiceError('Could not load the show catalog. Check your connection and try again.', 'offline');
+        }
+        return manifest;
+      })
+      .catch((error) => {
+        tvmazeManifestPromise = null;
+        throw error;
+      });
+  }
+  return tvmazeManifestPromise;
+}
+
+function padShardIndex(index: number): string {
+  return String(index).padStart(3, '0');
+}
+
+async function loadTvmazeShard(path: string): Promise<TvmazeRow[]> {
+  const cached = tvmazeShardCache.get(path);
+  if (cached) return cached;
+  const rows = await fetchTvmazeAsset<TvmazeRow[]>(path);
+  if (!Array.isArray(rows)) return [];
+  if (tvmazeShardCache.size >= 60) {
+    const oldest = tvmazeShardCache.keys().next().value;
+    if (oldest) tvmazeShardCache.delete(oldest);
+  }
+  tvmazeShardCache.set(path, rows);
+  return rows;
+}
+
+function genreSlug(genre: string): string {
+  return normalizeSearchText(genre).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** Test hook: clears the in-memory TVMaze catalog shards. */
+export function resetTvmazeCatalogForTests(): void {
+  tvmazeManifestPromise = null;
+  tvmazeShardCache.clear();
+  tvmazePeopleSearchCache.clear();
+  tvmazeShowCache.clear();
+}
+
+/** Returns a remembered TVMaze show synchronously, from memory or localStorage, when it has a real summary. */
+export function getCachedTvmazeShow(id: string): Movie | null {
+  if (!isTvmazeShowId(id)) return null;
+  const memory = tvmazeShowCache.get(id);
+  if (memory && hasRealOverview(memory.overview)) return memory;
+  const numeric = Number(id.replace(/^tvmaze-/, ''));
+  if (!Number.isFinite(numeric)) return null;
+  const cached = readCache<Movie>(`tvmaze:${numeric}`);
+  if (cached && hasRealOverview(cached.overview)) {
+    tvmazeShowCache.set(id, cached);
+    return cached;
+  }
+  return null;
+}
+
+/** True when a show uses a TVMaze id (bundled or from the full catalog). */
+export function isTvmazeShowId(id: string): boolean {
+  return /^tvmaze-\d+$/.test(id);
+}
+
+function normalizeSearchText(value: string): string {
+  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function mapGenreFilter(row: TvmazeRow): string[] {
+  return mapTvmazeGenres(row[4] ? row[4].split('|') : []);
+}
+
+/** One page of TVMaze shows, ordered by audience rating and popularity. Fetches only the matching browse shard. */
+export async function getTvmazeCatalogPage(page = 1, genre = 'All', pageSize = TVMAZE_PAGE_SIZE): Promise<BrowsePage> {
+  const manifest = await loadTvmazeManifest();
+  const safePage = Math.max(1, Math.floor(page));
+  const size = Math.max(1, Math.floor(pageSize));
+  const total = genre === 'All' ? manifest.browse.all : manifest.browse.genres[genre] ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / size));
+  const start = (safePage - 1) * size;
+  const chunkIndex = Math.floor(start / manifest.chunkSize);
+  const prefix = genre === 'All' ? 'all' : genreSlug(genre);
+  const chunk = chunkIndex < manifest.browse.allChunks
+    ? await loadTvmazeShard(`browse/${prefix}-${padShardIndex(chunkIndex)}.json`)
+    : [];
+  return {
+    movies: chunk.slice(start % manifest.chunkSize, start % manifest.chunkSize + size).map((row) => mapTvmazeRow(row)),
+    page: safePage,
+    totalPages,
+    total,
+  };
+}
+
+/** Trending and top-rated rows for the demo show catalog, built from the first browse chunk. */
+export async function getTvmazeCatalogLists(): Promise<{ trending: Movie[]; topRated: Movie[] }> {
+  const rows = await loadTvmazeShard('browse/all-000.json');
+  const top = rows.slice(0, 120).map((row) => mapTvmazeRow(row));
+  const trending = [...top]
+    .sort((a, b) => (b.popularity * 2 + b.voteAverage * 6) - (a.popularity * 2 + a.voteAverage * 6))
+    .slice(0, 18);
+  const topRated = [...top]
+    .filter((m) => m.voteAverage > 7.5)
+    .sort((a, b) => b.voteAverage - a.voteAverage || b.popularity - a.popularity)
+    .slice(0, 18);
+  return { trending, topRated };
+}
+
+/**
+ * Builds a show-night candidate pool from the full TVMaze catalog (demo mode).
+ * Hard filters are applied to the compact index first. The pool keeps the strongest
+ * matches plus a random discovery sample, and always keeps a pinned show when it passes filters.
+ * The session ranking then scores this pool with the normal engine.
+ */
+export async function getTvmazeShowCandidates(filters: NightFilters, region: string, surprise = false, pinnedId = ''): Promise<Movie[]> {
+  const manifest = await loadTvmazeManifest();
+  const seedById = new Map(getSeedShows().map((movie) => [movie.id, movie]));
+  const pinnedNumeric = isTvmazeShowId(pinnedId) ? Number(pinnedId.replace(/^tvmaze-/, '')) : 0;
+  const preferred = filters.preferredGenres || [];
+  const language = filters.language || 'any';
+  const allChunks = manifest.browse.allChunks;
+  const maxChunks = Math.min(allChunks, 24);
+  const spareChunks = Array.from({ length: Math.max(0, allChunks - 4) }, (_, i) => i + 4);
+  const seenRows = new Set<number>();
+  const eligible: { row: TvmazeRow; score: number }[] = [];
+
+  const addRows = (rows: TvmazeRow[]) => {
+    for (const row of rows) {
+      if (seenRows.has(row[0])) continue;
+      seenRows.add(row[0]);
+      const runtime = row[3];
+      if (!runtime || runtime > filters.maxRuntime) continue;
+      const year = row[2];
+      if (year < filters.yearFrom || year > filters.yearTo) continue;
+      const genres = mapGenreFilter(row);
+      if (filters.excludedGenres.some((genre) => genres.includes(genre))) continue;
+      const languageCode = TVMAZE_LANGUAGE_CODES[row[5]] || 'en';
+      if (language !== 'any') {
+        if (language === 'other') {
+          if (languageCode === 'en') continue;
+        } else if (languageCode !== language) continue;
+      }
+      if (filters.services.length) {
+        const available = (tvmazeProviders(row[0])[region] || []).map((provider) => provider.name);
+        if (!filters.services.some((service) => available.includes(service))) continue;
+      }
+      if (filters.content === 'no_horror' && genres.includes('Horror')) continue;
+      if (filters.content === 'family' && genres.some((genre) => ['Horror', 'Thriller', 'Crime', 'War'].includes(genre))) continue;
+
+      let score = (row[6] || 0) * 4 + (row[7] || 0) * 0.35 + Math.random() * (surprise ? 55 : 18);
+      if (seedById.has(`tvmaze-${row[0]}`)) score += 9;
+      score += preferred.filter((genre) => genres.includes(genre)).length * 12;
+      if (row[0] === pinnedNumeric) score += 10_000;
+      eligible.push({ row, score });
+    }
+  };
+
+  const takeChunks = (count: number): number[] => {
+    const picked: number[] = [];
+    while (picked.length < count && spareChunks.length) {
+      picked.push(...spareChunks.splice(Math.floor(Math.random() * spareChunks.length), 1));
+    }
+    return picked;
+  };
+  const loadChunks = async (ids: number[]) => {
+    const chunks = await Promise.all(ids.map((id) => loadTvmazeShard(`browse/all-${padShardIndex(id)}.json`)));
+    for (const chunk of chunks) addRows(chunk);
+  };
+
+  // Sample the highest-scored chunks plus random chunks so filters still see varied shows.
+  const topIds = Array.from({ length: Math.min(4, allChunks) }, (_, i) => i);
+  const initialIds = [...topIds, ...takeChunks(Math.min(allChunks, 8) - topIds.length)];
+  await loadChunks(initialIds);
+  let loadedChunks = initialIds.length;
+  while (eligible.length < 300 && loadedChunks < maxChunks && spareChunks.length) {
+    const ids = takeChunks(Math.min(4, maxChunks - loadedChunks));
+    if (!ids.length) break;
+    loadedChunks += ids.length;
+    await loadChunks(ids);
+  }
+
+  const movies: Movie[] = [];
+  if (eligible.length) {
+    eligible.sort((a, b) => b.score - a.score);
+    const selected = eligible.slice(0, 240);
+    const rest = eligible.slice(240);
+    const extraCount = Math.min(60, rest.length);
+    for (let i = 0; i < extraCount; i += 1) {
+      selected.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
+    }
+    for (const { row } of selected) {
+      const id = `tvmaze-${row[0]}`;
+      // Bundled picks already have full summaries, cast and artwork.
+      movies.push(seedById.get(id) || mapTvmazeRow(row, region));
+    }
+  }
+
+  // A pinned show may sit outside the sampled chunks: fetch it on demand from TVMaze.
+  if (pinnedId && isTvmazeShowId(pinnedId) && !movies.some((movie) => movie.id === pinnedId)) {
+    try {
+      movies.push(await fetchTvmazeShow(pinnedId, region));
+    } catch {
+      // Keep the sampled pool when the pinned show cannot be loaded.
+    }
+  }
+  return movies;
+}
+
+// Keep this tokenizer and stop-word list in sync with scripts/write-show-shards.mjs.
+const TVMAZE_WORD_STOP_WORDS = new Set((
+  'the a an of and or to in on at for with from by is are my your me i it its as but not no be do does ' +
+  'up out off we us he she they them his her their you all this that these those who what when where why ' +
+  'how can will just so if then than too very into over under about after before between through during ' +
+  'without within against among again once here there both each few more most other some such only own ' +
+  'same until while because been being have has had was were did done would could should may might must shall am'
+).split(' '));
+
+function tvmazeSearchWords(value: string): string[] {
+  return normalizeSearchText(value)
+    .replace(/['\u2019]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 2 && !TVMAZE_WORD_STOP_WORDS.has(word));
+}
+
+const TVMAZE_GENRE_QUERIES: Record<string, string> = {
+  action: 'Action', adventure: 'Adventure', animation: 'Animation', anime: 'Animation',
+  comedy: 'Comedy', documentary: 'Documentary', drama: 'Drama', fantasy: 'Fantasy',
+  horror: 'Horror', mystery: 'Mystery', romance: 'Romance', thriller: 'Thriller',
+  'science fiction': 'Science Fiction', 'sci fi': 'Science Fiction',
+};
+
+function scoreTvmazeRowSearch(row: TvmazeRow, needle: string, terms: string[]): number {
+  const title = normalizeSearchText(row[1]);
+  let score = 0;
+  if (title === needle) score += 100;
+  if (title.startsWith(needle)) score += 40;
+  if (title.includes(needle)) score += 25;
+  const genres = row[4] ? row[4].toLowerCase() : '';
+  for (const term of terms) {
+    if (title.includes(term)) score += 8;
+    else if (title.split(/[^a-z0-9]+/).some((word) => word.startsWith(term) && term.length >= 3)) score += 4;
+    if (genres.includes(term)) score += 2;
+  }
+  if (score > 0) score += Math.min(5, row[7] / 40) + row[6] / 5;
+  return score;
+}
+
+function scoreSeedShowSearch(movie: Movie, needle: string, terms: string[]): number {
+  const title = normalizeSearchText(movie.title);
+  const extra = normalizeSearchText(`${movie.genres.join(' ')} ${movie.keywords.join(' ')} ${(movie.cast || []).join(' ')}`);
+  let score = 0;
+  if (title === needle) score += 100;
+  if (title.startsWith(needle)) score += 40;
+  if (title.includes(needle)) score += 25;
+  for (const term of terms) {
+    if (title.includes(term)) score += 8;
+    else if (title.split(/[^a-z0-9]+/).some((word) => word.startsWith(term) && term.length >= 3)) score += 4;
+    if (extra.includes(term)) score += 2;
+  }
+  if (score > 0) score += Math.min(5, movie.popularity / 40) + movie.voteAverage / 5 + 3;
+  return score;
+}
+
+async function searchTvmazePeopleApi(query: string): Promise<Movie[]> {
+  const key = normalizeSearchText(query).trim();
+  if (!key) return [];
+  const cached = tvmazePeopleSearchCache.get(key);
+  if (cached) return cached;
+  const terms = key.split(/\s+/).filter(Boolean);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TVMAZE_API_SEARCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${TVMAZE_API_BASE}/search/people?q=${encodeURIComponent(query)}`, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`TVMaze people search error (${res.status})`);
+    const data = await res.json();
+    const people = (Array.isArray(data) ? data : [])
+      .map((item: any) => item?.person)
+      .filter((person: any) => person && Number.isFinite(Number(person.id)) && person.name)
+      .filter((person: any) => {
+        const name = normalizeSearchText(String(person.name));
+        return terms.every((term) => name.includes(term));
+      })
+      .slice(0, 4);
+    if (!people.length) {
+      tvmazePeopleSearchCache.set(key, []);
+      return [];
+    }
+    const credits = await Promise.all(people.map(async (person: any) => {
+      const numeric = Number(person.id);
+      const headers = { Accept: 'application/json' };
+      const [castRes, crewRes] = await Promise.all([
+        fetch(`${TVMAZE_API_BASE}/people/${numeric}/castcredits?embed=show`, { headers, signal: controller.signal })
+          .then((r) => (r.ok ? r.json() : []))
+          .catch(() => []),
+        fetch(`${TVMAZE_API_BASE}/people/${numeric}/crewcredits?embed=show`, { headers, signal: controller.signal })
+          .then((r) => (r.ok ? r.json() : []))
+          .catch(() => []),
+      ]);
+      return { person, cast: Array.isArray(castRes) ? castRes : [], crew: Array.isArray(crewRes) ? crewRes : [] };
+    }));
+
+    const scored = new Map<string, { movie: Movie; score: number }>();
+    for (const { person, cast, crew } of credits) {
+      const personBoost = normalizeSearchText(String(person.name)) === key ? 15 : 5;
+      const addShow = (show: any, roleBoost: number) => {
+        if (!show || !show.id || !show.name) return;
+        const id = `tvmaze-${show.id}`;
+        const rating = typeof show.rating?.average === 'number' ? show.rating.average : 0;
+        const weight = typeof show.weight === 'number' ? show.weight : 0;
+        const score = 35 + personBoost + roleBoost + Math.min(4, weight / 40) + rating / 5;
+        const existing = scored.get(id);
+        if (existing) existing.score = Math.max(existing.score, score) + 3;
+        else scored.set(id, { movie: mapTvmazeDetails(show, undefined), score });
+      };
+      for (const entry of cast) addShow(entry?._embedded?.show, 0);
+      for (const entry of crew) {
+        const type = String(entry?.type || '');
+        if (/^(creator|developer)$/i.test(type)) addShow(entry?._embedded?.show, 4);
+      }
+    }
+    const movies = [...scored.values()]
+      .sort((a, b) => b.score - a.score || b.movie.popularity - a.movie.popularity)
+      .map((item) => item.movie);
+    if (tvmazePeopleSearchCache.size >= 20) {
+      const oldest = tvmazePeopleSearchCache.keys().next().value;
+      if (oldest) tvmazePeopleSearchCache.delete(oldest);
+    }
+    tvmazePeopleSearchCache.set(key, movies);
+    return movies;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function tvmazeWordShardPaths(manifest: TvmazeShardManifest, word: string): string[] {
+  const prefix = word.slice(0, 2);
+  const split = manifest.words.split[prefix];
+  if (!split) return [`words/${prefix}.json`];
+  if (word.length <= 2) return split.map((key) => `words/${key}.json`);
+  return [`words/${(word + '__').slice(0, 3)}.json`];
+}
+
+function tvmazeTitleShardPaths(manifest: TvmazeShardManifest, needle: string): string[] {
+  const compact = needle.replace(/[^a-z0-9]/g, '');
+  if (compact.length >= 2) return [`search/${compact.slice(0, 2)}.json`];
+  if (compact.length === 1) {
+    return manifest.search.keys.filter((key) => key !== 'other' && key.startsWith(compact)).map((key) => `search/${key}.json`);
+  }
+  return ['search/other.json'];
+}
+
+/** Searches every show and anime: local word shards first, bundled picks, then TVMaze people search as a fallback. */
+export async function searchTvmazeCatalog(query: string, page = 1): Promise<MovieSearchPage> {
+  const q = query.trim();
+  const safePage = Math.max(1, Math.floor(page));
+  if (!q) return { results: [], page: 1, totalPages: 1 };
+  const needle = normalizeSearchText(q).trim();
+  const genreQuery = TVMAZE_GENRE_QUERIES[needle.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')];
+  if (genreQuery) {
+    const pageData = await getTvmazeCatalogPage(safePage, genreQuery, TVMAZE_SEARCH_PAGE_SIZE);
+    return { results: pageData.movies, page: safePage, totalPages: pageData.totalPages };
+  }
+
+  const manifest = await loadTvmazeManifest();
+  // Word shards cover matches anywhere in a title, e.g. "Demon Slayer" for "slayer".
+  // Large prefixes are split into three-letter shards, so common searches fetch a tiny file.
+  const paths = new Set<string>();
+  for (const word of tvmazeSearchWords(needle).slice(0, 4)) {
+    for (const path of tvmazeWordShardPaths(manifest, word)) paths.add(path);
+  }
+  const shardPaths = paths.size ? [...paths] : tvmazeTitleShardPaths(manifest, needle);
+
+  const chunks = await Promise.all(shardPaths.map((path) => loadTvmazeShard(path).catch(() => [] as TvmazeRow[])));
+  const terms = needle.split(/\s+/).filter(Boolean);
+  const merged = new Map<string, { movie: Movie; score: number }>();
+  const seenRows = new Set<number>();
+  for (const chunk of chunks) {
+    for (const row of chunk) {
+      if (seenRows.has(row[0])) continue;
+      seenRows.add(row[0]);
+      const score = scoreTvmazeRowSearch(row, needle, terms);
+      if (score <= 0) continue;
+      const movie = mapTvmazeRow(row);
+      merged.set(movie.id, { movie, score });
+    }
+  }
+  for (const seed of getSeedShows()) {
+    const score = scoreSeedShowSearch(seed, needle, terms);
+    if (score <= 0) continue;
+    const existing = merged.get(seed.id);
+    merged.set(seed.id, { movie: seed, score: Math.max(score, existing?.score || 0) + 2 });
+  }
+
+  const hasExact = [...merged.values()].some((item) => normalizeSearchText(item.movie.title) === needle);
+  if (!hasExact) {
+    const peopleMovies = await searchTvmazePeopleApi(q);
+    for (const movie of peopleMovies) {
+      const existing = merged.get(movie.id);
+      const keepExisting = existing && hasRealOverview(existing.movie.overview);
+      merged.set(movie.id, {
+        movie: keepExisting ? existing.movie : movie,
+        score: Math.max(existing?.score || 0, 42) + (existing ? 3 : 0),
+      });
+    }
+  }
+
+  const scored = [...merged.values()].sort((a, b) => b.score - a.score || b.movie.popularity - a.movie.popularity || b.movie.voteAverage - a.movie.voteAverage);
+  const total = scored.length;
+  const totalPages = Math.max(1, Math.ceil(total / TVMAZE_SEARCH_PAGE_SIZE));
+  const start = (safePage - 1) * TVMAZE_SEARCH_PAGE_SIZE;
+  return {
+    results: scored.slice(start, start + TVMAZE_SEARCH_PAGE_SIZE).map((item) => item.movie),
+    page: safePage,
+    totalPages,
+  };
+}
+
+/** Loads full TVMaze details (summary, cast, network) for a show id, with a local cache and a basic fallback. */
+export async function fetchTvmazeShow(id: string, region: string): Promise<Movie> {
+  const numeric = Number(id.replace(/^tvmaze-/, ''));
+  if (!Number.isFinite(numeric)) throw new MovieServiceError('That show could not be found.', 'not_found');
+  const cacheKey = `tvmaze:${numeric}`;
+  const cached = getCachedTvmazeShow(id);
+  if (cached) return cached;
+  // Details come straight from the small TVMaze show endpoint; no catalog shard is needed.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TVMAZE_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${TVMAZE_API_BASE}/shows/${numeric}?embed=cast`, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    if (res.status === 404) throw new MovieServiceError('That show could not be found.', 'not_found', { status: 404 });
+    if (!res.ok) throw new Error(`TVMaze error (${res.status})`);
+    const data = await res.json();
+    const movie = mapTvmazeDetails(data, undefined);
+    writeCache(cacheKey, movie, DETAIL_TTL);
+    tvmazeShowCache.set(id, movie);
+    return movie;
+  } catch (error) {
+    if (error instanceof MovieServiceError) throw error;
+    const stale = readCache<Movie>(cacheKey, true);
+    if (stale) {
+      if (hasRealOverview(stale.overview)) tvmazeShowCache.set(id, stale);
+      return stale;
+    }
+    reportError(error, { source: 'movie-service', context: { path: `tvmaze/${numeric}`, region } });
+    throw new MovieServiceError('Show details could not be loaded. Check your connection and try again.', 'offline');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function canonicalTvGenre(name: string | undefined): string {
+  if (!name) return '';
+  return TV_GENRE_NAME_MAP[name] || name;
+}
+
+function uniqueStrings(values: (string | undefined)[]): string[] {
+  return [...new Set(values.filter((value): value is string => Boolean(value)))];
+}
 
 let sourceMode: MovieSourceMode | null = null;
 let sourcePromise: Promise<MovieSourceMode> | null = null;
@@ -347,6 +1022,58 @@ function providersFromWatch(data: any, region: string): Provider[] {
   return out.slice(0, 8);
 }
 
+function mapTvDetails(d: any, region: string): Movie {
+  const date = d.first_air_date || '';
+  const creators = uniqueStrings(((d.created_by || []) as any[]).map((c) => c.name));
+  const videos = (d.videos?.results || []) as any[];
+  const trailer = videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) || videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') || videos.find((v) => v.site === 'YouTube');
+  const watch = d['watch/providers'];
+  const providers = providersFromWatch(watch, region);
+  const watchEntry = watch?.results?.[region] || watch?.results?.US;
+  const watchLink = typeof watchEntry?.link === 'string' && /^https?:\/\//i.test(watchEntry.link) ? watchEntry.link : '';
+  const ratings = (d.content_ratings?.results || []) as any[];
+  const regionRating = ratings.find((r) => r.iso_3166_1 === region)?.rating;
+  const usRating = ratings.find((r) => r.iso_3166_1 === 'US')?.rating;
+  const genres = uniqueStrings(((d.genres || []) as any[]).map((g) => canonicalTvGenre(g.name)));
+  const episodeRuntime = Array.isArray(d.episode_run_time) && d.episode_run_time.length
+    ? Number(d.episode_run_time[0])
+    : Number(d.last_episode_to_air?.runtime || 0);
+  return {
+    id: `tmdb-tv-${d.id}`,
+    kind: 'show',
+    tmdbId: d.id,
+    title: d.name || d.original_name || 'Untitled',
+    originalTitle: d.original_name || d.name,
+    year: date ? Number(date.slice(0, 4)) : new Date().getFullYear(),
+    releaseDate: date,
+    runtime: episodeRuntime || 45,
+    genres,
+    keywords: ((d.keywords?.results || []) as any[]).map((k) => k.name).slice(0, 30),
+    overview: d.overview || 'No synopsis is available yet.',
+    tagline: d.tagline || '',
+    voteAverage: Math.round((d.vote_average || 0) * 10) / 10,
+    voteCount: d.vote_count || 0,
+    popularity: Math.round((d.popularity || 0) * 10) / 10,
+    posterPath: d.poster_path || '',
+    backdropPath: d.backdrop_path || '',
+    originalLanguage: d.original_language || 'en',
+    spokenLanguages: (d.spoken_languages || []).map((l: any) => l.english_name || l.name),
+    director: creators[0] || '',
+    directors: creators.slice(0, 3),
+    cast: ((d.credits?.cast || []) as any[]).slice(0, 10).map((c) => c.name),
+    writers: creators.slice(0, 4),
+    contentRating: regionRating || usRating || null,
+    trailerKey: trailer?.key || '',
+    providers: providers.length ? { [region]: providers } : {},
+    watchLink: watchLink || undefined,
+    providersUpdatedAt: new Date().toISOString(),
+    seasons: d.number_of_seasons,
+    network: (d.networks || [])[0]?.name || '',
+    showStatus: d.status || '',
+    source: 'tmdb',
+  };
+}
+
 function mapDetails(d: any, region: string): Movie {
   const date = d.release_date || '';
   const crew = (d.credits?.crew || []) as any[];
@@ -363,6 +1090,7 @@ function mapDetails(d: any, region: string): Movie {
   const usRelease = releaseDates.find((r) => r.iso_3166_1 === 'US')?.release_dates?.[0];
   return {
     id: `tmdb-${d.id}`,
+    kind: 'movie',
     tmdbId: d.id,
     title: d.title || d.original_title || 'Untitled',
     originalTitle: d.original_title || d.title,
@@ -393,10 +1121,36 @@ function mapDetails(d: any, region: string): Movie {
   };
 }
 
-function mapSummary(s: any): Movie {
+function mapSummary(s: any, kind: MediaKind = 'movie'): Movie {
+  if (kind === 'show') {
+    const date = s.first_air_date || '';
+    const genres = uniqueStrings(((s.genre_ids || []) as number[]).map((id) => TV_GENRE_BY_ID[id]));
+    return {
+      id: `tmdb-tv-${s.id}`,
+      kind: 'show',
+      tmdbId: s.id,
+      title: s.name || s.original_name || 'Untitled',
+      originalTitle: s.original_name || s.name,
+      year: date ? Number(date.slice(0, 4)) : new Date().getFullYear(),
+      releaseDate: date,
+      runtime: 45,
+      genres,
+      keywords: [],
+      overview: s.overview || 'No synopsis is available yet.',
+      voteAverage: Math.round((s.vote_average || 0) * 10) / 10,
+      voteCount: s.vote_count || 0,
+      popularity: Math.round((s.popularity || 0) * 10) / 10,
+      posterPath: s.poster_path || '',
+      backdropPath: s.backdrop_path || '',
+      originalLanguage: s.original_language || 'en',
+      providers: {},
+      source: 'tmdb',
+    };
+  }
   const date = s.release_date || '';
   return {
     id: `tmdb-${s.id}`,
+    kind: 'movie',
     tmdbId: s.id,
     title: s.title || s.original_title || 'Untitled',
     originalTitle: s.original_title || s.title,
@@ -427,6 +1181,16 @@ function hasRealOverview(overview: string | undefined): boolean {
 /** True when a live movie lacks the metadata needed for details, scoring or providers. */
 export function isThinMovie(movie: Movie | null | undefined): boolean {
   if (!movie) return true;
+  if (movie.kind === 'show') {
+    return (
+      !movie.runtime || movie.runtime <= 0 ||
+      !movie.genres?.length ||
+      !hasRealOverview(movie.overview) ||
+      !Array.isArray(movie.cast) ||
+      movie.contentRating === undefined ||
+      !movie.providersUpdatedAt
+    );
+  }
   return (
     !movie.runtime || movie.runtime <= 0 ||
     !movie.genres?.length ||
@@ -440,16 +1204,21 @@ export function isThinMovie(movie: Movie | null | undefined): boolean {
 
 /** Fetches full TMDB details and caches them for 24 hours. Thin cached entries are fetched again. */
 export async function fetchLiveMovie(id: string, region: string): Promise<Movie> {
-  const numeric = Number(id.replace(/^tmdb-/, ''));
-  if (!Number.isFinite(numeric)) throw new Error('Unknown movie id.');
-  const cacheKey = `movie:${numeric}:${region}`;
+  const show = isShowId(id);
+  const numeric = Number(id.replace(/^tmdb-tv-/, '').replace(/^tmdb-/, ''));
+  if (!Number.isFinite(numeric)) throw new Error('Unknown title id.');
+  const cacheKey = show ? `tv:${numeric}:${region}` : `movie:${numeric}:${region}`;
   const cached = readCache<Movie>(cacheKey);
   if (cached && !isThinMovie(cached)) return cached;
   try {
-    const data = await tmdb<any>(`movie/${numeric}`, {
-      append_to_response: 'credits,keywords,videos,watch/providers,release_dates',
-    });
-    const movie = mapDetails(data, region);
+    const data = show
+      ? await tmdb<any>(`tv/${numeric}`, {
+        append_to_response: 'credits,keywords,videos,watch/providers,content_ratings',
+      })
+      : await tmdb<any>(`movie/${numeric}`, {
+        append_to_response: 'credits,keywords,videos,watch/providers,release_dates',
+      });
+    const movie = show ? mapTvDetails(data, region) : mapDetails(data, region);
     writeCache(cacheKey, movie, DETAIL_TTL);
     return movie;
   } catch (error) {
@@ -465,6 +1234,7 @@ export interface BrowsePage {
   movies: Movie[];
   page: number;
   totalPages: number;
+  total?: number;
 }
 
 export interface MovieSearchPage {
@@ -482,7 +1252,8 @@ export async function refreshMovieProviders(movie: Movie, region: string, force 
   if (!Number.isFinite(numeric) || numeric <= 0) return movie;
   const stamp = movie.providersUpdatedAt ? new Date(movie.providersUpdatedAt).getTime() : 0;
   if (!force && stamp && Date.now() - stamp < MOVIE_PROVIDER_TTL) return movie;
-  const data = await tmdb<any>(`movie/${numeric}/watch/providers`);
+  const show = movie.kind === 'show';
+  const data = await tmdb<any>(`${show ? 'tv' : 'movie'}/${numeric}/watch/providers`);
   const providers = providersFromWatch(data, region);
   const entry = data?.results?.[region] || data?.results?.US;
   const watchLink = typeof entry?.link === 'string' && /^https?:\/\//i.test(entry.link) ? entry.link : '';
@@ -493,31 +1264,32 @@ export async function refreshMovieProviders(movie: Movie, region: string, force 
     watchLink: watchLink || undefined,
     providersUpdatedAt: new Date().toISOString(),
   };
-  const cacheKey = `movie:${numeric}:${region}`;
+  const cacheKey = `${show ? 'tv' : 'movie'}:${numeric}:${region}`;
   if (readCache<Movie>(cacheKey)) writeCache(cacheKey, updated, DETAIL_TTL);
   return updated;
 }
 
-export async function getBrowseCatalog(mode: MovieSourceMode, region: string): Promise<Movie[]> {
-  if (mode === 'demo') return getSeedMovies();
-  const first = await getBrowsePage(region, 1);
+export async function getBrowseCatalog(mode: MovieSourceMode, region: string, kind: MediaKind = 'movie'): Promise<Movie[]> {
+  if (mode === 'demo') return kind === 'show' ? getSeedShows() : getSeedMovies();
+  const first = await getBrowsePage(region, 1, kind);
   return first.movies;
 }
 
-/** One page of live browse lists (popular, top rated, now playing) with duplicates removed. */
-export async function getBrowsePage(region: string, page = 1): Promise<BrowsePage> {
+/** One page of live browse lists (popular, top rated, now playing / on the air) with duplicates removed. */
+export async function getBrowsePage(region: string, page = 1, kind: MediaKind = 'movie'): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
-  const cacheKey = `browse:${region}:${safePage}`;
+  const show = kind === 'show';
+  const cacheKey = `browse:${kind}:${region}:${safePage}`;
   return withStaleCache(cacheKey, async () => {
     const [popular, top, nowPlaying] = await Promise.all([
-      tmdb<any>('movie/popular', { page: safePage, region }),
-      tmdb<any>('movie/top_rated', { page: safePage, region }),
-      tmdb<any>('movie/now_playing', { page: safePage, region }).catch(() => ({ results: [] })),
+      tmdb<any>(show ? 'tv/popular' : 'movie/popular', { page: safePage, region }),
+      tmdb<any>(show ? 'tv/top_rated' : 'movie/top_rated', { page: safePage, region }),
+      tmdb<any>(show ? 'tv/on_the_air' : 'movie/now_playing', { page: safePage, region }).catch(() => ({ results: [] })),
     ]);
     const seen = new Set<string>();
     const list: Movie[] = [];
     for (const row of [...(popular.results || []), ...(top.results || []), ...(nowPlaying.results || [])]) {
-      const m = mapSummary(row);
+      const m = mapSummary(row, kind);
       if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); list.push(m); }
     }
     const totalPages = Math.max(
@@ -531,11 +1303,12 @@ export async function getBrowsePage(region: string, page = 1): Promise<BrowsePag
 }
 
 /** Live TMDB discover results limited to the chosen streaming services (and optional genre) in a region. */
-export async function getDiscoverByServices(region: string, services: string[], genre: string, page = 1): Promise<BrowsePage> {
+export async function getDiscoverByServices(region: string, services: string[], genre: string, page = 1, kind: MediaKind = 'movie'): Promise<BrowsePage> {
   const safePage = Math.max(1, Math.floor(page));
-  const cacheKey = `discover:${region}:${services.map((s) => normalizeProviderName(s)).sort().join('|')}:${genre}:${safePage}`;
+  const show = kind === 'show';
+  const cacheKey = `discover:${kind}:${region}:${services.map((s) => normalizeProviderName(s)).sort().join('|')}:${genre}:${safePage}`;
   return withStaleCache(cacheKey, async () => {
-    const providers = await getRegionProviderList(region);
+    const providers = await getRegionProviderList(region, kind);
     const ids = providers
       .filter((p) => services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
       .map((p) => p.provider_id);
@@ -550,13 +1323,13 @@ export async function getDiscoverByServices(region: string, services: string[], 
       sort_by: 'popularity.desc',
       'vote_count.gte': 20,
     };
-    const genreId = GENRE_ID_BY_NAME[genre];
+    const genreId = show ? TV_GENRE_ID_BY_NAME[genre] : GENRE_ID_BY_NAME[genre];
     if (genreId) params.with_genres = genreId;
-    const data = await tmdb<any>('discover/movie', params);
+    const data = await tmdb<any>(show ? 'discover/tv' : 'discover/movie', params);
     const seen = new Set<string>();
     const movies: Movie[] = [];
     for (const row of (data.results || []) as any[]) {
-      const m = mapSummary(row);
+      const m = mapSummary(row, kind);
       if (!seen.has(m.id) && m.posterPath) { seen.add(m.id); movies.push(m); }
     }
     const out: BrowsePage = {
@@ -569,35 +1342,46 @@ export async function getDiscoverByServices(region: string, services: string[], 
   });
 }
 
-export async function getLiveLists(region: string): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
-  const cacheKey = `lists:${region}`;
+export async function getLiveLists(region: string, kind: MediaKind = 'movie'): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
+  const show = kind === 'show';
+  const cacheKey = `lists:${kind}:${region}`;
   return withStaleCache(cacheKey, async () => {
     const [trending, popular, topRated, upcoming] = await Promise.all([
-      tmdb<any>('trending/movie/week'),
-      tmdb<any>('movie/popular', { page: 1, region }),
-      tmdb<any>('movie/top_rated', { page: 1 }),
-      tmdb<any>('movie/upcoming', { page: 1, region }),
+      tmdb<any>(show ? 'trending/tv/week' : 'trending/movie/week'),
+      tmdb<any>(show ? 'tv/popular' : 'movie/popular', { page: 1, region }),
+      tmdb<any>(show ? 'tv/top_rated' : 'movie/top_rated', { page: 1 }),
+      tmdb<any>(show ? 'tv/on_the_air' : 'movie/upcoming', { page: 1, region }),
     ]);
-    const convert = (rows: any[]) => (rows || []).map(mapSummary).filter((m: Movie) => m.posterPath);
+    const convert = (rows: any[]) => (rows || []).map((row) => mapSummary(row, kind)).filter((m: Movie) => m.posterPath);
     const out = {
       trending: convert(trending.results),
       popular: convert(popular.results),
       topRated: convert(topRated.results),
-      upcoming: convert(upcoming.results).filter((m) => new Date(m.releaseDate).getTime() > Date.now() - 1000 * 60 * 60 * 24),
+      upcoming: show
+        ? convert(upcoming.results)
+        : convert(upcoming.results).filter((m) => new Date(m.releaseDate).getTime() > Date.now() - 1000 * 60 * 60 * 24),
     };
     writeCache(cacheKey, out, 1000 * 60 * 60 * 4);
     return out;
   });
 }
 
-export async function searchMoviesPage(query: string, mode: MovieSourceMode, region: string, page = 1): Promise<MovieSearchPage> {
+export async function searchMoviesPage(query: string, mode: MovieSourceMode, region: string, page = 1, kind: MediaKind = 'movie'): Promise<MovieSearchPage> {
   const q = query.trim();
   if (!q) return { results: [], page, totalPages: 1 };
+  if (mode === 'demo' && kind === 'show') {
+    try {
+      return await searchTvmazeCatalog(q, page);
+    } catch {
+      // Fall back to bundled shows when the full TVMaze index cannot load.
+    }
+  }
   if (mode === 'demo') {
     if (page > 1) return { results: [], page, totalPages: 1 };
     const needle = q.toLowerCase();
     const terms = needle.split(/\s+/).filter(Boolean);
-    const results = getSeedMovies()
+    const results = getSeedItems()
+      .filter((m) => mediaKindOf(m) === kind)
       .map((m) => {
         const title = m.title.toLowerCase();
         let score = 0;
@@ -621,11 +1405,11 @@ export async function searchMoviesPage(query: string, mode: MovieSourceMode, reg
     return { results, page: 1, totalPages: 1 };
   }
   const safePage = Math.max(1, Math.floor(page));
-  const cacheKey = `search:${region}:${q.toLowerCase()}:${safePage}`;
+  const cacheKey = `search:${kind}:${region}:${q.toLowerCase()}:${safePage}`;
   return withStaleCache(cacheKey, async () => {
-    const data = await tmdb<any>('search/movie', { query: q, include_adult: 'false', page: safePage, region });
+    const data = await tmdb<any>(kind === 'show' ? 'search/tv' : 'search/movie', { query: q, include_adult: 'false', page: safePage, region });
     const out: MovieSearchPage = {
-      results: ((data.results || []) as any[]).map(mapSummary).filter((m) => m.posterPath),
+      results: ((data.results || []) as any[]).map((row) => mapSummary(row, kind)).filter((m) => m.posterPath),
       page: safePage,
       totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
     };
@@ -645,6 +1429,7 @@ export async function searchMovieCandidates(query: string, mode: MovieSourceMode
     const target = normalizeTitle(q);
     const tokens = target.split(' ').filter(Boolean);
     return getSeedMovies()
+      .filter((movie) => movie.kind !== 'show')
       .map((movie) => {
         const title = normalizeTitle(movie.title);
         let score = 0;
@@ -699,10 +1484,10 @@ export async function searchMovies(query: string, mode: MovieSourceMode, region:
 
 interface TmdbProviderRow { provider_id: number; provider_name: string; display_priority?: number }
 
-export async function getRegionProviderList(region: string): Promise<TmdbProviderRow[]> {
-  const cacheKey = `providers:${region}`;
+export async function getRegionProviderList(region: string, kind: MediaKind = 'movie'): Promise<TmdbProviderRow[]> {
+  const cacheKey = `providers:${kind}:${region}`;
   return withStaleCache(cacheKey, async () => {
-    const data = await tmdb<any>('watch/providers/movie', { watch_region: region });
+    const data = await tmdb<any>(kind === 'show' ? 'watch/providers/tv' : 'watch/providers/movie', { watch_region: region });
     const list = ((data.results || []) as TmdbProviderRow[]).sort((a, b) => (a.display_priority || 99) - (b.display_priority || 99));
     writeCache(cacheKey, list, PROVIDER_TTL);
     return list;
@@ -724,31 +1509,43 @@ async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T) => Pr
 
 /** Builds a hydrated candidate pool for a live session. Hard filters are applied before fetching. */
 export async function getLiveCandidates(filters: NightFilters, region: string, surprise = false): Promise<Movie[]> {
+  const kind: MediaKind = filters.kind === 'show' ? 'show' : 'movie';
+  const show = kind === 'show';
   const ids: number[] = [];
-  const baseParams: Record<string, string | number | undefined> = {
-    include_adult: 'false',
-    'vote_count.gte': 80,
-    'with_runtime.gte': 45,
-    'with_runtime.lte': filters.maxRuntime,
-    'primary_release_date.gte': `${filters.yearFrom}-01-01`,
-    'primary_release_date.lte': `${filters.yearTo}-12-31`,
-    watch_region: region,
-  };
+  const baseParams: Record<string, string | number | undefined> = show
+    ? {
+      include_adult: 'false',
+      'vote_count.gte': 80,
+      'first_air_date.gte': `${filters.yearFrom}-01-01`,
+      'first_air_date.lte': `${filters.yearTo}-12-31`,
+      include_null_first_air_dates: 'false',
+      watch_region: region,
+    }
+    : {
+      include_adult: 'false',
+      'vote_count.gte': 80,
+      'with_runtime.gte': 45,
+      'with_runtime.lte': filters.maxRuntime,
+      'primary_release_date.gte': `${filters.yearFrom}-01-01`,
+      'primary_release_date.lte': `${filters.yearTo}-12-31`,
+      watch_region: region,
+    };
   if (filters.language !== 'any') {
     baseParams.with_original_language = filters.language === 'other' ? 'xx' : filters.language;
     if (filters.language === 'other') delete baseParams.with_original_language;
   }
-  const excludedIds = filters.excludedGenres.map((g) => GENRE_ID_BY_NAME[g]).filter(Boolean);
+  const genreMap = show ? TV_GENRE_ID_BY_NAME : GENRE_ID_BY_NAME;
+  const excludedIds = filters.excludedGenres.map((g) => genreMap[g]).filter(Boolean);
   // Content restrictions exclude strong genres before hydration; tone checks happen in the engine too.
-  if (filters.content === 'no_horror' && !filters.excludedGenres.includes('Horror')) excludedIds.push(GENRE_ID_BY_NAME.Horror);
+  if (filters.content === 'no_horror' && !filters.excludedGenres.includes('Horror') && genreMap.Horror) excludedIds.push(genreMap.Horror);
   if (filters.content === 'family') {
-    for (const g of ['Horror', 'Thriller', 'Crime', 'War']) if (!excludedIds.includes(GENRE_ID_BY_NAME[g])) excludedIds.push(GENRE_ID_BY_NAME[g]);
+    for (const g of ['Horror', 'Thriller', 'Crime', 'War']) if (genreMap[g] && !excludedIds.includes(genreMap[g])) excludedIds.push(genreMap[g]);
   }
   if (excludedIds.length) baseParams.without_genres = excludedIds.join(',');
 
   if (filters.services.length) {
     try {
-      const providers = await getRegionProviderList(region);
+      const providers = await getRegionProviderList(region, kind);
       const selected = providers
         .filter((p) => filters.services.some((name) => normalizeProviderName(name) === normalizeProviderName(p.provider_name)))
         .map((p) => p.provider_id);
@@ -761,16 +1558,18 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
     }
   }
 
+  const endpoint = show ? 'tv' : 'movie';
+  const discoverPath = show ? 'discover/tv' : 'discover/movie';
   try {
     const pages = surprise ? [1, 2, 3] : [1, 2];
     const responses = await Promise.all([
-      ...pages.map((page) => tmdb<any>('discover/movie', { ...baseParams, sort_by: surprise ? 'vote_average.desc' : 'popularity.desc', 'vote_count.gte': surprise ? 400 : 80, page })),
-      tmdb<any>('discover/movie', { ...baseParams, sort_by: 'vote_average.desc', 'vote_count.gte': 900, page: 1 }),
+      ...pages.map((page) => tmdb<any>(discoverPath, { ...baseParams, sort_by: surprise ? 'vote_average.desc' : 'popularity.desc', 'vote_count.gte': surprise ? 400 : 80, page })),
+      tmdb<any>(discoverPath, { ...baseParams, sort_by: 'vote_average.desc', 'vote_count.gte': 900, page: 1 }),
     ]);
     for (const response of responses) for (const row of response.results || []) ids.push(row.id);
   } catch (error) {
     if (error instanceof MovieServiceError) throw error;
-    throw new Error(error instanceof Error ? error.message : 'Could not load movies from TMDB.');
+    throw new Error(error instanceof Error ? error.message : 'Could not load titles from TMDB.');
   }
 
   const unique = [...new Set(ids)].slice(0, 64);
@@ -778,7 +1577,7 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
   let transientError: unknown = null;
   const settled = await mapLimit(unique, 6, async (id) => {
     try {
-      return await fetchLiveMovie(`tmdb-${id}`, regionCode);
+      return await fetchLiveMovie(`${endpoint === 'tv' ? 'tmdb-tv' : 'tmdb'}-${id}`, regionCode);
     } catch (error) {
       if (isTransientMovieError(error) && !transientError) transientError = error;
       return null;
@@ -791,9 +1590,10 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
 
 export async function getMovieById(id: string, mode: MovieSourceMode, region: string): Promise<Movie> {
   if (mode === 'demo') {
-    const found = getSeedMovies().find((m) => m.id === id);
-    if (!found) throw new Error('This film is not in the demo catalog. Add a TMDB key to load live movie data.');
-    return found;
+    const found = getSeedItems().find((m) => m.id === id);
+    if (found) return found;
+    if (isTvmazeShowId(id)) return fetchTvmazeShow(id, region);
+    throw new Error('This title is not in the demo catalog. Add a TMDB key to load live data.');
   }
   return fetchLiveMovie(id, region);
 }

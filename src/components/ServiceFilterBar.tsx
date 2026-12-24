@@ -45,8 +45,8 @@ export function ServiceFilterBar({ options, selected, loading = false, onToggle,
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-faint">
         {selected.length
-          ? `Only films available on ${selected.join(' or ')} in ${regionLabel}. Uses live TMDB availability.`
-          : `Pick the services you have in ${regionLabel} to filter films by live TMDB availability.`}
+          ? `Only titles available on ${selected.join(' or ')} in ${regionLabel}. Uses live TMDB availability.`
+          : `Pick the services you have in ${regionLabel} to filter titles by live TMDB availability.`}
       </p>
     </div>
   );

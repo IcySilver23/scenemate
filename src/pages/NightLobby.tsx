@@ -342,7 +342,7 @@ export function NightLobbyPage() {
   return (
     <div className="mx-auto w-full max-w-[1080px] px-4 pb-16 pt-6 sm:px-6 sm:pt-9">
       <div className="mb-7 max-w-[680px]">
-        <p className="eyebrow mb-2">Movie night lobby</p>
+        <p className="eyebrow mb-2">Night lobby</p>
         <h1 className="font-display text-balance text-[2.2rem] font-medium leading-[1.03] tracking-[-0.03em] text-cream sm:text-[2.8rem]">
           {lobbyTitle}
         </h1>
@@ -363,11 +363,11 @@ export function NightLobbyPage() {
       </div>
 
       {session.scheduledFor && (
-        <section className="mb-5 rounded-2xl border border-brand/25 bg-brand/[0.07] p-4 sm:p-5" aria-label="Scheduled movie night">
+        <section className="mb-5 rounded-2xl border border-brand/25 bg-brand/[0.07] p-4 sm:p-5" aria-label="Scheduled night">
           <div className="flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand"><CalendarDays size={18} /></span>
             <div className="min-w-0">
-              <p className="eyebrow mb-1 text-brand-soft">Scheduled movie night</p>
+              <p className="eyebrow mb-1 text-brand-soft">Scheduled night</p>
               <p className="font-display text-[1.35rem] font-medium leading-tight tracking-[-0.02em] text-cream"><span className="sr-only">Your time: </span>{formatScheduledDate(session.scheduledFor, myZone)}</p>
               <p className="mt-1 text-[12px] text-muted">Your time · {myZone}</p>
               {partnerId && partnerZone && (
@@ -636,7 +636,7 @@ export function NightLobbyPage() {
             </div>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5">
-            <div><p className="text-[13px] font-bold text-cream">Rewatches allowed</p><p className="mt-0.5 text-[11.5px] text-faint">Off skips films either of you has watched or rated.</p></div>
+            <div><p className="text-[13px] font-bold text-cream">Rewatches allowed</p><p className="mt-0.5 text-[11.5px] text-faint">Off skips titles either of you has watched or rated.</p></div>
             <button type="button" role="switch" aria-checked={prefsDraft.allowRewatches} onClick={() => setPrefsDraft((p) => ({ ...p, allowRewatches: !p.allowRewatches }))} className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${prefsDraft.allowRewatches ? 'border-brand bg-brand' : 'border-white/40 bg-white/[0.12]'}`} aria-label="Rewatches allowed">
               <span aria-hidden="true" className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white transition-all ${prefsDraft.allowRewatches ? 'left-[22px]' : 'left-[3px]'}`} />
             </button>

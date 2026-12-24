@@ -64,11 +64,11 @@ export function TermsPage() {
     <LegalArticle
       eyebrow="Legal and trust"
       title="Terms of use"
-      intro="These terms explain the rules for using SceneMate. SceneMate is a free tool that helps people choose a film together. It does not host films, sell streaming access or guarantee that a film is available."
+      intro="These terms explain the rules for using SceneMate. SceneMate is a free tool that helps people choose a movie or show together. It does not host movies or shows, sell streaming access or guarantee that a title is available."
     >
       <Section title="1. About SceneMate">
-        <p>SceneMate gives film suggestions based on the tastes, swipes, mood notes and filters that you and your partner enter. Picks are suggestions only. You decide what to watch.</p>
-        <p>SceneMate has two modes. Local demo mode keeps accounts and data in this browser. Cloud mode uses Supabase for sign-in and sync. Live movie data comes from TMDB through a small proxy.</p>
+        <p>SceneMate gives movie and show suggestions based on the tastes, swipes, mood notes and filters that you and your partner enter. Picks are suggestions only. You decide what to watch.</p>
+        <p>SceneMate has two modes. Local demo mode keeps accounts and data in this browser. Cloud mode uses Supabase for sign-in and sync. Live movie and show data comes from TMDB through a small proxy, and demo show data comes from TVMaze.</p>
       </Section>
 
       <Section title="2. Who can use SceneMate">
@@ -85,7 +85,7 @@ export function TermsPage() {
       </Section>
 
       <Section title="4. Acceptable use">
-        <p>Use SceneMate for personal movie nights and related planning. Do not:</p>
+        <p>Use SceneMate for personal movie and show nights and related planning. Do not:</p>
         <Bullets items={[
           'Break the law, harass people, or upload malicious files or code.',
           'Try to access another user’s account or data, or bypass security, rate limits or access controls.',
@@ -96,20 +96,20 @@ export function TermsPage() {
         <p>We may rate-limit, block or remove access to protect SceneMate, its users or its providers.</p>
       </Section>
 
-      <Section title="5. Your content and movie nights">
+      <Section title="5. Your content and nights">
         <p>You keep ownership of what you enter, such as your display name, taste answers, ratings, watchlist, mood notes and swipes. You give SceneMate permission to store and process that content only to run the service for you and, where you share a couple or room, with the people in it.</p>
-        <p>Your connected partner can see your profile and taste data and shared couple data. People who join your movie night can see its room data, swipes and result. Do not put sensitive personal information in your display name, mood notes or other shared fields.</p>
-        <p>Old lobbies and unfinished movie nights expire after 7 days. You can delete an unfinished room in the lobby and delete your cloud account in Profile.</p>
+        <p>Your connected partner can see your profile and taste data and shared couple data. People who join your night can see its room data, swipes and result. Do not put sensitive personal information in your display name, mood notes or other shared fields.</p>
+        <p>Old lobbies and unfinished nights expire after 7 days. You can delete an unfinished room in the lobby and delete your cloud account in Profile.</p>
       </Section>
 
-      <Section title="6. Movie data and third-party links">
-        <p>Movie metadata, artwork and lists come from TMDB. Live watch provider data comes from TMDB and JustWatch. Trailers and watch links can open YouTube, TMDB or a streaming provider. SceneMate does not control those sites, and their terms and privacy policies apply.</p>
+      <Section title="6. Movie and show data and third-party links">
+        <p>Movie metadata, artwork and lists come from TMDB. Demo show data and images come from TVMaze. Live watch provider data comes from TMDB and JustWatch. Trailers and watch links can open YouTube, TMDB or a streaming provider. SceneMate does not control those sites, and their terms and privacy policies apply.</p>
         <p>See <Link to="/tmdb-attribution" className="link">TMDB attribution</Link> for details. SceneMate is not endorsed or certified by TMDB.</p>
       </Section>
 
       <Section title="7. Availability and changes">
-        <p>SceneMate is free and provided as it is. It may be slow, unavailable, change or stop at any time. Free hosting and database plans can pause or reach their limits, and cached movie or provider details can be out of date. We do not promise uptime, backups or that any feature will stay available.</p>
-        <p>Recommendations use local estimates. They can be wrong, incomplete or surprising. Check film details, ratings, content warnings and availability with the provider before you watch.</p>
+        <p>SceneMate is free and provided as it is. It may be slow, unavailable, change or stop at any time. Free hosting and database plans can pause or reach their limits, and cached title or provider details can be out of date. We do not promise uptime, backups or that any feature will stay available.</p>
+        <p>Recommendations use local estimates. They can be wrong, incomplete or surprising. Check title details, ratings, content warnings and availability with the provider before you watch.</p>
       </Section>
 
       <Section title="8. Ending use, suspension and deletion">
@@ -118,7 +118,7 @@ export function TermsPage() {
       </Section>
 
       <Section title="9. Disclaimers and liability">
-        <p>SceneMate is provided “as is” and “as available”, without warranties of any kind. To the extent the law allows, SceneMate and its maintainers are not liable for indirect or consequential losses, lost data, missed movie nights, or losses that come from recommendations, third-party sites or streaming availability.</p>
+        <p>SceneMate is provided “as is” and “as available”, without warranties of any kind. To the extent the law allows, SceneMate and its maintainers are not liable for indirect or consequential losses, lost data, missed nights, or losses that come from recommendations, third-party sites or streaming availability.</p>
         <p>Nothing in these terms limits rights that cannot be limited by law. If a rule in these terms is not enforceable, the other rules still apply.</p>
       </Section>
 
@@ -143,7 +143,7 @@ export function PrivacyPolicyPage() {
       <Section title="1. Short version">
         <Bullets items={[
           'Demo mode keeps accounts and personal data in this browser only.',
-          'Cloud mode stores your account and movie-night data in Supabase so you and your partner can sync.',
+          'Cloud mode stores your account and night data in Supabase so you and your partner can sync.',
           'Recommendations run in your browser. We do not send your taste profile to an AI service.',
           'Anonymous session evaluation logs are saved only when you and your partner both turn them on in Profile. You can turn this off at any time, and we then remove the logs from your sessions.',
           'You can export your data, clear browser data, sign out or delete your cloud account in Profile.',
@@ -152,49 +152,49 @@ export function PrivacyPolicyPage() {
       </Section>
 
       <Section title="2. Local demo mode">
-        <p>Demo mode has no cloud account. Demo accounts (with password-like hashes), tastes, couple data, movie nights and settings stay in <code className="text-cream">localStorage</code> on this browser. If both demo partners turn on evaluation logs, anonymous session logs also stay in this browser only. Nothing is sent to Supabase or the SceneMate error-report endpoint.</p>
-        <p>The app may still make public requests for movie configuration, artwork and live data to TMDB or the movie proxy, and service-worker caches store app files and movie images. Clear browser data in Profile or clear site data in your browser to remove local demo data.</p>
+        <p>Demo mode has no cloud account. Demo accounts (with password-like hashes), tastes, couple data, nights and settings stay in <code className="text-cream">localStorage</code> on this browser. If both demo partners turn on evaluation logs, anonymous session logs also stay in this browser only. Nothing is sent to Supabase or the SceneMate error-report endpoint.</p>
+        <p>The app may still make public requests for catalog configuration, artwork and live data to TMDB, TVMaze or the catalog proxy, and service-worker caches store app files and artwork. Clear browser data in Profile or clear site data in your browser to remove local demo data.</p>
       </Section>
 
       <Section title="3. Cloud account data">
         <p>When cloud sync is enabled, Supabase stores:</p>
         <Bullets items={[
           <><strong className="text-cream">Account:</strong> email address, sign-in data and password handling. Supabase handles your password; SceneMate never stores it.</>,
-          <><strong className="text-cream">Profile:</strong> display name, email, region, time zone, taste answers, ratings, favourites, dislikes, watchlist and watched films. It also stores your evaluation consent switch, which is off by default.</>,
+          <><strong className="text-cream">Profile:</strong> display name, email, region, time zone, taste answers, ratings, favourites, dislikes, watchlist and watched titles. It also stores your evaluation consent switch, which is off by default.</>,
           <><strong className="text-cream">Couple data:</strong> shared watchlist, joint watched history, successful picks and member IDs.</>,
-          <><strong className="text-cream">Movie nights:</strong> room code, filters, mood notes, swipes, results, confirmations, undo count, schedule times and, only when both members opt in, an anonymous evaluation log (film IDs, swipe decisions, confidence signals, weights, timing and fairness penalty; no names, emails, room code or user IDs).</>,
+          <><strong className="text-cream">Nights:</strong> room code, filters, mood notes, swipes, results, confirmations, undo count, schedule times and, only when both members opt in, an anonymous evaluation log (title IDs, swipe decisions, confidence signals, weights, timing and fairness penalty; no names, emails, room code or user IDs).</>,
           <><strong className="text-cream">Invites and push:</strong> short-lived invite codes, and for devices where notifications are on, the push endpoint, browser encryption keys and timestamps.</>,
         ]} />
       </Section>
 
       <Section title="4. Browser storage on your device">
-        <p>SceneMate keeps an offline copy of your profile, partner name, couple and recent nights, plus pending offline swipes. It also stores your notification choice, evaluation consent choice, streaming-service choices, your choice to hide the install banner, a 24-hour Letterboxd import undo snapshot, local error reports (newest 20, sanitized), movie caches and service-worker app files.</p>
+        <p>SceneMate keeps an offline copy of your profile, partner name, couple and recent nights, plus pending offline swipes. It also stores your notification choice, evaluation consent choice, streaming-service choices, your choice to hide the install banner, a 24-hour Letterboxd import undo snapshot, local error reports (newest 20, sanitized), title caches and service-worker app files.</p>
         <p>Supabase stores your cloud sign-in session in browser storage so you stay signed in. See the <Link to="/storage" className="link">Cookies and storage notice</Link> for the keys, purposes and removal rules.</p>
       </Section>
 
       <Section title="5. Error reports">
-        <p>SceneMate uses error reports to find bugs and recover from crashes. In cloud mode the app may send a short report to the SceneMate Cloudflare Worker endpoint <code className="text-cream">POST /client-errors</code>, where it appears in Worker logs. The report can include the error name and message, stack trace, a route shape such as <code className="text-cream">/movie/:id</code>, source (for example browser, React or movie service) and a few technical fields such as a status code.</p>
+        <p>SceneMate uses error reports to find bugs and recover from crashes. In cloud mode the app may send a short report to the SceneMate Cloudflare Worker endpoint <code className="text-cream">POST /client-errors</code>, where it appears in Worker logs. The report can include the error name and message, stack trace, a route shape such as <code className="text-cream">/movie/:id</code>, source (for example browser, React or catalog service) and a few technical fields such as a status code.</p>
         <p>Before sending, the app removes emails, bearer tokens, JSON Web Tokens, passwords, secret fields, query strings and route IDs. Reports never include partner data or taste data. Sending is capped at 5 reports per minute and 20 per session. Demo mode keeps reports only in this browser.</p>
       </Section>
 
       <Section title="6. How and why we use data">
         <Bullets items={[
-          'Run SceneMate: sign you in, save your taste, sync couple data and movie nights, and show shared rooms.',
+          'Run SceneMate: sign you in, save your taste, sync couple data and nights, and show shared rooms.',
           'Make recommendations: ranking and taste models run in your browser with your profile and session data.',
           'Evaluate recommendation quality: if you and your partner both opt in, we measure top-pick like rate, both-like rate, mutual-match rate, undo rate and time to pick from anonymous session logs, then use the aggregate numbers to tune scoring weights and the fairness penalty.',
           'Send notifications: only if you turn them on, using the browser push subscription for that device.',
           'Keep the service safe and reliable: rate limits, abuse prevention and sanitized error logs.',
           'Respond to you: answer support, privacy or legal requests that you send through the contact page.',
         ]} />
-        <p>We do not sell personal data. We do not use your taste profile, mood notes or movie nights for advertising. We do not use third-party analytics or advertising cookies.</p>
+        <p>We do not sell personal data. We do not use your taste profile, mood notes or nights for advertising. We do not use third-party analytics or advertising cookies.</p>
       </Section>
 
       <Section title="7. Who can see data">
         <Bullets items={[
           'You can see and export your own account, profile, taste, sessions, push devices and pending offline swipes.',
-          'Your connected partner can see your profile and taste data, shared couple data and shared movie nights. Partner taste data is not included in your export.',
+          'Your connected partner can see your profile and taste data, shared couple data and shared nights. Partner taste data is not included in your export.',
           'Other signed-in users cannot read your rows. Supabase row-level security limits access. The project owner uses the service role only to read consented anonymous evaluation logs and aggregate the metrics.',
-          'Service providers process data to run the service: Supabase (database, auth and realtime), Cloudflare (movie proxy, rate limits and error logs), TMDB and JustWatch (movie and provider data), YouTube (trailers) and GitHub Pages (static hosting).',
+          'Service providers process data to run the service: Supabase (database, auth and realtime), Cloudflare (catalog proxy, rate limits and error logs), TMDB and JustWatch (movie and provider data), TVMaze (show data), YouTube (trailers) and GitHub Pages (static hosting).',
           'We may disclose data if the law requires it or if needed to protect users, the service or its providers.',
         ]} />
       </Section>
@@ -213,10 +213,10 @@ export function PrivacyPolicyPage() {
 
       <Section title="9. How long data is kept">
         <Bullets items={[
-          'Local browser data stays until you sign out, clear browser data, delete your account or clear site data in your browser. The Letterboxd undo snapshot expires after 24 hours. Movie caches are pruned and kept at most 7 days past freshness for downtime fallback. Local error reports are capped at 20.',
+          'Local browser data stays until you sign out, clear browser data, delete your account or clear site data in your browser. The Letterboxd undo snapshot expires after 24 hours. Title caches are pruned and kept at most 7 days past freshness for downtime fallback. Local error reports are capped at 20.',
           'Cloud account data stays while your account exists. Deleting your cloud account removes your Supabase Auth account, profile and taste data, sessions, invite codes, shared couple row and push subscriptions. Your partner keeps their own account, but shared lists and history are deleted. Turning evaluation logs off removes evaluation logs from your sessions; a new night is logged only after both partners opt in again.',
           'Push subscriptions are removed when you turn notifications off, sign out, delete your account or clear browser data.',
-          'Old lobbies and unfinished movie nights expire after 7 days. Invite codes expire and are marked used after connection.',
+          'Old lobbies and unfinished nights expire after 7 days. Invite codes expire and are marked used after connection.',
           'Sanitized error reports sent to the Worker appear in Worker logs and are kept under Cloudflare’s log retention settings. SceneMate does not store them in its own database.',
         ]} />
       </Section>
@@ -258,7 +258,7 @@ export function TmdbAttributionPage() {
     <LegalArticle
       eyebrow="Legal and trust"
       title="TMDB attribution"
-      intro="SceneMate uses movie data and artwork from TMDB. This page explains what comes from TMDB and the limits of that data."
+      intro="SceneMate uses movie data and artwork from TMDB, and show data from TMDB in live mode and TVMaze in demo mode. This page explains what comes from these sources and the limits of that data."
     >
       <Callout>
         <strong className="font-bold text-cream">This product uses the TMDB API but is not endorsed or certified by TMDB.</strong>
@@ -266,9 +266,9 @@ export function TmdbAttributionPage() {
 
       <Section title="What comes from TMDB">
         <Bullets items={[
-          'Movie titles, release dates, overviews, runtimes, genres, keywords, ratings, cast and crew details.',
+          'Movie and TV show titles, release dates, overviews, runtimes or episode lengths, genres, keywords, ratings, cast and crew details.',
           'Poster and backdrop artwork loaded from image.tmdb.org.',
-          'Popular, top-rated, now-playing, upcoming, trending and search lists in live mode.',
+          'Popular, top-rated, now-playing, on-the-air, upcoming, trending and search lists in live mode.',
           'Region-aware watch provider data when live mode is on. TMDB supplies this data through JustWatch.',
         ]} />
         <p>SceneMate is not affiliated with TMDB or JustWatch. TMDB and JustWatch names and marks belong to their owners.</p>
@@ -277,14 +277,15 @@ export function TmdbAttributionPage() {
       <Section title="Demo catalog and sample providers">
         <p>The bundled demo catalog uses real movie metadata and artwork from TMDB through a public mirror. Demo-mode streaming providers are representative sample data, not verified availability. Demo listings stop at 2023, and trailer keys and real upcoming release dates can be missing.</p>
         <p>Live mode uses current TMDB data. Availability differs by region and can change at any time. Always check the streaming service before you watch.</p>
+        <p>The bundled demo catalog also includes shows from TVMaze, with metadata and images from TVMaze (tvmaze.com). SceneMate is not endorsed by TVMaze.</p>
       </Section>
 
       <Section title="Watch links and trailers">
-        <p>“Watch now” links open TMDB or JustWatch provider pages in a new tab. SceneMate does not host films, sell streaming access or receive payment from providers. Trailers use an embedded YouTube player when TMDB has a trailer key; otherwise the trailer button opens a YouTube search. YouTube and streaming providers have their own terms and privacy policies.</p>
+        <p>“Watch now” links open TMDB or JustWatch provider pages in a new tab. SceneMate does not host movies or shows, sell streaming access or receive payment from providers. Trailers use an embedded YouTube player when TMDB has a trailer key; otherwise the trailer button opens a YouTube search. YouTube and streaming providers have their own terms and privacy policies.</p>
       </Section>
 
       <Section title="Accuracy and caching">
-        <p>TMDB data can be incomplete or out of date. SceneMate caches movie details, lists and providers in the browser and at the Worker edge to reduce requests. Cached data can stay up to 7 days past its fresh time as a fallback when TMDB is down. If something is wrong, check the title on TMDB and open a GitHub issue using the <Link to="/contact" className="link">Contact page</Link>.</p>
+        <p>TMDB data can be incomplete or out of date. SceneMate caches title details, lists and providers in the browser and at the Worker edge to reduce requests. Cached data can stay up to 7 days past its fresh time as a fallback when TMDB is down. If something is wrong, check the title on TMDB and open a GitHub issue using the <Link to="/contact" className="link">Contact page</Link>.</p>
       </Section>
 
       <Section title="TMDB terms and privacy">
@@ -308,7 +309,7 @@ export function StorageNoticePage() {
     >
       <Section title="Cookies and server logs">
         <p>SceneMate does not set cookies for advertising, analytics or tracking. The app does not use third-party analytics scripts.</p>
-        <p>Hosting and service providers can process normal request data such as IP address, browser type, time and requested page. This happens on GitHub Pages (static files), Supabase (sign-in and sync), Cloudflare (movie proxy, rate limits and error logs), TMDB and JustWatch (movie data) and YouTube (trailers). Those providers handle the data under their own policies listed in the <Link to="/privacy" className="link">Privacy policy</Link>.</p>
+        <p>Hosting and service providers can process normal request data such as IP address, browser type, time and requested page. This happens on GitHub Pages (static files), Supabase (sign-in and sync), Cloudflare (catalog proxy, rate limits and error logs), TMDB and JustWatch (movie and provider data), TVMaze (show data) and YouTube (trailers). Those providers handle the data under their own policies listed in the <Link to="/privacy" className="link">Privacy policy</Link>.</p>
       </Section>
 
       <Section title="Local storage on this device">
@@ -326,12 +327,12 @@ export function StorageNoticePage() {
             <tbody className="divide-y divide-white/[0.06] text-cream/75">
               <tr>
                 <td className="px-4 py-3 font-mono text-[11.5px] text-cream/90">scenemate.demo.db.v1<br />scenemate.demo.session.v1</td>
-                <td className="px-4 py-3">Demo accounts (with password-like hashes), demo tastes, couple data, movie nights, optional anonymous evaluation logs and the signed-in demo user.</td>
+                <td className="px-4 py-3">Demo accounts (with password-like hashes), demo tastes, couple data, nights, optional anonymous evaluation logs and the signed-in demo user.</td>
                 <td className="px-4 py-3">Clear browser data, or clear site data in your browser.</td>
               </tr>
               <tr>
                 <td className="px-4 py-3 font-mono text-[11.5px] text-cream/90">scenemate.offline.v1.&lt;userId&gt;</td>
-                <td className="px-4 py-3">Offline copy of your profile, partner name, couple and recent movie nights.</td>
+                <td className="px-4 py-3">Offline copy of your profile, partner name, couple and recent nights.</td>
                 <td className="px-4 py-3">Sign out, Clear browser data, account deletion or a newer snapshot.</td>
               </tr>
               <tr>
@@ -361,7 +362,7 @@ export function StorageNoticePage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 font-mono text-[11.5px] text-cream/90">scenemate.moviecache.v3.*</td>
-                <td className="px-4 py-3">Public movie details, lists, search results and provider data. No taste or account data. Fresh for 4 to 24 hours (up to 7 days for provider lists); stale copies stay up to 7 days past fresh time for downtime fallback. Capped at about 160 entries and 1.5 million characters.</td>
+                <td className="px-4 py-3">Public title details, lists, search results and provider data. No taste or account data. Fresh for 4 to 24 hours (up to 7 days for provider lists); stale copies stay up to 7 days past fresh time for downtime fallback. Capped at about 160 entries and 1.5 million characters.</td>
                 <td className="px-4 py-3">Cache pruning, Clear browser data or clear site data.</td>
               </tr>
               <tr>
@@ -396,7 +397,7 @@ export function StorageNoticePage() {
 
       <Section title="How to clear or control storage">
         <Bullets items={[
-          'Open Profile → Privacy & data → Clear browser data to remove local personal data, local error reports and movie caches on this device.',
+          'Open Profile → Privacy & data → Clear browser data to remove local personal data, local error reports and title caches on this device.',
           'Sign out in Profile to remove personal local data for that user.',
           'Use Delete account in Account & security to permanently remove your cloud account and related data.',
           'Use your browser settings to clear site data for this site. This also removes demo data and service-worker caches.',
@@ -416,7 +417,7 @@ export function ContactPage() {
       intro="SceneMate is a small independent project. GitHub is the public contact channel for support, bugs, privacy questions and legal requests."
     >
       <Section title="Support, bugs and feedback">
-        <p>Open an issue in the public GitHub repository for bugs, broken movie data, accessibility problems, feature ideas or questions about these pages.</p>
+        <p>Open an issue in the public GitHub repository for bugs, broken title data, accessibility problems, feature ideas or questions about these pages.</p>
         <div className="flex flex-wrap gap-2.5">
           <ExternalLink href={ISSUES_URL}>
             <span className="btn btn-primary btn-sm">Open a support issue</span>
@@ -448,7 +449,7 @@ export function ContactPage() {
         <p>This is a volunteer project. We answer on a best-effort basis and cannot promise a response time. There is no emergency or phone support. For urgent account safety, sign out of all devices in Profile and change your password through password reset.</p>
       </Section>
 
-      <Section title="Movie data and attribution">
+      <Section title="Movie and show data and attribution">
         <p>SceneMate is not endorsed or certified by TMDB. For movie data corrections, see the <Link to="/tmdb-attribution" className="link">TMDB attribution</Link> page. TMDB also has its own <ExternalLink href={TMDB_URL}>website and data correction tools</ExternalLink>.</p>
       </Section>
     </LegalArticle>

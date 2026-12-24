@@ -59,13 +59,13 @@ describe('browser notification helpers', () => {
     const storage = new MemoryStorage();
     const { shown } = stubNotification('granted');
     const events = [
-      { kind: 'night_start' as const, title: 'Movie night started', body: 'Sam started the night.', url: '/night/1/swipe', tag: 'night-start-1' },
-      { kind: 'confirmation' as const, title: 'Partner confirmed the film', body: 'Sam confirmed "Inception".', url: '/night/1/reveal', tag: 'confirm-1' },
+      { kind: 'night_start' as const, title: 'Night started', body: 'Sam started the night.', url: '/night/1/swipe', tag: 'night-start-1' },
+      { kind: 'confirmation' as const, title: 'Partner confirmed the pick', body: 'Sam confirmed "Inception".', url: '/night/1/reveal', tag: 'confirm-1' },
     ];
     expect(showNotificationEvents('user-1', events, storage)).toBe(0);
     setNotificationPreference('user-1', true, storage);
     expect(showNotificationEvents('user-1', events, storage)).toBe(2);
-    expect(shown.map((item) => item.title)).toEqual(['Movie night started', 'Partner confirmed the film']);
+    expect(shown.map((item) => item.title)).toEqual(['Night started', 'Partner confirmed the pick']);
     expect(shown[0].options).toMatchObject({ body: 'Sam started the night.', tag: 'night-start-1' });
   });
 

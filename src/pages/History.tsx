@@ -71,8 +71,8 @@ export function HistoryPage() {
   const finishedNights = sessions.filter((s) => ['revealed', 'confirmed', 'needs_choice'].includes(s.status)).length;
 
   const stats = [
-    { label: couple ? 'Watched together' : 'Films watched', value: String(couple ? joint.length : personalWatched.length), icon: Eye },
-    { label: 'Movie nights', value: String(finishedNights), icon: CalendarDays },
+    { label: couple ? 'Watched together' : 'Titles watched', value: String(couple ? joint.length : personalWatched.length), icon: Eye },
+    { label: 'Nights', value: String(finishedNights), icon: CalendarDays },
     { label: 'Your average rating', value: avgRating !== null ? `${avgRating.toFixed(1)} ★` : '—', icon: Star },
     { label: couple ? 'Both loved' : 'Favorites', value: String(couple ? couple.successful.length : profile?.taste.favoriteMovies.length || 0), icon: ThumbsUp },
   ];
@@ -94,7 +94,7 @@ export function HistoryPage() {
   const loadingAll = resolving && allIds.length > 0 && !joint.length && !ratedList.length && !pastSessions.length && !personalWatched.length;
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'watched', label: couple ? 'Watched together' : 'Watched', count: couple ? joint.length : personalWatched.length },
-    { id: 'sessions', label: 'Movie nights', count: pastSessions.length },
+    { id: 'sessions', label: 'Nights', count: pastSessions.length },
     { id: 'ratings', label: 'Ratings', count: ratedIds.length },
   ];
 
@@ -102,7 +102,7 @@ export function HistoryPage() {
     <div className="page-wrap pb-10 pt-6 md:pt-10">
       <div className="max-w-[680px]">
         <p className="eyebrow mb-2">History</p>
-        <h1 className="font-display text-balance text-[2.3rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[3rem]">Every film you have shared.</h1>
+        <h1 className="font-display text-balance text-[2.3rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[3rem]">Every movie and show you have shared.</h1>
         <p className="mt-2.5 text-[0.93rem] leading-relaxed text-muted">A record of what you watched, the nights that led there, and how you felt afterward. Ratings here directly tune your next recommendations.</p>
       </div>
 
@@ -187,8 +187,8 @@ export function HistoryPage() {
                 <EmptyState
                   icon={Users}
                   title="No shared watch history yet"
-                  text="Confirm a pick at the end of a movie night and mark it watched. It will land here for both of you to rate afterward."
-                  action={<Link to="/night/new" className="btn btn-primary">Start a movie night</Link>}
+                  text="Confirm a pick at the end of a night and mark it watched. It will land here for both of you to rate afterward."
+                  action={<Link to="/night/new" className="btn btn-primary">Start a night</Link>}
                 />
               </div>
             )}
@@ -197,8 +197,8 @@ export function HistoryPage() {
                 <EmptyState
                   icon={Eye}
                   title="Nothing watched yet"
-                  text="Mark films as watched from any movie page or during a movie night. Connect a partner to build a shared history together."
-                  action={<div className="flex flex-wrap justify-center gap-2.5"><Link to="/discover" className="btn btn-primary">Find a film</Link><Link to="/night/new" className="btn btn-secondary">Start a solo night</Link></div>}
+                  text="Mark movies and shows as watched from any title page or during a night. Connect a partner to build a shared history together."
+                  action={<div className="flex flex-wrap justify-center gap-2.5"><Link to="/discover" className="btn btn-primary">Find something to watch</Link><Link to="/night/new" className="btn btn-secondary">Start a solo night</Link></div>}
                 />
               </div>
             )}
@@ -207,8 +207,8 @@ export function HistoryPage() {
             {ownOnlyWatched.length > 0 && (
               <section>
                 <div className="mb-4">
-                  <p className="eyebrow mb-1.5">{couple ? 'Watched on your own' : 'Your watched films'}</p>
-                  <h2 className="font-display text-[1.55rem] font-medium leading-tight tracking-[-0.02em] text-cream">{couple ? 'Films you have seen separately' : 'Films you have seen'}</h2>
+                  <p className="eyebrow mb-1.5">{couple ? 'Watched on your own' : 'Your watched titles'}</p>
+                  <h2 className="font-display text-[1.55rem] font-medium leading-tight tracking-[-0.02em] text-cream">{couple ? 'Titles you have seen separately' : 'Titles you have seen'}</h2>
                   <p className="mt-1 text-[0.84rem] text-muted">These count as seen for you. Use rewatch settings in Night Setup if you want them in couple picks.</p>
                 </div>
                 <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
@@ -227,14 +227,14 @@ export function HistoryPage() {
             <div className="panel py-2">
               <EmptyState
                 icon={HistoryIcon}
-                title="No movie nights yet"
+                title="No nights yet"
                 text="Every session you start, pause or finish is saved here. Completed nights show the pick you agreed on and the signal behind it."
-                action={<Link to="/night/new" className="btn btn-primary">Set up a movie night</Link>}
+                action={<Link to="/night/new" className="btn btn-primary">Set up a night</Link>}
               />
             </div>
           ) : (
             <div className="space-y-3">
-              <h2 className="sr-only">Movie nights</h2>
+              <h2 className="sr-only">Nights</h2>
               {pastSessions.map((session) => {
                 const picked = session.selectedMovieId || session.result?.movieId;
                 const movie = picked ? engineCatalog[picked] : null;
@@ -274,7 +274,7 @@ export function HistoryPage() {
                             <span className={`badge ${badgeTone} !px-2.5 !py-1 !text-[10px]`}>{STATUS_LABELS[session.status]}</span>
                             {session.result?.confidence && <span className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10px] text-muted">Signal {percentage(session.result.confidence.overall)}</span>}
                           </div>
-                          <h3 className="font-display mt-2 line-clamp-1 text-[1.2rem] font-medium leading-tight tracking-[-0.015em] text-cream">{isActive ? 'Night still in progress' : 'No film chosen'}</h3>
+                          <h3 className="font-display mt-2 line-clamp-1 text-[1.2rem] font-medium leading-tight tracking-[-0.015em] text-cream">{isActive ? 'Night still in progress' : 'No title chosen'}</h3>
                           <p className="mt-1 text-[11.5px] font-semibold text-faint">{MODE_LABELS[session.mode]} · {formatShortDate(session.updatedAt)} · {session.swipes.length} swipes</p>
                         </div>
                       </div>
@@ -296,7 +296,7 @@ export function HistoryPage() {
                   </article>
                 );
               })}
-              <p className="pt-1 text-[11px] leading-relaxed text-faint">Unfinished rooms expire after 7 days without activity. The host can delete a room earlier. Completed movie nights stay in your history. Signal is the engine’s computed confidence from profile depth, swipes, mutual fit, fairness and candidate margin — not a random percentage. It is not shown during swiping so it cannot sway decisions.</p>
+              <p className="pt-1 text-[11px] leading-relaxed text-faint">Unfinished rooms expire after 7 days without activity. The host can delete a room earlier. Completed nights stay in your history. Signal is the engine’s computed confidence from profile depth, swipes, mutual fit, fairness and candidate margin — not a random percentage. It is not shown during swiping so it cannot sway decisions.</p>
             </div>
           )
         ) : (
@@ -307,15 +307,15 @@ export function HistoryPage() {
                   <button key={id} type="button" onClick={() => setRatingFilter(id)} className={`chip chip-sm ${ratingFilter === id ? 'chip-active' : ''}`} aria-pressed={ratingFilter === id}>{label}</button>
                 ))}
               </div>
-              <Link to="/discover" className="btn btn-secondary btn-sm">Rate more films <ArrowUpRight size={13} /></Link>
+              <Link to="/discover" className="btn btn-secondary btn-sm">Rate more titles <ArrowUpRight size={13} /></Link>
             </div>
             {filteredRatings.length === 0 ? (
               <div className="panel py-2">
                 <EmptyState
                   icon={Star}
                   title={ratedIds.length === 0 ? 'No ratings yet' : 'No ratings in this range'}
-                  text={ratedIds.length === 0 ? 'Rate films from their detail pages, during onboarding, or after a movie night. Ratings teach the engine faster than anything else.' : 'Try a different filter, or rate more films to fill this range.'}
-                  action={ratedIds.length === 0 ? <Link to="/discover" className="btn btn-primary">Find films to rate</Link> : <button type="button" onClick={() => setRatingFilter('all')} className="btn btn-secondary btn-sm">Show all ratings</button>}
+                  text={ratedIds.length === 0 ? 'Rate movies and shows from their detail pages, during onboarding, or after a night. Ratings teach the engine faster than anything else.' : 'Try a different filter, or rate more titles to fill this range.'}
+                  action={ratedIds.length === 0 ? <Link to="/discover" className="btn btn-primary">Find titles to rate</Link> : <button type="button" onClick={() => setRatingFilter('all')} className="btn btn-secondary btn-sm">Show all ratings</button>}
                 />
               </div>
             ) : (
@@ -325,7 +325,7 @@ export function HistoryPage() {
                   const key = `rate-${movieId}`;
                   if (!movie) {
                     return failed.includes(movieId) ? (
-                      <div key={movieId} className="panel flex items-center justify-between p-4"><span className="text-[12px] text-muted">Film details unavailable offline</span><span className="text-[12px] font-bold text-amber">{rating} ★</span></div>
+                      <div key={movieId} className="panel flex items-center justify-between p-4"><span className="text-[12px] text-muted">Title details unavailable offline</span><span className="text-[12px] font-bold text-amber">{rating} ★</span></div>
                     ) : (
                       <div key={movieId} className="panel flex items-center gap-4 p-4"><div className="skeleton h-[74px] w-[50px] shrink-0 !rounded-lg" /><div className="flex-1"><div className="skeleton h-4 w-1/2" /><div className="skeleton mt-2 h-3 w-1/3" /></div></div>
                     );
@@ -359,7 +359,7 @@ export function HistoryPage() {
                 })}
               </div>
             )}
-            <p className="mt-5 flex items-start gap-1.5 text-[11px] leading-relaxed text-faint"><CheckCircle2 size={13} className="mt-0.5 shrink-0 text-mint" /> Ratings of 4–5 add a film to favorites and train positive taste. Ratings of 1–2 add it to disliked films and teach the engine what to avoid. Changing a rating updates both.</p>
+            <p className="mt-5 flex items-start gap-1.5 text-[11px] leading-relaxed text-faint"><CheckCircle2 size={13} className="mt-0.5 shrink-0 text-mint" /> Ratings of 4–5 add a title to favorites and train positive taste. Ratings of 1–2 add it to disliked titles and teach the engine what to avoid. Changing a rating updates both.</p>
           </div>
         )}
       </div>

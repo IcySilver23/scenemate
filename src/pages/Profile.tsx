@@ -360,7 +360,7 @@ export function ProfilePage() {
       notify('Browser notifications are on.', 'success');
       showBrowserNotification(
         'SceneMate notifications are on',
-        'You will see a note here when your partner connects, starts a night, or confirms a film.',
+        'You will see a note here when your partner connects, starts a night, or confirms a pick.',
         '/profile',
         `notify-on-${user.id}`,
       );
@@ -379,7 +379,7 @@ export function ProfilePage() {
   const languages = taste.languages.map((code) => LANGUAGE_LABELS[code] || code.toUpperCase());
   const decades = taste.decades.length ? [...taste.decades].sort((a, b) => a - b).map((d) => DECADES.find((x) => x.value === d)?.label || `${d}s`) : [];
   const stats = [
-    { label: 'Films rated', value: String(ratedEntries.length), icon: Star },
+    { label: 'Titles rated', value: String(ratedEntries.length), icon: Star },
     { label: 'Average rating', value: avgRating !== null ? `${avgRating.toFixed(1)} ★` : '—', icon: Sparkles },
     { label: 'Watched', value: String(taste.watched.length), icon: Eye },
     { label: 'Swipes logged', value: String(taste.swipeHistory.length), icon: Film },
@@ -431,7 +431,7 @@ export function ProfilePage() {
         ))}
       </div>
 
-      {failed.length > 0 && <div className="mt-5"><ErrorBanner message={`${failed.length} saved film${failed.length === 1 ? '' : 's'} could not be loaded from the movie service.`} onRetry={retry} /></div>}
+      {failed.length > 0 && <div className="mt-5"><ErrorBanner message={`${failed.length} saved title${failed.length === 1 ? '' : 's'} could not be loaded from the catalog.`} onRetry={retry} /></div>}
 
       <div className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px] lg:items-start">
         <div className="min-w-0 space-y-9">
@@ -440,7 +440,7 @@ export function ProfilePage() {
             <SectionHeader
               eyebrow="Your taste"
               title="The shape of what you love"
-              subtitle="These preferences start every recommendation. Onboarding ratings, swipes and post-movie feedback keep refining them."
+              subtitle="These preferences start every recommendation. Onboarding ratings, swipes and post-watch feedback keep refining them."
               action={<button type="button" onClick={openEdit} className="btn btn-secondary btn-sm"><Pencil size={13} /> Edit</button>}
             />
             <div className="grid gap-5 sm:grid-cols-2">
@@ -506,14 +506,14 @@ export function ProfilePage() {
           {/* Favorites */}
           <section>
             {favoriteMovies.length > 0 ? (
-              <MovieRow title="Favorite films" subtitle="Films you love most. They anchor your positive taste profile and help the engine read your tone.">
+              <MovieRow title="Favorite titles" subtitle="Titles you love most. They anchor your positive taste profile and help the engine read your tone.">
                 {favoriteMovies.map((m) => <RowItem key={m.id}><MovieCard movie={m} badge={<span className="badge badge-brand !p-1.5"><Heart size={11} fill="currentColor" /></span>} /></RowItem>)}
               </MovieRow>
             ) : (
               <div>
-                <SectionHeader eyebrow="Favorites" title="Favorite films" subtitle="Rate films 4–5 stars or add favorites from any movie page. Favorites anchor your positive taste profile." />
+                <SectionHeader eyebrow="Favorites" title="Favorite titles" subtitle="Rate titles 4–5 stars or add favorites from any detail page. Favorites anchor your positive taste profile." />
                 <div className="panel">
-                  <EmptyState icon={Heart} title="No favorite films yet" text="Find a few films you love and rate them from their detail pages." action={<Link to="/discover" className="btn btn-primary">Browse Discover</Link>} />
+                  <EmptyState icon={Heart} title="No favorite titles yet" text="Find a few movies and shows you love and rate them from their detail pages." action={<Link to="/discover" className="btn btn-primary">Browse Discover</Link>} />
                 </div>
               </div>
             )}
@@ -523,7 +523,7 @@ export function ProfilePage() {
           {/* Disliked */}
           {dislikedIds.length > 0 && (
             <section>
-              <SectionHeader eyebrow="Avoid" title="Films you would rather skip" subtitle="Disliked films are excluded from picks. Remove one from its movie page if you change your mind." />
+              <SectionHeader eyebrow="Avoid" title="Titles you would rather skip" subtitle="Disliked titles are excluded from picks. Remove one from its detail page if you change your mind." />
               <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-4 lg:grid-cols-6">
                 {dislikedIds.slice(0, 12).map((id) => {
                   const movie = engineCatalog[id];
@@ -544,7 +544,7 @@ export function ProfilePage() {
             <p className="eyebrow mb-1.5">Your ratings</p>
             <h2 className="font-display text-[1.45rem] font-medium leading-tight tracking-[-0.02em] text-cream">How you rate</h2>
             {ratedEntries.length === 0 ? (
-              <p className="mt-2.5 text-[12.5px] leading-relaxed text-muted">No ratings yet. Rate a few films you have seen to give the engine something real to learn from.</p>
+              <p className="mt-2.5 text-[12.5px] leading-relaxed text-muted">No ratings yet. Rate a few titles you have seen to give the engine something real to learn from.</p>
             ) : (
               <>
                 <div className="mt-4 space-y-2">
@@ -596,7 +596,7 @@ export function ProfilePage() {
                 <Link to="/couple" className="btn btn-ghost btn-sm w-full"><Users size={14} /> Connect your partner</Link>
               )}
             </div>
-            <p className="mt-3.5 text-[11px] leading-relaxed text-faint">Streaming region controls which provider availability is shown in Night Setup and on movie pages. Changing it does not change your taste profile.</p>
+            <p className="mt-3.5 text-[11px] leading-relaxed text-faint">Streaming region controls which provider availability is shown in Night Setup and on detail pages. Changing it does not change your taste profile.</p>
 
             <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-4">
               <p className="eyebrow">Notifications</p>
@@ -615,7 +615,7 @@ export function ProfilePage() {
                     <span className="flex items-center gap-2">{notificationBusy ? <Spinner className="h-3.5 w-3.5" /> : <Bell size={14} />} Browser notifications</span>
                     <span className={notificationsOn ? 'text-mint' : 'text-faint'}>{notificationsOn ? 'On' : 'Off'}</span>
                   </button>
-                  <p className="text-[11px] leading-relaxed text-faint">Get a notification when your partner connects, starts a night, or confirms a film. Browser notifications work while SceneMate is open. With cloud accounts, Web Push also delivers them when SceneMate is closed.</p>
+                  <p className="text-[11px] leading-relaxed text-faint">Get a notification when your partner connects, starts a night, or confirms a pick. Browser notifications work while SceneMate is open. With cloud accounts, Web Push also delivers them when SceneMate is closed.</p>
                   {backendMode === 'cloud' && notificationsOn && (
                     <p className={`text-[11px] leading-relaxed ${pushActive ? 'text-mint' : 'text-amber'}`}>
                       {pushActive ? 'Background delivery is on for this device.' : 'Background delivery is not active on this device. Turn notifications off and on again to retry.'}
@@ -641,7 +641,7 @@ export function ProfilePage() {
                 <span className={profile.evaluationConsent ? 'text-mint' : 'text-faint'}>{profile.evaluationConsent ? 'On' : 'Off'}</span>
               </button>
               <p className="text-[11px] leading-relaxed text-faint">
-                When you and your partner both turn this on, SceneMate saves an anonymous summary of finished movie nights: film choices, swipe decisions, confidence, timing and undo counts. We use it to measure top-pick and mutual-match rates and to tune weights. It has no names, emails or partner names. Turn it off to stop logging and remove logs from your sessions.
+                When you and your partner both turn this on, SceneMate saves an anonymous summary of finished nights: title choices, swipe decisions, confidence, timing and undo counts. We use it to measure top-pick and mutual-match rates and to tune weights. It has no names, emails or partner names. Turn it off to stop logging and remove logs from your sessions.
               </p>
               {evaluationConsentError && <p className="text-[11px] leading-relaxed text-red-300">{evaluationConsentError}</p>}
             </div>
@@ -652,7 +652,7 @@ export function ProfilePage() {
               <button type="button" onClick={() => void handleExportData()} disabled={exportBusy} className="btn btn-ghost btn-sm w-full">
                 {exportBusy ? <Spinner className="h-3.5 w-3.5" /> : <Download size={14} />} {exportBusy ? 'Preparing export…' : 'Export my data'}
               </button>
-              <p className="text-[11px] leading-relaxed text-faint">Downloads a JSON file with your profile, taste, couple data, movie nights, push notification devices and pending offline swipes.</p>
+              <p className="text-[11px] leading-relaxed text-faint">Downloads a JSON file with your profile, taste, couple data, nights, push notification devices and pending offline swipes.</p>
               <button
                 type="button"
                 onClick={() => { setClearConfirmOpen(false); setClearError(''); setPrivacyOpen(true); }}
@@ -749,7 +749,7 @@ export function ProfilePage() {
                 </select>
               </label>
               <label className="block">
-                <span className="field-label">Preferred movie length</span>
+                <span className="field-label">Preferred runtime</span>
                 <select className="field mt-1.5" value={form.lengthPref} onChange={(e) => setForm({ ...form, lengthPref: e.target.value as LengthPref })}>
                   {LENGTH_OPTIONS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
@@ -885,11 +885,11 @@ export function ProfilePage() {
             <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">In this browser</h3>
             <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[12px] leading-relaxed text-muted">
               <li>Sign-in session and account ID for cloud accounts. Supabase keeps this in browser storage.</li>
-              <li>Offline copy of your profile, partner name, couple and recent movie nights, plus any swipes waiting to sync.</li>
-              <li>Notification choice, this browser&apos;s push subscription ID, and a short-lived cache of movie details and images.</li>
+              <li>Offline copy of your profile, partner name, couple and recent nights, plus any swipes waiting to sync.</li>
+              <li>Notification choice, this browser&apos;s push subscription ID, and a short-lived cache of title details and images.</li>
               <li>Streaming-service choices, your choice to hide the install banner, and a Letterboxd import undo snapshot that expires after 24 hours.</li>
               <li>Local error reports (newest 20) with emails, tokens, passwords, query strings and route IDs removed.</li>
-              <li>App and movie assets cached by the service worker so SceneMate can open offline.</li>
+              <li>App and title artwork assets cached by the service worker so SceneMate can open offline.</li>
             </ul>
           </section>
 
@@ -898,9 +898,9 @@ export function ProfilePage() {
               <h3 className="font-display text-[1.25rem] font-medium tracking-[-0.02em] text-cream">In your cloud account</h3>
               <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[12px] leading-relaxed text-muted">
                 <li>Account email and sign-in data in Supabase Auth. Supabase handles your password; SceneMate never stores it.</li>
-                <li>Your profile: display name, email, region, time zone, taste profile, ratings, favorites, dislikes, watchlist and watched films.</li>
+                <li>Your profile: display name, email, region, time zone, taste profile, ratings, favorites, dislikes, watchlist and watched titles.</li>
                 <li>Couple data: shared watchlist, joint watched history, successful picks and member IDs.</li>
-                <li>Movie nights: filters, mood notes, swipes, results, confirmations and schedule times. If you and your partner both opt in, a session also keeps an anonymous evaluation log with film choices, swipe decisions, confidence, timing and undo counts.</li>
+                <li>Nights: filters, mood notes, swipes, results, confirmations and schedule times. If you and your partner both opt in, a session also keeps an anonymous evaluation log with title choices, swipe decisions, confidence, timing and undo counts.</li>
                 <li>Your evaluation consent choice in Profile.</li>
                 <li>Short-lived invite codes and push subscriptions for devices where notifications are on (device endpoint, browser encryption keys and timestamps).</li>
               </ul>
@@ -930,7 +930,7 @@ export function ProfilePage() {
                 <p className="text-[12px] leading-relaxed text-amber">
                   {backendMode === 'cloud'
                     ? 'This removes offline copies, pending offline swipes, local caches, local error reports, notification setup and streaming-service choices on this device. Your cloud account stays. This cannot be undone.'
-                    : 'This removes all demo accounts, tastes, movie nights, caches and preferences on this device. You will be signed out. This cannot be undone.'}
+                    : 'This removes all demo accounts, tastes, nights, caches and preferences on this device. You will be signed out. This cannot be undone.'}
                 </p>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => { setClearConfirmOpen(false); setClearError(''); }} disabled={clearBusy} className="btn btn-ghost btn-sm">Cancel</button>

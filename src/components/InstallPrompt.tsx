@@ -215,7 +215,7 @@ export function InstallCard() {
           <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
             {action.installed
               ? 'SceneMate is installed on this device. Open it from your home screen or app list.'
-              : 'Add SceneMate to your home screen. It opens full screen and keeps saved pages and movie nights ready offline.'}
+              : 'Add SceneMate to your home screen. It opens full screen and keeps saved pages and movie and show nights ready offline.'}
           </p>
         </div>
       </div>

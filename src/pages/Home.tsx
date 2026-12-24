@@ -90,8 +90,8 @@ export function HomePage() {
         ? `Because you both respond to ${joinWithAnd(top.topSharedFeatures.slice(0, 2))}.`
         : `Because you respond to ${joinWithAnd(top.topSharedFeatures.slice(0, 2))}.`
       : topMovie.voteAverage >= 7.3
-        ? `A highly rated ${topMovie.genres[0]?.toLowerCase() || 'film'} pick that fits tonight.`
-        : 'A strong fit from the films available to you.'
+        ? `A highly rated ${topMovie.genres[0]?.toLowerCase() || 'title'} pick that fits tonight.`
+        : 'A strong fit from the titles available to you.'
     : '';
 
   return (
@@ -105,7 +105,7 @@ export function HomePage() {
                 {!myReady ? `Finish your taste profile, ${profile?.displayName?.split(' ')[0] || 'you'}` : `${partner?.displayName} has not finished their taste profile yet`}
               </p>
               <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-                {!myReady ? 'Rate a few films so the engine can make picks that truly feel like you.' : 'Your picks will get sharper as soon as your partner rates a few favorites.'}
+                {!myReady ? 'Rate a few movies and shows so the engine can make picks that truly feel like you.' : 'Your picks will get sharper as soon as your partner rates a few favorites.'}
               </p>
             </div>
           </div>
@@ -114,12 +114,12 @@ export function HomePage() {
       )}
 
       {nextScheduled && nextScheduled.scheduledFor && (
-        <section className="mb-6 rounded-[1.5rem] border border-brand/25 bg-brand/[0.07] p-5 sm:p-6" aria-label="Next scheduled movie night">
+        <section className="mb-6 rounded-[1.5rem] border border-brand/25 bg-brand/[0.07] p-5 sm:p-6" aria-label="Next scheduled night">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3.5">
               <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand"><CalendarDays size={19} /></span>
               <div className="min-w-0">
-                <p className="eyebrow mb-1 text-brand-soft">Next movie night</p>
+                <p className="eyebrow mb-1 text-brand-soft">Next night</p>
                 <h2 className="font-display text-[1.55rem] font-medium leading-tight tracking-[-0.02em] text-cream">{formatScheduledDate(nextScheduled.scheduledFor, scheduledMyZone)}</h2>
                 <p className="mt-1 text-[12px] text-muted">Your time · {scheduledMyZone}</p>
                 {scheduledPartnerId && (
@@ -192,7 +192,7 @@ export function HomePage() {
                       <span className="badge badge-brand"><HeartHandshake size={11} /> {heroReason}</span>
                     </div>
                     <div className="mt-6 flex flex-wrap items-center gap-2.5">
-                      <Link to="/night/new" className="btn btn-primary btn-lg"><Sparkles size={17} /> Start a movie night</Link>
+                      <Link to="/night/new" className="btn btn-primary btn-lg"><Sparkles size={17} /> Start a night</Link>
                       <Link to={`/movie/${topMovie.id}`} className="btn btn-secondary btn-lg">View details</Link>
                     </div>
                   </div>
@@ -206,7 +206,7 @@ export function HomePage() {
           <EmptyState
             icon={Sparkles}
             title="Your next great watch starts here"
-            text="Finish your taste profile and SceneMate will find films that fit you and your partner."
+            text="Finish your taste profile and SceneMate will find movies and shows that fit you and your partner."
             action={<Link to="/onboarding" className="btn btn-primary">Build my taste profile</Link>}
           />
         </section>
@@ -227,7 +227,7 @@ export function HomePage() {
                   <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                     <span className="inline-flex items-center gap-1.5"><span className={`h-1.5 w-1.5 rounded-full ${partnerReady ? 'bg-mint' : 'bg-amber'}`} /> {partnerReady ? 'Taste profile ready' : 'Taste profile in progress'}</span>
                     <span className="text-faint">·</span>
-                    <span>{couple?.jointWatched.length || 0} films watched together</span>
+                    <span>{couple?.jointWatched.length || 0} titles watched together</span>
                   </p>
                 </div>
               </div>
@@ -259,7 +259,7 @@ export function HomePage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-plum/15 text-plum"><Bookmark size={18} /></span>
             <div>
               <p className="eyebrow !text-plum">Shared watchlist</p>
-              <h2 className="font-display text-[1.5rem] font-medium leading-tight tracking-[-0.02em] text-cream">{sharedMovies.length > 0 ? `${sharedMovies.length} film${sharedMovies.length === 1 ? '' : 's'} saved for both of you` : 'A shelf for your maybes'}</h2>
+              <h2 className="font-display text-[1.5rem] font-medium leading-tight tracking-[-0.02em] text-cream">{sharedMovies.length > 0 ? `${sharedMovies.length} title${sharedMovies.length === 1 ? '' : 's'} saved for both of you` : 'A shelf for your maybes'}</h2>
             </div>
           </div>
           {sharedMovies.length > 0 ? (
@@ -271,8 +271,8 @@ export function HomePage() {
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12px] leading-relaxed text-muted">Save films both of you want to see. They shape your couple taste.</p>
-              <Link to="/discover" className="btn btn-secondary btn-sm shrink-0">Discover films</Link>
+              <p className="text-[12px] leading-relaxed text-muted">Save movies and shows both of you want to see. They shape your couple taste.</p>
+              <Link to="/discover" className="btn btn-secondary btn-sm shrink-0">Discover titles</Link>
             </div>
           )}
         </section>
@@ -307,7 +307,7 @@ export function HomePage() {
       )}
 
       <footer className="mt-10 border-t border-white/[0.06] pt-5 text-[11px] leading-relaxed text-faint">
-        {movieSource === 'live' ? 'Live movie data and watch providers from TMDB.' : 'Demo catalog: real movie metadata and artwork from TMDB; streaming availability is representative sample data.'} SceneMate is not endorsed or certified by TMDB.
+        {movieSource === 'live' ? 'Live movie and show data and watch providers from TMDB.' : 'Demo catalog: real movie metadata from TMDB, show data from TVMaze, and sample streaming availability.'} SceneMate is not endorsed or certified by TMDB or TVMaze.
       </footer>
     </div>
   );

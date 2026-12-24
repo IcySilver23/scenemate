@@ -1,6 +1,6 @@
-# SceneMate — Movie nights, decided together
+# SceneMate — Movie and show nights, decided together
 
-SceneMate is a mobile-first, installable PWA that helps two people stop scrolling and start watching. Each partner keeps a private, evolving taste profile; during a movie night they swipe independently while a hybrid recommendation engine adapts after every swipe, balances both people's tastes, and reveals one film they are both likely to love.
+SceneMate is a mobile-first, installable PWA that helps two people stop scrolling and start watching. Each partner keeps a private, evolving taste profile; during a movie or show night they swipe independently while a hybrid recommendation engine adapts after every swipe, balances both people's tastes, and reveals one title they are both likely to love. Movies and TV shows (including anime) share the same swiping, rating, watchlist and history features.
 
 It is built with **React 19, TypeScript, Vite, Tailwind CSS 4, Framer Motion**, and supports **local demo mode** (zero configuration), **live TMDB data**, and **Supabase cloud accounts + Realtime**.
 
@@ -23,7 +23,7 @@ Open `http://127.0.0.1:5173`.
 
 No keys are needed. Without environment variables SceneMate runs in **local demo mode**:
 
-- A bundled catalog of **437 real films** (metadata from TMDB/IMDb via a Hugging Face mirror, artwork from `image.tmdb.org`).
+- A bundled catalog of **437 real films** (metadata from TMDB/IMDb via a Hugging Face mirror, artwork from `image.tmdb.org`) and **every show and anime on TVMaze (92,188 titles)**. The compact source of the full show catalog lives in `src/data/tvmaze-catalog.json`. `npm run dev` and `npm run build` split it at build time into small on-demand shards under `public/tvmaze/` (browse chunks of 300 rows, title-prefix and word-prefix search shards, and a tiny manifest), so one browse page, one search or one show detail fetches only a small part. The generated shard folder is not committed. 502 detailed show picks are bundled for instant swiping and offline use.
 - Accounts, profiles, couples, sessions and swipes persist in `localStorage` and sync across tabs of the same browser via `BroadcastChannel`.
 - Streaming providers are **representative regional samples**, clearly labelled as such.
 - Two seeded demo accounts are ready:
@@ -49,6 +49,7 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 | `npm run test:e2e` | Playwright browser tests in local demo mode (starts its own Vite server on port 4399) |
 | `npm run evaluation:report` | Compute recommendation quality metrics from consented evaluation logs (input JSON or Supabase service role) |
 | `npm run catalog` | Rebuild `src/data/catalog.json` from the public movie metadata mirror |
+| `npm run shows` | Rebuild `src/data/shows.json` from the free TVMaze API |
 | `npm run icons` | Regenerate the PWA PNG icons with `sharp` |
 
 ---
@@ -60,12 +61,12 @@ Click **Explore a demo couple** on the landing page to enter as Alex, or sign in
 - **Landing** — cinematic sign-in/create-account screen with a one-click demo couple and demo partner credentials.
 - **Onboarding** — four-step taste setup: search and rate films you love, pick genres, storytelling styles and moods, then refine eras, language, animation, horror tolerance, pacing and more. Can be finished later.
 - **Home** — the next scheduled movie night in both partners' time zones, active/paused sessions, a live best-pick hero for the two of you, couple status, shared watchlist and more personalised picks.
-- **Movie Night Setup** — choose two-device, same-device or solo mode; a host without a connected partner can create a two-device room to invite them; optionally pick a local date and time to schedule the night; set runtime, services (region-aware), preferred/excluded genres, release years, language, content comfort, rewatches, Surprise Me mode, a natural-language mood note, and optional per-session engine weights.
+- **Movie Night Setup** — choose Movies or Shows; choose two-device, same-device or solo mode; a host without a connected partner can create a two-device room to invite them; optionally pick a local date and time to schedule the night; set runtime, services (region-aware), preferred/excluded genres, release years, language, content comfort, rewatches, Surprise Me mode, a natural-language mood note, and optional per-session engine weights.
 - **Movie Night Lobby** — private room code and shareable link, scheduled date and time in both partners' time zones, clear partner online/offline and ready/not-ready badges, last seen time, waiting-for-partner messages, mood notes, host preference editing, and session start. A signed-out partner can sign in or create an account from the link, connect to the host and enter the room. Ready state survives a refresh.
 - **Swipe** — full-screen Tinder-style deck with real poster artwork, metadata, synopsis, rating, provider chips, trailer, partner online/offline state, and touch/mouse/keyboard/button actions: pass, maybe, like, super like, watched, never, save, undo. Optional rejection reasons with session-only vs permanent scope. Partner decisions stay private during the session. The same-device turn survives a refresh.
 - **Movie Reveal** — cinematic curtain intro, large backdrop and poster, metadata, trailer, providers, partner online/offline and confirmation status, reasoning, shared interests, individual fit scores, confidence breakdown, two alternatives, shortlist, "Let's watch it" confirmation, alternatives, continue swiping, save and mark watched, plus post-movie rating. Confirmations survive a refresh.
-- **Discover** — full-catalog search, personalised "For you" row, genre browsing, trending/top-rated rows (live TMDB lists in live mode), upcoming releases in live mode, and a functional Surprise Me wildcard.
-- **Movie Details** — hero backdrop, poster, tagline, synopsis, cast/crew, keywords, regional providers, trailer, content-based "More like this", predicted fit for each partner, rating and watchlist/favorite/dislike/watched actions.
+- **Discover** — Movies / Shows toggle; in demo show mode, search and browse every show and anime on TVMaze with genre filters and "Load more"; in live mode, full TMDB film and TV search, personalised "For you" row, genre browsing, trending/top-rated rows and upcoming releases / on-the-air shows; plus a functional Surprise Me wildcard.
+- **Movie Details** — hero backdrop, poster, tagline, synopsis, cast/crew (creators and seasons for shows), keywords, regional providers, trailer, content-based "More like this" for the same kind, predicted fit for each partner, rating and watchlist/favorite/dislike/watched actions.
 - **Watchlist** — personal and shared lists, add/remove, move between lists, quick indicator for loved films.
 - **History** — shared watched history with inline ratings for both partners, movie nights (past and in progress), all personal ratings with partner comparison, personal watched films, and aggregate stats.
 - **Couple Profile** — taste compatibility breakdown by category (genres, storytelling, ratings, people, eras/languages), shared interests, differences, bridge recommendations, both-loved hits, one-loved disagreements, shared watchlist and night statistics. Invite/join flow for connecting accounts.
@@ -157,8 +158,8 @@ Ratings of 4–5 add favorites/train positive taste; ratings of 1–2 add dislik
 
 SceneMate detects the movie source at startup by calling `/api/tmdb/configuration`.
 
-- **Demo mode** (no proxy): bundled 437-film catalog, instant search and browsing, sample regional providers, no live trailer keys or upcoming releases.
-- **Live TMDB mode** (token set server-side): real search, popular/top-rated/now-playing/trending/upcoming lists, full movie details (runtime, cast, crew, keywords, trailer keys, content ratings) and **real region-aware watch providers** (JustWatch data via TMDB). Live results are cached in `localStorage`; movie details discovered in live mode are resolved by ID for watchlist/history views and remembered in memory. Live mode needs network access; errors fall back to clear error states rather than crashing. If TMDB is down or returns 429/5xx, the app shows a friendly message, pauses new calls for a short cooldown, and uses stale browser cache (up to 7 days past freshness) for movie details, lists, search and providers when available.
+- **Demo mode** (no proxy): bundled catalog of 437 films and every show and anime on TVMaze (92,188 titles), instant search and browsing with "Load more" pages, sample regional providers, no live trailer keys or upcoming releases. Show summaries, cast and details load from TVMaze when you open a show.
+- **Live TMDB mode** (token set server-side): real movie and TV search, popular/top-rated/now-playing/on-the-air/trending/upcoming lists, full details for films and shows (runtime or episode length, seasons, cast, crew, keywords, trailer keys, content ratings) and **real region-aware watch providers** (JustWatch data via TMDB). Live results are cached in `localStorage`; movie details discovered in live mode are resolved by ID for watchlist/history views and remembered in memory. Live mode needs network access; errors fall back to clear error states rather than crashing. If TMDB is down or returns 429/5xx, the app shows a friendly message, pauses new calls for a short cooldown, and uses stale browser cache (up to 7 days past freshness) for movie details, lists, search and providers when available.
 
 The TMDB read access token is **never sent to the browser**. Requests go through an allowlisted proxy:
 
@@ -166,7 +167,7 @@ The TMDB read access token is **never sent to the browser**. Requests go through
 - **Free production target:** a **Cloudflare Worker Free** with the same allowlist. Store `TMDB_READ_ACCESS_TOKEN` as a Worker secret, enable CORS for the GitHub Pages origin, and set `VITE_TMDB_PROXY_URL` to the Worker URL at build time. The app reads `VITE_TMDB_PROXY_URL`; when it is empty, it calls the local `/api/tmdb` proxy.
 - `api/tmdb/[...path].js` holds the same proxy logic from an earlier setup. It is not required for the free path, and `vercel.json` is a legacy optional file.
 
-The proxy path list covers only: configuration, genre list, popular, top rated, upcoming, now playing, trending week, discover, search, movie details, per-movie watch providers and the region provider list.
+The proxy path list covers only: configuration, movie and TV genre lists, popular, top rated, upcoming, now playing, on the air, trending week, discover, search, movie and TV details, per-title watch providers and the region provider list.
 
 ### Enabling live TMDB locally
 
@@ -353,7 +354,7 @@ npm run test:e2e
 
 Install the Playwright Chromium browser once before the first browser test run: `npx playwright install chromium`.
 
-The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has twenty browser tests:
+The Playwright suite (`tests/e2e`) runs against local demo mode. The config starts its own Vite server on `http://127.0.0.1:4399` with empty Supabase variables, so it does not touch `.env.local` or cloud accounts. It has thirty-two browser tests:
 
 - **Sign-up:** create an account, step through all four onboarding steps, finish the profile and check the saved name and email on Profile.
 - **Join a couple:** create an invite code on one page, sign out in a second page of the same browser context, create a second account, enter the code and check both pages show the connected couple.
@@ -370,6 +371,7 @@ The Playwright suite (`tests/e2e`) runs against local demo mode. The config star
 - **Offline state:** go offline, check the clear offline banner, open a cached page offline, then go back online and check the banner clears.
 - **Letterboxd import:** upload a generated ZIP with ratings, watched films and watchlist entries on Profile, check the preview count, apply it, close the modal, and check the imported rating count and watchlist film.
 - **Watchlist and rating:** add a film to the watchlist from its details page, see it on the Watchlist page, rate it 4 stars on its details page, and check the rating count and average on Profile.
+- **Show night:** pick Shows, swipe a solo show deck, reveal and confirm a show, open a show from Discover, rate it, and check the rating count on Profile. Show nights in demo mode build a 300-show candidate pool from the full TVMaze catalog after applying the night filters, with extra discovery picks. A show's details page links to setup with that show pinned in the pool.
 - **Privacy and data:** export account data and check the JSON fields, open the Privacy & data dialog, read the browser and demo storage notes, clear browser data, and check the app signs out and removes local demo data.
 - **Accessibility:** tab to the skip link and jump to main content, change a star rating with arrow keys, Home and End, keep keyboard focus inside the Privacy dialog with Tab and Shift+Tab, and close it with Escape to return focus to the button that opened it.
 - **Legal and trust:** open all five legal pages signed out, use the legal navigation, check the TMDB attribution sentence and GitHub contact link, then open pages from the landing footer, signed-in app footer and Profile Privacy dialog.
@@ -415,7 +417,8 @@ What is **not** covered automatically: live TMDB calls, Supabase cloud/Realtime,
 ```
 api/tmdb/[...path].js      Allowlisted TMDB proxy logic (port to Cloudflare Worker for free hosting)
 public/                    favicon, generated PWA icons and push-sw.js push handler
-scripts/fetch-catalog.mjs  Builds the real demo catalog from a public TMDB/IMDb mirror
+scripts/fetch-catalog.mjs  Builds the real demo movie catalog from a public TMDB/IMDb mirror
+scripts/fetch-shows.mjs    Builds the demo show catalog from TVMaze
 scripts/make-icons.mjs     Generates PWA PNG icons with sharp
 src/
   App.tsx                  Routes and root gate (landing vs app shell, focus flows)
@@ -445,11 +448,13 @@ src/
     push.ts                Web Push subscription helpers and VAPID public key
     format.ts              Formatting helpers
   data/catalog.json        437 real movies with poster/backdrop paths and sample providers
+  data/shows.json          502 detailed show picks from TVMaze (bundled for swiping and offline use)
   pages/                   Landing, Onboarding, Home, NightSetup, NightLobby, Swipe, Reveal,
                            Discover, MovieDetails, Watchlist, History, Couple, Profile, ResetPassword,
                            Legal (Terms, Privacy policy, Storage notice, TMDB attribution, Contact)
   test/setup.ts            Vitest setup
 tests/e2e/                 Playwright browser tests, helpers and ZIP fixture builder
+src/data/tvmaze-catalog.json  Compact source of every show and anime on TVMaze (92,188 titles); split at build time into public/tvmaze/ generated shards (manifest, browse chunks and search shards)
 playwright.config.ts       Browser test config (auto-starts local demo Vite server)
 worker/tmdb-proxy.js       Cloudflare Worker Free TMDB proxy (allowlist, CORS, edge cache, rate limits, error logs)
 worker/wrangler.toml       Worker config (ALLOWED_ORIGIN, rate-limit vars; token is a Worker secret)

@@ -12,15 +12,27 @@ import { MoviePoster, Backdrop } from '../components/MoviePoster';
 import { ProviderChips } from '../components/ProviderChips';
 import { TrailerModal } from '../components/MovieBits';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Modal, Spinner } from '../components/Ui';
-import type { CandidateScore, Decision, Movie, MovieSession, ReasonScope, RejectReason } from '../types';
-import { REJECT_REASONS, featureLabel } from '../lib/constants';
+import type { CandidateScore, Decision, MediaKind, Movie, MovieSession, ReasonScope, RejectReason } from '../types';
+import { REJECT_REASONS, featureLabel, kindLabel, mediaKindOf } from '../lib/constants';
 import { buildSessionResult, evaluateCompletion, participantIds, remainingForUser, type RankOutput, type RankParams } from '../lib/recommendation';
-import { describeMood, formatRuntime } from '../lib/moodParser';
-import { getSeedMovies, imageUrl, posterUrl } from '../lib/movieService';
-import { formatShortDate, percentage } from '../lib/format';
+import { describeMood } from '../lib/moodParser';
+import { fetchTvmazeShow, getCachedTvmazeShow, getSeedItems, imageUrl, isTvmazeShowId, posterUrl } from '../lib/movieService';
+import { formatShortDate, formatTitleRuntime, percentage } from '../lib/format';
 import { isPresenceOnline, lastSeenText, withPresenceSeenAt } from '../lib/presence';
 
 type SwipeDirection = 'left' | 'right' | 'up';
+
+function hasRealSummary(movie: Movie): boolean {
+  return Boolean(movie.overview && movie.overview.trim() && movie.overview !== 'No synopsis is available yet.');
+}
+
+/** Keeps a full summary over a compact card, even when the compact card comes from the saved session catalog. */
+function preferRicherMovie(current: Movie | null | undefined, next: Movie | null | undefined): Movie | undefined {
+  if (!next) return current || undefined;
+  if (!current) return next;
+  if (hasRealSummary(current) && !hasRealSummary(next)) return current;
+  return next;
+}
 
 interface CardProps {
   movie: Movie;
@@ -105,6 +117,7 @@ function SwipeCard({ movie, isTop, exitDir, region, onSwipe, onTrailer, onInfo, 
             </span>
           )}
           {movie.contentRating && <span className="badge !bg-black/50 !text-[10px] text-cream/85 backdrop-blur-md">{movie.contentRating}</span>}
+          {movie.kind === 'show' && <span className="badge !bg-brand/85 !text-[10px] !text-[#19090f] backdrop-blur-md">TV show</span>}
           {note && <span className="badge badge-brand !bg-black/55 !text-[10px] backdrop-blur-md"><Sparkles size={10} /> {note}</span>}
         </div>
         <div className="flex items-center gap-2">
@@ -138,9 +151,12 @@ function SwipeCard({ movie, isTop, exitDir, region, onSwipe, onTrailer, onInfo, 
         <h2 className="font-display text-balance text-[1.95rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[2.25rem]">{movie.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-semibold text-cream/75">
           <span>{movie.year}</span>
-          <span className="inline-flex items-center gap-1"><Clock size={12} className="text-cream/70" /> {formatRuntime(movie.runtime)}</span>
+          <span className="inline-flex items-center gap-1"><Clock size={12} className="text-cream/70" /> {formatTitleRuntime(movie)}</span>
+          {movie.kind === 'show' && movie.seasons ? <span>{movie.seasons} season{movie.seasons === 1 ? '' : 's'}</span> : null}
+          {movie.kind === 'show' && movie.network ? <span>{movie.network}</span> : null}
           {movie.originalLanguage && movie.originalLanguage !== 'en' && <span className="uppercase">{movie.originalLanguage}</span>}
-          {movie.director && <span className="inline-flex items-center gap-1 text-cream/75">· Directed by {movie.director}</span>}
+          {movie.director && movie.kind !== 'show' && <span className="inline-flex items-center gap-1 text-cream/75">· Directed by {movie.director}</span>}
+          {movie.director && movie.kind === 'show' && <span className="inline-flex items-center gap-1 text-cream/75">· Created by {movie.director}</span>}
         </div>
         <p className="mt-2.5 line-clamp-4 text-[13px] leading-relaxed text-cream/80">{movie.overview}</p>
         {movie.cast && movie.cast.length > 0 && (
@@ -160,7 +176,7 @@ export function SwipePage() {
   const navigate = useNavigate();
   const { session, setSession, loading, error, refresh } = useSession(id);
   const {
-    backendMode, user, profile, partner, couple, engineCatalog, region, submitSwipe, undoLastSwipe, finalizeSession, touchPresence, notify,
+    backendMode, user, profile, partner, couple, engineCatalog, region, movieSource, rememberMovie, submitSwipe, undoLastSwipe, finalizeSession, touchPresence, notify,
   } = useApp();
 
   const [submitting, setSubmitting] = useState(false);
@@ -210,18 +226,38 @@ export function SwipePage() {
   const profileB = resolveProfile(canonicalB);
   const paramsReady = Boolean(session && user && profileA && profileB);
 
+  const sessionKind: MediaKind = session?.filters?.kind === 'show' ? 'show' : 'movie';
+  const noun = kindLabel(sessionKind);
+  const nounPlural = kindLabel(sessionKind, true);
+
+  // Full-catalog shows start with compact data. Their TVMaze summary and cast load ahead of time
+  // and stay remembered in memory and localStorage, so returning cards never show a placeholder.
+  const [hydrated, setHydrated] = useState<Record<string, Movie>>({});
+  const hydratingRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const catalogMap = useMemo(() => {
+    const map: Record<string, Movie> = { ...engineCatalog };
     if (session?.catalog?.length) {
-      return { ...engineCatalog, ...Object.fromEntries(session.catalog.map((m) => [m.id, m])) };
+      for (const m of session.catalog) {
+        const cached = isTvmazeShowId(m.id) ? getCachedTvmazeShow(m.id) : null;
+        map[m.id] = preferRicherMovie(map[m.id], preferRicherMovie(cached, m))!;
+      }
     }
-    return engineCatalog;
-  }, [session?.catalog, engineCatalog]);
+    for (const m of Object.values(hydrated)) {
+      map[m.id] = preferRicherMovie(map[m.id], m)!;
+    }
+    return map;
+  }, [session?.catalog, engineCatalog, hydrated]);
 
   const sessionMovies = useMemo(() => {
     if (session?.catalog?.length) return session.catalog;
-    const all = Object.values(engineCatalog).filter((m) => m.posterPath && m.backdropPath && m.runtime > 0 && m.genres.length > 0 && m.overview);
-    return all.length ? all : getSeedMovies();
-  }, [session?.catalog, engineCatalog]);
+    const all = Object.values(engineCatalog).filter((m) => mediaKindOf(m) === sessionKind && m.posterPath && m.backdropPath && m.runtime > 0 && m.genres.length > 0 && m.overview);
+    return all.length ? all : getSeedItems().filter((m) => mediaKindOf(m) === sessionKind);
+  }, [session?.catalog, engineCatalog, sessionKind]);
 
   const makeParams = useCallback((sess: MovieSession): RankParams | null => {
     if (!profileA || !profileB) return null;
@@ -240,6 +276,28 @@ export function SwipePage() {
   const stack: Movie[] = remaining.slice(0, 2).map((c) => catalogMap[c.movieId]).filter(Boolean);
   const topCandidate: CandidateScore | undefined = remaining[0];
   const topMovie = stack[0] || null;
+
+  const upcomingKey = remaining.slice(0, 3).map((c) => c.movieId).join('|');
+  useEffect(() => {
+    if (sessionKind !== 'show' || movieSource !== 'demo') return;
+    // Load the top card and the next two cards together, so the next show is ready before it reaches the top.
+    for (const candidate of remaining.slice(0, 3)) {
+      const movie = catalogMap[candidate.movieId];
+      if (!movie || !isTvmazeShowId(movie.id)) continue;
+      if (hasRealSummary(movie)) continue;
+      if (hydrated[movie.id] || hydratingRef.current.has(movie.id)) continue;
+      hydratingRef.current.add(movie.id);
+      fetchTvmazeShow(movie.id, region)
+        .then((full) => {
+          if (!mountedRef.current || !hasRealSummary(full)) return;
+          setHydrated((prev) => ({ ...prev, [full.id]: full }));
+          rememberMovie(full);
+        })
+        .catch(() => { /* Keep the compact card when TVMaze details are unavailable. */ })
+        .finally(() => { hydratingRef.current.delete(movie.id); });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upcomingKey, catalogMap, sessionKind, movieSource, region, hydrated, rememberMovie]);
   const lastOwnSwipe = useMemo(() => {
     if (!session || !actor) return null;
     return [...session.swipes].filter((s) => s.userId === actor).sort((a, b) => b.at - a.at)[0] || null;
@@ -491,7 +549,7 @@ export function SwipePage() {
           </button>
 
           <div className="min-w-0 text-center">
-            <p className="eyebrow !text-[10px] tracking-[0.2em]">{isSolo ? 'Solo movie night' : `Room ${session.code}`}</p>
+            <p className="eyebrow !text-[10px] tracking-[0.2em]">{isSolo ? `Solo ${sessionKind} night` : `Room ${session.code}`}</p>
             <p className="mt-0.5 flex items-center justify-center gap-1.5 truncate text-[12.5px] font-bold text-cream">
               {isSameDevice ? (
                 <><Avatar name={actorName} size="sm" className="!h-5 !w-5 !text-[9px]" /> {actorName}’s turn</>
@@ -571,18 +629,18 @@ export function SwipePage() {
                   <>
                     <Spinner className="h-7 w-7 text-brand" />
                     <p className="font-display mt-4 text-[1.7rem] font-medium leading-tight tracking-[-0.02em]">Reading the room…</p>
-                    <p className="mt-2 max-w-[280px] text-[12.5px] leading-relaxed text-muted">Weighing both tastes, tonight’s swipes and the best remaining films.</p>
+                    <p className="mt-2 max-w-[280px] text-[12.5px] leading-relaxed text-muted">Weighing both tastes, tonight’s swipes and the best remaining {nounPlural}.</p>
                   </>
                 ) : (
                   <>
                     <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand/15 text-brand"><Users size={24} /></span>
-                    <h2 className="font-display mt-4 text-[1.8rem] font-medium leading-tight tracking-[-0.02em]">{isSameDevice && otherHasCards ? `${actorName} has seen every film here.` : isSolo ? 'You have seen every film here.' : `You have seen every film here, ${firstName(user.id)}.`}</h2>
+                    <h2 className="font-display mt-4 text-[1.8rem] font-medium leading-tight tracking-[-0.02em]">{isSameDevice && otherHasCards ? `${actorName} has seen every ${noun} here.` : isSolo ? `You have seen every ${noun} here.` : `You have seen every ${noun} here, ${firstName(user.id)}.`}</h2>
                     <p className="mt-2 max-w-[300px] text-[12.5px] leading-relaxed text-muted">
                       {isSameDevice && otherHasCards
                         ? `Pass the device to ${displayNameFor(otherId)} so they can finish their stack. Your swipes are already shaping the queue.`
                         : isSolo
                           ? 'We are checking whether there is enough signal to pick. If not, you can relax a filter or choose from the shortlist.'
-                          : `${displayNameFor(otherId)} still has films to review. The result appears for both of you as soon as the room is ready.`}
+                          : `${displayNameFor(otherId)} still has ${nounPlural} to review. The result appears for both of you as soon as the room is ready.`}
                     </p>
                     {isSameDevice && otherHasCards && otherId && (
                       <button type="button" onClick={() => passDevice(otherId)} className="btn btn-primary mt-5"><RotateCcw size={15} /> Pass device to {displayNameFor(otherId)}</button>
@@ -674,7 +732,7 @@ export function SwipePage() {
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setReasonScope('session')} aria-pressed={reasonScope === 'session'} className={`rounded-xl border px-3 py-2.5 text-left ${reasonScope === 'session' ? 'border-brand/50 bg-brand/10' : 'border-white/10'}`}>
                 <span className="block text-[12px] font-bold text-cream">Just tonight</span>
-                <span className="mt-0.5 block text-[10.5px] leading-snug text-faint">Only changes this movie night.</span>
+                <span className="mt-0.5 block text-[10.5px] leading-snug text-faint">Only changes this night.</span>
               </button>
               <button type="button" onClick={() => setReasonScope('permanent')} aria-pressed={reasonScope === 'permanent'} className={`rounded-xl border px-3 py-2.5 text-left ${reasonScope === 'permanent' ? 'border-brand/50 bg-brand/10' : 'border-white/10'}`}>
                 <span className="block text-[12px] font-bold text-cream">Always for me</span>
@@ -708,14 +766,14 @@ export function SwipePage() {
             <div>
               <MoviePoster movie={infoMovie} className="!rounded-2xl" />
               <div className="mt-3 space-y-1.5 text-[11.5px] text-faint">
-                <p><Clock size={11} className="mr-1 inline" /> {formatRuntime(infoMovie.runtime)}</p>
+                <p><Clock size={11} className="mr-1 inline" /> {formatTitleRuntime(infoMovie)}</p>
                 {infoMovie.voteAverage > 0 && <p><Star size={11} className="mr-1 inline text-amber" fill="currentColor" /> {infoMovie.voteAverage.toFixed(1)} from {Math.round(infoMovie.voteCount).toLocaleString()} TMDB votes</p>}
               </div>
             </div>
             <div>
               <p className="text-[13.5px] leading-relaxed text-cream/85">{infoMovie.overview}</p>
               <dl className="mt-4 grid grid-cols-[90px_1fr] gap-x-3 gap-y-2.5 text-[12px]">
-                {infoMovie.director && <><dt className="text-faint">Director</dt><dd className="text-cream/90">{infoMovie.director}</dd></>}
+                {infoMovie.director && <><dt className="text-faint">{infoMovie.kind === 'show' ? 'Created by' : 'Director'}</dt><dd className="text-cream/90">{infoMovie.director}</dd></>}
                 {infoMovie.cast && infoMovie.cast.length > 0 && <><dt className="text-faint">Cast</dt><dd className="leading-relaxed text-cream/90">{infoMovie.cast.slice(0, 5).join(', ')}</dd></>}
                 {infoMovie.tagline && <><dt className="text-faint">Tagline</dt><dd className="italic text-cream/75">“{infoMovie.tagline}”</dd></>}
                 <dt className="text-faint">Streaming</dt><dd><ProviderChips providers={infoMovie.providers?.[region] || infoMovie.providers?.US || []} max={5} compact emptyLabel="No provider listed for your region" /></dd>
@@ -740,7 +798,7 @@ export function SwipePage() {
                   )}
                 </div>
               )}
-              <Link to={`/movie/${infoMovie.id}`} className="btn btn-secondary btn-sm mt-4" onClick={() => setInfoMovie(null)}>Open full movie page <ChevronRight size={14} /></Link>
+              <Link to={`/movie/${infoMovie.id}`} className="btn btn-secondary btn-sm mt-4" onClick={() => setInfoMovie(null)}>Open full {kindLabel(mediaKindOf(infoMovie))} page <ChevronRight size={14} /></Link>
             </div>
           </div>
         )}

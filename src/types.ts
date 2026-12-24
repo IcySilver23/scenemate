@@ -17,6 +17,7 @@ export type SessionStatus = 'lobby' | 'swiping' | 'ready' | 'revealed' | 'confir
 export type Pacing = 'slow' | 'balanced' | 'fast' | 'any';
 export type LengthPref = 'short' | 'medium' | 'long' | 'any';
 export type AffinityLevel = 'love' | 'ok' | 'avoid';
+export type MediaKind = 'movie' | 'show';
 
 export interface Provider {
   name: string;
@@ -25,6 +26,8 @@ export interface Provider {
 
 export interface Movie {
   id: string;
+  /** Movies are the default. Shows use the same model so rating, swiping and history work the same way. */
+  kind?: MediaKind;
   tmdbId?: number;
   title: string;
   originalTitle?: string;
@@ -54,7 +57,13 @@ export interface Movie {
   watchLink?: string;
   /** When the live watch provider data for this film was last fetched. */
   providersUpdatedAt?: string;
-  source?: 'seed' | 'tmdb';
+  /** Show only: number of seasons. */
+  seasons?: number;
+  /** Show only: network or streaming home. */
+  network?: string;
+  /** Show only: Returning Series, Ended, etc. */
+  showStatus?: string;
+  source?: 'seed' | 'tmdb' | 'tvmaze';
 }
 
 export interface SwipeRecord {
@@ -136,6 +145,8 @@ export interface Couple {
 }
 
 export interface NightFilters {
+  /** What this night picks. Missing means movie so older sessions keep working. */
+  kind?: MediaKind;
   maxRuntime: number;
   services: string[];
   preferredGenres: string[];

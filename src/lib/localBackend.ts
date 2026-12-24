@@ -418,7 +418,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       await ensureSeedReady();
       const db = readDb();
       const existing = db.sessions[id];
-      if (!existing || isExpiredSession(existing)) throw new Error('Movie night not found.');
+      if (!existing || isExpiredSession(existing)) throw new Error('Night not found.');
       const next: MovieSession = clone({ ...existing, ...patch, id, updatedAt: new Date().toISOString() });
       db.sessions[id] = next;
       writeDb(db);
@@ -429,9 +429,9 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[sessionId];
-      if (!session) throw new Error('Movie night not found.');
+      if (!session) throw new Error('Night not found.');
       if (session.hostId !== userId) throw new Error('Only the host can delete this room.');
-      if (session.status === 'confirmed') throw new Error('Completed movie nights stay in your history.');
+      if (session.status === 'confirmed') throw new Error('Completed nights stay in your history.');
       delete db.sessions[sessionId];
       writeDb(db);
     },
@@ -440,8 +440,8 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       await ensureSeedReady();
       const db = readDb();
       const existing = db.sessions[sessionId];
-      if (!existing) throw new Error('Movie night not found.');
-      if (!existing.memberIds.includes(userId)) throw new Error('You are not part of this movie night.');
+      if (!existing) throw new Error('Night not found.');
+      if (!existing.memberIds.includes(userId)) throw new Error('You are not part of this night.');
       const mine = existing.participants?.[userId];
       if (!mine) return clone(existing);
       const next: MovieSession = clone({
@@ -459,7 +459,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       const db = readDb();
       getAccountOrThrow(db, userId);
       const session = db.sessions[sessionId];
-      if (!session) throw new Error('Movie night not found.');
+      if (!session) throw new Error('Night not found.');
       if (isExpiredSession(session)) throw new Error('This room has expired.');
       if (session.memberIds.includes(userId)) return clone(session);
       if (session.mode !== 'couple') throw new Error('This room cannot take a new partner.');
@@ -505,8 +505,8 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[sessionId];
-      if (!session) throw new Error('Movie night not found.');
-      if (!session.memberIds.includes(swipe.userId)) throw new Error('You are not part of this movie night.');
+      if (!session) throw new Error('Night not found.');
+      if (!session.memberIds.includes(swipe.userId)) throw new Error('You are not part of this night.');
       if (['ready', 'revealed', 'confirmed'].includes(session.status)) return clone(session);
       if (session.swipes.some((s) => s.movieId === swipe.movieId && s.userId === swipe.userId)) return clone(session);
       session.swipes.push(clone(swipe));
@@ -521,7 +521,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       await ensureSeedReady();
       const db = readDb();
       const session = db.sessions[sessionId];
-      if (!session) throw new Error('Movie night not found.');
+      if (!session) throw new Error('Night not found.');
       if (session.memberIds.includes(userId)) {
         const before = session.swipes.length;
         session.swipes = session.swipes.filter((s) => !(s.userId === userId && s.movieId === movieId));
@@ -539,7 +539,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       const db = readDb();
       const session = db.sessions[sessionId];
       if (!session || session.mode !== 'same_device' || !session.memberIds.includes(userId)) {
-        throw new Error('This taste update is only allowed in a shared-device movie night.');
+        throw new Error('This taste update is only allowed in a shared-device night.');
       }
       const account = getAccountOrThrow(db, userId);
       account.taste = normalizeTaste(taste);

@@ -7,6 +7,7 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 const ALLOWED_TMDB = [
   /^configuration$/,
   /^genre\/movie\/list$/,
+  /^genre\/tv\/list$/,
   /^movie\/popular$/,
   /^movie\/top_rated$/,
   /^movie\/upcoming$/,
@@ -22,6 +23,15 @@ const ALLOWED_TMDB = [
   /^movie\/\d+\/(similar|recommendations|external_ids)$/,
   /^movie\/\d+\/watch\/providers$/,
   /^watch\/providers\/movie$/,
+  /^tv\/popular$/,
+  /^tv\/top_rated$/,
+  /^tv\/on_the_air$/,
+  /^trending\/tv\/week$/,
+  /^discover\/tv$/,
+  /^search\/tv$/,
+  /^tv\/\d+$/,
+  /^tv\/\d+\/watch\/providers$/,
+  /^watch\/providers\/tv$/,
 ];
 
 function normalizeBase(raw: string | undefined): string {
@@ -122,9 +132,9 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
         manifest: {
-          name: 'SceneMate — Movie nights, decided together',
+          name: 'SceneMate — Movie and show nights, decided together',
           short_name: 'SceneMate',
-          description: 'An adaptive movie matcher for couples. Swipe separately, decide together.',
+          description: 'An adaptive movie and show matcher for couples. Swipe separately, decide together.',
           theme_color: '#08080b',
           background_color: '#08080b',
           display: 'standalone',
@@ -139,14 +149,14 @@ export default defineConfig(({ mode }) => {
             { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
           screenshots: [
-            { src: 'screenshots/home-mobile.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Home screen with a film pick for both of you' },
-            { src: 'screenshots/swipe-mobile.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Swipe deck for a movie night' },
+            { src: 'screenshots/home-mobile.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Home screen with a movie or show pick for both of you' },
+            { src: 'screenshots/swipe-mobile.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Swipe deck for a movie or show night' },
             { src: 'screenshots/home-wide.png', sizes: '1280x720', type: 'image/png', form_factor: 'wide', label: 'SceneMate home on a large screen' },
           ],
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
-          globIgnores: ['push-sw.js'],
+          globIgnores: ['push-sw.js', 'tvmaze/**'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           importScripts: ['push-sw.js'],
           // Precache the app shell, page chunks and seed catalog so a reload works offline.

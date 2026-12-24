@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bookmark, Clock, Heart, Star } from 'lucide-react';
 import type { Movie } from '../types';
 import { MoviePoster } from './MoviePoster';
-import { formatRuntime } from '../lib/format';
+import { formatTitleRuntime } from '../lib/format';
 
 interface MovieCardProps {
   movie: Movie;
@@ -29,15 +29,18 @@ export function MovieCard({ movie, className = '', badge, showRating = true, onC
         <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2">
           {movie.runtime > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-cream/90 backdrop-blur">
-              <Clock size={10} /> {formatRuntime(movie.runtime)}
+              <Clock size={10} /> {formatTitleRuntime(movie)}
             </span>
+          )}
+          {movie.kind === 'show' && (
+            <span className="rounded-full bg-brand/85 px-2 py-0.5 text-[10px] font-bold text-[#19090f] backdrop-blur">TV</span>
           )}
         </div>
       </div>
       <div className={compact ? 'mt-2 px-0.5' : 'mt-2.5 px-0.5'}>
         <h3 className={`font-semibold leading-snug text-cream line-clamp-1 ${compact ? 'text-[0.82rem]' : 'text-[0.92rem]'}`}>{movie.title}</h3>
         <p className="mt-0.5 line-clamp-1 text-[0.72rem] text-faint">
-          {movie.year}{movie.genres[0] ? ` · ${movie.genres[0]}` : ''}
+          {movie.year}{movie.kind === 'show' ? ' · TV show' : ''}{movie.genres[0] ? ` · ${movie.genres[0]}` : ''}
         </p>
       </div>
     </>

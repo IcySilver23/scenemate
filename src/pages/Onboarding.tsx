@@ -27,7 +27,7 @@ const STEPS = [
 const STEP_COPY = [
   { title: 'Which films stay with you?', text: 'Search for movies you love, then rate them. A few ratings teach us more than a long questionnaire.' },
   { title: 'What are you drawn to?', text: 'Pick the genres you reach for first. Choose three to five for the best start.' },
-  { title: 'How should a story feel?', text: 'Choose storytelling styles, pacing and the emotions you want from a great movie night.' },
+  { title: 'How should a story feel?', text: 'Choose storytelling styles, pacing and the emotions you want from a great night in.' },
   { title: 'The details that matter.', text: 'Fine-tune eras, language, animation, scares and the kind of film you usually pick.' },
 ];
 
@@ -404,7 +404,7 @@ export function OnboardingPage() {
                   {taste.favoriteGenres.length === 0 ? <span>none yet</span> : taste.favoriteGenres.map((g) => <span key={g} className="badge badge-brand">{g}</span>)}
                 </div>
                 <div className="notice mt-7 max-w-2xl">
-                  Not sure? Pick a few. Your swipes and ratings will keep refining this list, and one-night moods are handled separately in each movie night.
+                  Not sure? Pick a few. Your swipes and ratings will keep refining this list, and one-night moods are handled separately in each night.
                 </div>
               </div>
             )}

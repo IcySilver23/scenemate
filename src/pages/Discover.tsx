@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, X } from 'lucide-react';
+import { Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, Tv, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { MoviePoster, Backdrop } from '../components/MoviePoster';
 import { ServiceFilterBar } from '../components/ServiceFilterBar';
 import { EmptyState, ErrorBanner, Modal, SectionHeader, Spinner } from '../components/Ui';
-import type { Movie, MovieSession } from '../types';
-import { defaultFilters, GENRES, REGIONS } from '../lib/constants';
+import type { MediaKind, Movie, MovieSession } from '../types';
+import { defaultFilters, GENRES, MEDIA_KIND_OPTIONS, REGIONS, kindLabel, mediaKindOf } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
-import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, searchMoviesPage } from '../lib/movieService';
+import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, searchMoviesPage } from '../lib/movieService';
 import { useMyServices } from '../hooks/useMyServices';
 import { formatRuntime, percentage } from '../lib/format';
 
@@ -17,8 +17,11 @@ const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'D
 
 export function DiscoverPage() {
   const { profile, partner, couple, user, engineCatalog, movieSource, region, rememberMovie, toggleWatchlist, notify } = useApp();
-  const demoFilmCount = Object.keys(engineCatalog).length;
+  const demoFilmCount = Object.values(engineCatalog).filter((m) => mediaKindOf(m) === 'movie').length;
   const navigate = useNavigate();
+  const [kind, setKind] = useState<MediaKind>('movie');
+  const noun = kindLabel(kind);
+  const nounPlural = kindLabel(kind, true);
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Movie[]>([]);
   const [searching, setSearching] = useState(false);
@@ -35,6 +38,7 @@ export function DiscoverPage() {
   const [loadError, setLoadError] = useState('');
   const [browsePage, setBrowsePage] = useState(1);
   const [browseTotalPages, setBrowseTotalPages] = useState(1);
+  const [demoShowTotal, setDemoShowTotal] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [filteredCatalog, setFilteredCatalog] = useState<Movie[] | null>(null);
   const [filteredPage, setFilteredPage] = useState(1);
@@ -52,12 +56,41 @@ export function DiscoverPage() {
   const queryRef = useRef('');
   queryRef.current = query.trim();
 
+  const loadDemoShows = async (selectedGenre: string) => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [first, lists] = await Promise.all([getTvmazeCatalogPage(1, selectedGenre), getTvmazeCatalogLists()]);
+      setCatalog(first.movies);
+      setBrowsePage(first.page);
+      setBrowseTotalPages(first.totalPages);
+      setDemoShowTotal(first.total ?? first.movies.length);
+      setTrending(lists.trending);
+      setTopRated(lists.topRated);
+      setUpcoming([]);
+    } catch (e) {
+      // Keep the bundled shows usable when the full TVMaze index cannot load.
+      const all = await getBrowseCatalog('demo', region, 'show');
+      setCatalog(all);
+      setBrowsePage(1);
+      setBrowseTotalPages(1);
+      setDemoShowTotal(all.length);
+      setTrending([...all].sort((a, b) => b.popularity - a.popularity || b.voteAverage - a.voteAverage).slice(0, 18));
+      setTopRated([...all].sort((a, b) => b.voteAverage - a.voteAverage || b.popularity - a.popularity).slice(0, 18));
+      setUpcoming([]);
+      setLoadError(e instanceof Error ? e.message : 'Could not load all shows. Showing bundled shows.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const loadBrowse = async () => {
+    if (movieSource === 'demo' && kind === 'show') return;
     setLoading(true);
     setLoadError('');
     try {
       if (movieSource === 'demo') {
-        const all = await getBrowseCatalog('demo', region);
+        const all = await getBrowseCatalog('demo', region, kind);
         setCatalog(all);
         setBrowsePage(1);
         setBrowseTotalPages(1);
@@ -66,7 +99,7 @@ export function DiscoverPage() {
         setTopRated([...all].filter((m) => m.voteCount > 4000).sort((a, b) => b.voteAverage - a.voteAverage || b.popularity - a.popularity).slice(0, 18));
         setUpcoming([]);
       } else {
-        const [first, lists] = await Promise.all([getBrowsePage(region, 1), getLiveLists(region)]);
+        const [first, lists] = await Promise.all([getBrowsePage(region, 1, kind), getLiveLists(region, kind)]);
         setCatalog(first.movies);
         setBrowsePage(first.page);
         setBrowseTotalPages(first.totalPages);
@@ -76,7 +109,7 @@ export function DiscoverPage() {
         for (const m of [...first.movies, ...lists.trending, ...lists.topRated, ...lists.upcoming]) rememberMovie(m);
       }
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : 'Could not load movies.');
+      setLoadError(e instanceof Error ? e.message : 'Could not load titles.');
     } finally {
       setLoading(false);
     }
@@ -85,7 +118,12 @@ export function DiscoverPage() {
   useEffect(() => {
     void loadBrowse();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [movieSource, region]);
+  }, [movieSource, region, kind]);
+
+  useEffect(() => {
+    if (movieSource === 'demo' && kind === 'show') void loadDemoShows(genre);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [movieSource, region, kind, genre]);
 
   useEffect(() => {
     if (movieSource !== 'live' || !serviceKey) {
@@ -100,7 +138,7 @@ export function DiscoverPage() {
     setFilteredError('');
     (async () => {
       try {
-        const page = await getDiscoverByServices(region, services, genre, 1);
+        const page = await getDiscoverByServices(region, services, genre, 1, kind);
         if (!alive) return;
         page.movies.forEach((m) => rememberMovie(m));
         setFilteredCatalog(page.movies);
@@ -109,7 +147,7 @@ export function DiscoverPage() {
       } catch (e) {
         if (alive) {
           setFilteredCatalog([]);
-          setFilteredError(e instanceof Error ? e.message : 'Could not load films on your services.');
+          setFilteredError(e instanceof Error ? e.message : `Could not load ${nounPlural} on your services.`);
         }
       } finally {
         if (alive) setFilteredLoading(false);
@@ -117,14 +155,14 @@ export function DiscoverPage() {
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [movieSource, region, genre, serviceKey]);
+  }, [movieSource, region, genre, serviceKey, kind]);
 
   async function loadMoreFiltered() {
     const services = myServices.selected;
     if (filteredLoadingMore || !services.length || filteredPage >= filteredTotalPages) return;
     setFilteredLoadingMore(true);
     try {
-      const next = await getDiscoverByServices(region, services, genre, filteredPage + 1);
+      const next = await getDiscoverByServices(region, services, genre, filteredPage + 1, kind);
       next.movies.forEach((m) => rememberMovie(m));
       setFilteredCatalog((prev) => {
         const seen = new Set((prev || []).map((m) => m.id));
@@ -133,7 +171,7 @@ export function DiscoverPage() {
       setFilteredPage(next.page);
       setFilteredTotalPages(next.totalPages);
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Could not load more films.', 'error');
+      notify(e instanceof Error ? e.message : 'Could not load more titles.', 'error');
     } finally {
       setFilteredLoadingMore(false);
     }
@@ -150,7 +188,7 @@ export function DiscoverPage() {
     setSearchError('');
     const timer = window.setTimeout(async () => {
       try {
-        const page = await searchMoviesPage(q, movieSource, region, 1);
+        const page = await searchMoviesPage(q, movieSource, region, 1, kind);
         if (!alive) return;
         setSearchResults(page.results);
         setSearchPage(page.page);
@@ -164,14 +202,15 @@ export function DiscoverPage() {
     }, 300);
     return () => { alive = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, movieSource, region]);
+  }, [query, movieSource, region, kind]);
 
   async function loadMoreBrowse() {
-    if (loadingMore || movieSource !== 'live' || browsePage >= browseTotalPages) return;
+    if (loadingMore || browsePage >= browseTotalPages) return;
+    if (movieSource !== 'live' && !(movieSource === 'demo' && kind === 'show')) return;
     setLoadingMore(true);
     try {
-      const next = await getBrowsePage(region, browsePage + 1);
-      next.movies.forEach((m) => rememberMovie(m));
+      const next = movieSource === 'demo' ? await getTvmazeCatalogPage(browsePage + 1, genre) : await getBrowsePage(region, browsePage + 1, kind);
+      if (movieSource === 'live') next.movies.forEach((m) => rememberMovie(m));
       setCatalog((prev) => {
         const seen = new Set(prev.map((m) => m.id));
         return [...prev, ...next.movies.filter((m) => !seen.has(m.id))];
@@ -179,7 +218,7 @@ export function DiscoverPage() {
       setBrowsePage(next.page);
       setBrowseTotalPages(next.totalPages);
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Could not load more films.', 'error');
+      notify(e instanceof Error ? e.message : 'Could not load more titles.', 'error');
     } finally {
       setLoadingMore(false);
     }
@@ -190,7 +229,7 @@ export function DiscoverPage() {
     if (!q || searching || searchLoadingMore || searchPage >= searchTotalPages) return;
     setSearchLoadingMore(true);
     try {
-      const next = await searchMoviesPage(q, movieSource, region, searchPage + 1);
+      const next = await searchMoviesPage(q, movieSource, region, searchPage + 1, kind);
       if (queryRef.current !== q) return;
       if (movieSource === 'live') next.results.forEach((m) => rememberMovie(m));
       setSearchResults((prev) => {
@@ -200,7 +239,7 @@ export function DiscoverPage() {
       setSearchPage(next.page);
       setSearchTotalPages(next.totalPages);
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Could not load more films.', 'error');
+      notify(e instanceof Error ? e.message : 'Could not load more titles.', 'error');
     } finally {
       setSearchLoadingMore(false);
     }
@@ -212,29 +251,29 @@ export function DiscoverPage() {
       id: 'discover-for-you', code: 'DISC', hostId: user.id,
       memberIds: partner ? [profile.id, partner.id] : [profile.id], coupleId: partner ? couple?.id || null : null,
       mode: partner ? 'couple' : 'solo', status: 'swiping',
-      filters: { ...defaultFilters(), allowRewatches: false, exploration: 0.34 },
+      filters: { ...defaultFilters(kind), allowRewatches: false, exploration: 0.34 },
       participants: {}, swipes: [], confirmations: [], createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(),
     };
-    const movies = Object.values(engineCatalog).filter((m) => m.posterPath && m.runtime > 0 && m.genres.length > 0 && m.overview);
+    const movies = Object.values(engineCatalog).filter((m) => mediaKindOf(m) === kind && m.posterPath && m.runtime > 0 && m.genres.length > 0 && m.overview);
     if (!movies.length) return [];
     try {
       const out = rankMovies({ movies, session: virtual, profileA: profile, profileB: partner || profile, couple, catalog: engineCatalog });
       return out.ranked.slice(0, 20).map((c) => ({ candidate: c, movie: engineCatalog[c.movieId] })).filter((x) => x.movie);
     } catch { return []; }
-  }, [profile, partner, couple, user, engineCatalog]);
+  }, [profile, partner, couple, user, engineCatalog, kind]);
 
   const genreMovies = useMemo(() => {
-    const source = filteredCatalog !== null ? filteredCatalog : (catalog.length ? catalog : Object.values(engineCatalog));
+    const source = filteredCatalog !== null ? filteredCatalog : (catalog.length ? catalog : Object.values(engineCatalog).filter((m) => mediaKindOf(m) === kind));
     const filtered = genre === 'All' ? source : source.filter((m) => m.genres.includes(genre));
     return [...filtered].sort((a, b) => b.popularity + b.voteAverage * 4 - (a.popularity + a.voteAverage * 4));
-  }, [catalog, filteredCatalog, genre, engineCatalog]);
+  }, [catalog, filteredCatalog, genre, engineCatalog, kind]);
 
   function handleSurprise() {
     if (spinning) return;
     setSpinning(true);
     window.setTimeout(() => {
       const pool = personalized.slice(0, Math.min(14, personalized.length)).map((x) => x.movie);
-      const fallback = catalog.length ? catalog : Object.values(engineCatalog);
+      const fallback = (catalog.length ? catalog : Object.values(engineCatalog).filter((m) => mediaKindOf(m) === kind));
       const candidates = pool.length ? pool : fallback;
       const pick = candidates[Math.floor(Math.random() * candidates.length)];
       if (pick) setSurprise(pick);
@@ -249,7 +288,7 @@ export function DiscoverPage() {
       await toggleWatchlist(surprise.id, false);
       notify(`${surprise.title} added to your watchlist.`, 'success');
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Could not save this film.', 'error');
+      notify(e instanceof Error ? e.message : 'Could not save this title.', 'error');
     } finally {
       setSaving(false);
     }
@@ -264,11 +303,30 @@ export function DiscoverPage() {
         <div className="max-w-[620px]">
           <p className="eyebrow mb-2">Discover</p>
           <h1 className="font-display text-balance text-[2.3rem] font-medium leading-[1.02] tracking-[-0.03em] text-cream sm:text-[3rem]">Find something worth staying up for.</h1>
-          <p className="mt-2.5 text-[0.93rem] leading-relaxed text-muted">Search {movieSource === 'live' ? 'TMDB’s full catalog' : `${demoFilmCount} real films`}, browse by mood or genre, or let the engine surprise you.</p>
+          <p className="mt-2.5 text-[0.93rem] leading-relaxed text-muted">Search {movieSource === 'live' ? 'TMDB’s full catalog' : kind === 'show' ? (demoShowTotal ? `all ${demoShowTotal.toLocaleString()} shows and anime` : 'all shows and anime') : `${demoFilmCount} real films`}, browse by mood or genre, or let the engine surprise you.</p>
         </div>
         <button type="button" onClick={handleSurprise} disabled={spinning || loading} className="btn btn-secondary shrink-0">
           {spinning ? <Spinner className="h-4 w-4 text-brand" /> : <Shuffle size={16} className="text-brand" />} {spinning ? 'Shuffling…' : 'Surprise me'}
         </button>
+      </div>
+
+      {/* Kind toggle */}
+      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Movies or shows">
+        {MEDIA_KIND_OPTIONS.map((info) => {
+          const active = kind === info.id;
+          const Icon = info.id === 'show' ? Tv : Film;
+          return (
+            <button
+              key={info.id}
+              type="button"
+              onClick={() => { setKind(info.id); setGenre('All'); setQuery(''); }}
+              className={`chip ${active ? 'chip-active' : ''}`}
+              aria-pressed={active}
+            >
+              <Icon size={14} /> {info.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Search */}
@@ -277,10 +335,10 @@ export function DiscoverPage() {
         <input
           ref={searchRef}
           className="field !rounded-full !py-4 !pl-12 !pr-12 text-[0.95rem]"
-          placeholder={movieSource === 'live' ? 'Search TMDB: title, year, genre…' : 'Search films, genres, directors, actors…'}
+          placeholder={movieSource === 'live' ? `Search TMDB ${kind === 'show' ? 'shows' : 'films'}: title, year, genre…` : kind === 'show' ? 'Search every show and anime: title, genre, people…' : `Search ${nounPlural}, genres, people…`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search movies"
+          aria-label={`Search ${nounPlural}`}
         />
         {query && (
           <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-faint hover:text-cream" aria-label="Clear search">
@@ -295,13 +353,13 @@ export function DiscoverPage() {
         <section>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-[1.6rem] font-medium tracking-[-0.02em] text-cream">Results for “{query.trim()}”</h2>
-            {!searching && !searchError && <span className="text-[12px] text-faint">{searchResults.length} film{searchResults.length === 1 ? '' : 's'}</span>}
+            {!searching && !searchError && <span className="text-[12px] text-faint">{searchResults.length} {searchResults.length === 1 ? noun : nounPlural}</span>}
           </div>
           {searchError && <ErrorBanner message={searchError} />}
           {searching ? (
             <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted"><Spinner className="h-5 w-5 text-brand" /> Searching…</div>
           ) : !searchError && searchResults.length === 0 ? (
-            <EmptyState icon={Film} title="No films found" text={`Nothing matched “${query.trim()}”. Try a shorter title, a genre like “romance”, or a director’s name.`} />
+            <EmptyState icon={kind === 'show' ? Tv : Film} title={`No ${nounPlural} found`} text={`Nothing matched “${query.trim()}”. Try a shorter title, a genre like “romance”, or switch to ${kind === 'show' ? 'movies' : 'shows'}.`} />
           ) : (
             <>
               <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
@@ -324,7 +382,7 @@ export function DiscoverPage() {
           {personalized.length > 0 && (
             <MovieRow
               title={partner ? `For ${profile?.displayName.split(' ')[0]} & ${partner.displayName.split(' ')[0]}` : 'Picked for you'}
-              subtitle="Fresh fits from both taste profiles. They skip films you have already rated or watched."
+              subtitle={`Fresh fits from both taste profiles. They skip ${nounPlural} you have already rated or watched.`}
             >
               {personalized.slice(0, 12).map(({ movie, candidate }, idx) => (
                 <RowItem key={movie.id}>
@@ -350,7 +408,7 @@ export function DiscoverPage() {
 
           {/* Genre chips */}
           <section>
-            <SectionHeader eyebrow="Browse" title={genre === 'All' ? 'Explore by genre' : genre} subtitle={genre === 'All' ? 'Pick a lane, or stay open and scroll what is popular.' : `${genreMovies.length} film${genreMovies.length === 1 ? '' : 's'} to explore.`} />
+            <SectionHeader eyebrow="Browse" title={genre === 'All' ? 'Explore by genre' : genre} subtitle={genre === 'All' ? 'Pick a lane, or stay open and scroll what is popular.' : `${genreMovies.length} ${genreMovies.length === 1 ? noun : nounPlural} to explore.`} />
             <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
               {DISCOVER_GENRES.map((g) => (
                 <button key={g} type="button" onClick={() => setGenre(g)} className={`chip chip-sm shrink-0 ${genre === g ? 'chip-active' : ''}`} aria-pressed={genre === g}>{g === 'Science Fiction' ? 'Sci-Fi' : g}</button>
@@ -364,9 +422,9 @@ export function DiscoverPage() {
               filteredCatalog !== null ? (
                 <EmptyState
                   icon={Film}
-                  title="No films on your services"
-                  text={filteredError || `No ${genre === 'All' ? '' : `${genre} `}films are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another genre, clear a service, or show every film.`}
-                  action={<button type="button" onClick={myServices.clear} className="btn btn-secondary btn-sm">Show all films</button>}
+                  title={`No ${nounPlural} on your services`}
+                  text={filteredError || `No ${genre === 'All' ? '' : `${genre} `}${nounPlural} are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another genre, clear a service, or show every ${noun}.`}
+                  action={<button type="button" onClick={myServices.clear} className="btn btn-secondary btn-sm">Show all {nounPlural}</button>}
                 />
               ) : (
                 <EmptyState icon={Film} title="Nothing in this lane yet" text="Try another genre or clear the filter." action={<button type="button" onClick={() => setGenre('All')} className="btn btn-secondary btn-sm">Show all genres</button>} />
@@ -375,7 +433,7 @@ export function DiscoverPage() {
               <>
                 {filteredCatalog !== null && (
                   <p className="mb-4 text-[12px] font-semibold text-muted">
-                    Showing {genre === 'All' ? 'films' : genre} on {myServices.selected.join(' or ')} in {regionLabel}.
+                    Showing {genre === 'All' ? nounPlural : genre} on {myServices.selected.join(' or ')} in {regionLabel}.
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
@@ -386,15 +444,15 @@ export function DiscoverPage() {
                     <div className="mt-7 flex justify-center">
                       <button type="button" onClick={() => void loadMoreFiltered()} disabled={filteredLoadingMore} className="btn btn-secondary">
                         {filteredLoadingMore ? <Spinner className="h-4 w-4 text-brand" /> : null}
-                        {filteredLoadingMore ? 'Loading…' : 'Load more films'}
+                        {filteredLoadingMore ? 'Loading…' : `Load more ${nounPlural}`}
                       </button>
                     </div>
                   )
-                ) : movieSource === 'live' && browsePage < browseTotalPages && (
+                ) : (movieSource === 'live' || kind === 'show') && browsePage < browseTotalPages && (
                   <div className="mt-7 flex justify-center">
                     <button type="button" onClick={() => void loadMoreBrowse()} disabled={loadingMore} className="btn btn-secondary">
                       {loadingMore ? <Spinner className="h-4 w-4 text-brand" /> : null}
-                      {loadingMore ? 'Loading…' : 'Load more films'}
+                      {loadingMore ? 'Loading…' : `Load more ${nounPlural}`}
                     </button>
                   </div>
                 )}
@@ -404,7 +462,7 @@ export function DiscoverPage() {
 
           {/* Trending */}
           {trending.length > 0 && (
-            <MovieRow title="Trending this week" subtitle={movieSource === 'live' ? 'What TMDB users are watching right now.' : 'Popular films people are reaching for right now.'}>
+            <MovieRow title="Trending this week" subtitle={movieSource === 'live' ? 'What TMDB users are watching right now.' : kind === 'show' ? 'Popular shows people are reaching for right now.' : 'Popular films people are reaching for right now.'}>
               {trending.slice(0, 14).map((movie) => <RowItem key={movie.id}><MovieCard movie={movie} badge={<span className="badge !bg-black/65 !px-2 !py-1 !text-[10px] backdrop-blur"><TrendingUp size={10} className="text-brand" /> Hot</span>} /></RowItem>)}
             </MovieRow>
           )}
@@ -418,7 +476,13 @@ export function DiscoverPage() {
 
           {/* Upcoming */}
           <section>
-            <SectionHeader eyebrow="Coming soon" title="Upcoming releases" subtitle={movieSource === 'live' ? 'Films heading to cinemas soon. Save one for a future date night.' : 'Live release dates come from TMDB. This local demo catalog only bundles films that are already out.'} />
+            <SectionHeader
+              eyebrow={kind === 'show' ? 'Now airing' : 'Coming soon'}
+              title={kind === 'show' ? 'On the air now' : 'Upcoming releases'}
+              subtitle={kind === 'show'
+                ? (movieSource === 'live' ? 'Shows with new episodes right now. Save one for a future binge night.' : 'Live show listings come from TMDB. Demo mode lists every show from TVMaze instead.')
+                : (movieSource === 'live' ? 'Films heading to cinemas soon. Save one for a future date night.' : 'Live release dates come from TMDB. This local demo catalog only bundles films that are already out.')}
+            />
             {movieSource === 'live' && upcoming.length > 0 ? (
               <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
                 {upcoming.map((movie) => <MovieCard key={movie.id} movie={movie} badge={<span className="badge badge-plum !px-2 !py-1 !text-[10px]"><Clock size={10} /> {movie.releaseDate || movie.year}</span>} />)}
@@ -428,8 +492,8 @@ export function DiscoverPage() {
                 <div className="flex items-start gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-plum/15 text-plum"><Clock size={18} /></span>
                   <div>
-                    <p className="text-[13px] font-bold text-cream">{movieSource === 'live' ? 'No upcoming films came back right now.' : 'Want upcoming releases here?'}</p>
-                    <p className="mt-0.5 max-w-[560px] text-[12px] leading-relaxed text-muted">Add a TMDB read access token to <code className="text-brand">.env.local</code> (or your Vercel project) and SceneMate will show upcoming films with real release dates.</p>
+                    <p className="text-[13px] font-bold text-cream">{movieSource === 'live' ? `No ${nounPlural} came back right now.` : kind === 'show' ? 'Want live show listings here?' : 'Want upcoming releases here?'}</p>
+                    <p className="mt-0.5 max-w-[560px] text-[12px] leading-relaxed text-muted">Add a TMDB read access token to <code className="text-brand">.env.local</code> (or your Vercel project) and SceneMate will show {kind === 'show' ? 'shows on the air now' : 'upcoming films with real release dates'}.</p>
                   </div>
                 </div>
                 <Link to="/watchlist" className="btn btn-secondary btn-sm shrink-0">Open watchlist</Link>

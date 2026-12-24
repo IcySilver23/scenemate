@@ -10,3 +10,6 @@ coverage
 test-results
 playwright-report
 .freebuff
+
+# Generated TVMaze show catalog shards (built from src/data/tvmaze-catalog.json)
+public/tvmaze/

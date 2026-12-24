@@ -63,7 +63,7 @@ test.describe('automated accessibility checks', () => {
     const routes: { path: string; heading: string | RegExp }[] = [
       { path: '/discover', heading: 'Find something worth staying up for.' },
       { path: '/watchlist', heading: 'Saved for later. One day soon.' },
-      { path: '/history', heading: 'Every film you have shared.' },
+      { path: '/history', heading: 'Every movie and show you have shared.' },
       { path: '/couple', heading: /Alex & Sam/ },
       { path: '/profile', heading: 'Alex' },
       { path: '/movie/tmdb-27205', heading: 'Inception' },

@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             Something broke on this screen
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            SceneMate saved the error so it can be fixed. Reload the page to try again. Your saved films and nights are safe.
+            SceneMate saved the error so it can be fixed. Reload the page to try again. Your saved titles and nights are safe.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2.5">
             <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>

@@ -1,5 +1,12 @@
 import type { Movie, Provider } from '../types';
 
+/** Show runtime is per episode, so label it so users are not confused by a 45m show. */
+export function formatTitleRuntime(movie: Pick<Movie, 'runtime' | 'kind'> | null | undefined): string {
+  if (!movie || !movie.runtime) return '';
+  const base = formatRuntime(movie.runtime);
+  return movie.kind === 'show' ? `${base} / ep` : base;
+}
+
 export function formatRuntime(minutes: number | undefined | null): string {
   if (!minutes) return '';
   const h = Math.floor(minutes / 60);

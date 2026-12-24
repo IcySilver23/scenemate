@@ -12,11 +12,11 @@ import { TrailerModal } from '../components/MovieBits';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Spinner } from '../components/Ui';
 import type { Movie } from '../types';
-import { getMovieById, refreshMovieProviders } from '../lib/movieService';
+import { getMovieById, isShowId, refreshMovieProviders } from '../lib/movieService';
 import { cosine, getMovieFeatures } from '../lib/features';
 import { buildUserModel, fitUser } from '../lib/recommendation';
-import { appUrl, formatLongDate, formatRuntime, formatShortDate, percentage, safeWatchUrl } from '../lib/format';
-import { LANGUAGE_LABELS } from '../lib/constants';
+import { appUrl, formatLongDate, formatRuntime, formatShortDate, formatTitleRuntime, percentage, safeWatchUrl } from '../lib/format';
+import { LANGUAGE_LABELS, kindLabel, mediaKindOf } from '../lib/constants';
 
 export function MovieDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -42,8 +42,10 @@ export function MovieDetailsPage() {
       try {
         const full = await getMovieById(id, 'demo', region);
         setMovie(full);
+        // Remember only titles with a real synopsis so a basic catalog card can be enriched next time.
+        if (full.overview && full.overview !== 'No synopsis is available yet.') rememberMovie(full);
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Movie not found.');
+        setError(e instanceof Error ? e.message : 'Title not found.');
       } finally { setLoading(false); }
       return;
     }
@@ -66,7 +68,7 @@ export function MovieDetailsPage() {
         setMovie(cached);
         setError('Live details could not be refreshed. Showing the saved information.');
       } else {
-        setError(e instanceof Error ? e.message : 'Movie not found.');
+        setError(e instanceof Error ? e.message : 'Title not found.');
       }
       setLoading(false);
     }
@@ -83,7 +85,7 @@ export function MovieDetailsPage() {
 
   const similar = useMemo(() => {
     if (!movie) return [];
-    const all = Object.values(engineCatalog).filter((m) => m.id !== movie.id && m.posterPath && m.runtime > 0 && m.genres.length > 0);
+    const all = Object.values(engineCatalog).filter((m) => m.id !== movie.id && mediaKindOf(m) === mediaKindOf(movie) && m.posterPath && m.runtime > 0 && m.genres.length > 0);
     if (!all.length) return [];
     const target = getMovieFeatures(movie);
     return all
@@ -107,12 +109,12 @@ export function MovieDetailsPage() {
   }, [movie, profile, partner, engineCatalog]);
 
   if (loading && !movie) {
-    return <div className="page-wrap py-10"><LoadingBlock label="Loading movie details…" /></div>;
+    return <div className="page-wrap py-10"><LoadingBlock label="Loading details…" /></div>;
   }
   if (!movie) {
     return (
       <div className="page-wrap py-16">
-        <EmptyState icon={Film} title="We could not find that film" text={error || 'It may not be in the current catalog.'} action={<Link to="/discover" className="btn btn-primary">Browse movies</Link>} />
+        <EmptyState icon={Film} title="We could not find that title" text={error || 'It may not be in the current catalog.'} action={<Link to="/discover" className="btn btn-primary">Browse titles</Link>} />
       </div>
     );
   }
@@ -128,6 +130,9 @@ export function MovieDetailsPage() {
   const providers = movie.providers?.[region] || movie.providers?.US || [];
   const watchUrl = safeWatchUrl(movie);
   const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+  const kind = mediaKindOf(movie);
+  const isShow = kind === 'show';
+  const noun = kindLabel(kind);
 
   async function runAction(key: string, action: () => Promise<void>, success?: string) {
     if (busy) return;
@@ -160,7 +165,7 @@ export function MovieDetailsPage() {
     const url = appUrl(`movie/${movie.id}`);
     try {
       if (navigator.share) await navigator.share({ title: `${movie.title} (${movie.year})`, text: `Watch ${movie.title} on SceneMate`, url });
-      else { await navigator.clipboard.writeText(url); notify('Movie link copied.', 'success'); }
+      else { await navigator.clipboard.writeText(url); notify('Link copied.', 'success'); }
     } catch { /* user dismissed the share sheet */ }
   }
 
@@ -193,7 +198,9 @@ export function MovieDetailsPage() {
               {movie.originalTitle && movie.originalTitle !== movie.title && <p className="mt-1.5 text-[13px] italic text-cream/70">{movie.originalTitle}</p>}
               <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] font-semibold text-cream/75">
                 <span>{movie.year}</span>
-                {movie.runtime > 0 && <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/70" /> {formatRuntime(movie.runtime)}</span>}
+                {movie.runtime > 0 && <span className="inline-flex items-center gap-1"><Clock size={13} className="text-cream/70" /> {formatTitleRuntime(movie)}</span>}
+                {isShow && movie.seasons ? <span>{movie.seasons} season{movie.seasons === 1 ? '' : 's'}</span> : null}
+                {isShow && movie.network && <span>{movie.network}</span>}
                 {movie.contentRating && <span className="rounded border border-white/20 px-1.5 py-0.5 text-[10.5px] font-bold">{movie.contentRating}</span>}
                 {movie.voteAverage > 0 && <span className="inline-flex items-center gap-1"><Star size={13} className="text-amber" fill="currentColor" /> {movie.voteAverage.toFixed(1)} <span className="font-normal text-cream/70">TMDB · {Math.round(movie.voteCount).toLocaleString()} votes</span></span>}
                 {movie.audienceScore ? <span className="inline-flex items-center gap-1 text-cream/70"><Users size={13} /> IMDb {movie.audienceScore.toFixed(1)}</span> : null}
@@ -223,7 +230,7 @@ export function MovieDetailsPage() {
                 <div>
                   <p className="eyebrow mb-2">Make it yours</p>
                   <h2 className="font-display text-[1.55rem] font-medium leading-tight tracking-[-0.02em] text-cream">Save it, rate it, or rule it out.</h2>
-                  <p className="mt-1.5 max-w-[480px] text-[12.5px] leading-relaxed text-muted">These actions update your long-term taste profile. A rating of 1–2 also marks a film as disliked; 4–5 marks it as a favorite.</p>
+                  <p className="mt-1.5 max-w-[480px] text-[12.5px] leading-relaxed text-muted">These actions update your long-term taste profile. A rating of 1–2 also marks a {noun} as disliked; 4–5 marks it as a favorite.</p>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -245,7 +252,7 @@ export function MovieDetailsPage() {
                     )}
                     <button
                       type="button"
-                      onClick={() => void runAction('watched', async () => { await setWatched(movie.id, !isWatched); notify(isWatched ? 'Removed from watched films.' : 'Marked as watched.', 'success'); })}
+                      onClick={() => void runAction('watched', async () => { await setWatched(movie.id, !isWatched); notify(isWatched ? 'Removed from watched titles.' : 'Marked as watched.', 'success'); })}
                       disabled={busy !== null}
                       className={`btn btn-sm ${isWatched ? 'border-mint/35 bg-mint/10 text-mint' : 'btn-secondary'}`}
                     >
@@ -261,7 +268,7 @@ export function MovieDetailsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void runAction('dislike', async () => { await toggleDislike(movie.id); notify(isDisliked ? 'Removed from disliked films.' : 'We will avoid films like this.', 'success'); })}
+                      onClick={() => void runAction('dislike', async () => { await toggleDislike(movie.id); notify(isDisliked ? 'Removed from disliked titles.' : `We will avoid ${kindLabel(kind, true)} like this.`, 'success'); })}
                       disabled={busy !== null}
                       className={`btn btn-sm ${isDisliked ? 'border-danger/40 bg-danger/15 text-red-200' : 'btn-secondary'}`}
                     >
@@ -294,13 +301,14 @@ export function MovieDetailsPage() {
               <div className="mt-4 grid gap-5 sm:grid-cols-[220px_1fr]">
                 <dl className="space-y-3 text-[12.5px]">
                   {movie.directors && movie.directors.length > 0 ? (
-                    <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Director{movie.directors.length > 1 ? 's' : ''}</dt><dd className="mt-1 font-semibold text-cream">{movie.directors.join(', ')}</dd></div>
+                    <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">{isShow ? (movie.directors.length > 1 ? 'Creators' : 'Creator') : `Director${movie.directors.length > 1 ? 's' : ''}`}</dt><dd className="mt-1 font-semibold text-cream">{movie.directors.join(', ')}</dd></div>
                   ) : movie.director ? (
-                    <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Director</dt><dd className="mt-1 font-semibold text-cream">{movie.director}</dd></div>
+                    <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">{isShow ? 'Creator' : 'Director'}</dt><dd className="mt-1 font-semibold text-cream">{movie.director}</dd></div>
                   ) : null}
-                  {movie.writers && movie.writers.length > 0 && <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Writers</dt><dd className="mt-1 leading-relaxed text-cream/80">{movie.writers.join(', ')}</dd></div>}
+                  {movie.writers && movie.writers.length > 0 && !isShow && <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Writers</dt><dd className="mt-1 leading-relaxed text-cream/80">{movie.writers.join(', ')}</dd></div>}
                   <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Original language</dt><dd className="mt-1 leading-relaxed text-cream/80">{LANGUAGE_LABELS[movie.originalLanguage] || movie.originalLanguage.toUpperCase()}</dd></div>
-                  {movie.releaseDate && <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Release date</dt><dd className="mt-1 leading-relaxed text-cream/80">{formatLongDate(movie.releaseDate)}</dd></div>}
+                  {movie.releaseDate && <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">{isShow ? 'First aired' : 'Release date'}</dt><dd className="mt-1 leading-relaxed text-cream/80">{formatLongDate(movie.releaseDate)}</dd></div>}
+                  {isShow && movie.seasons ? <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Seasons</dt><dd className="mt-1 leading-relaxed text-cream/80">{movie.seasons}</dd></div> : null}
                 </dl>
                 <div>
                   <p className="mb-2.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Top billed cast</p>
@@ -381,19 +389,19 @@ export function MovieDetailsPage() {
                     </div>
                   )}
                 </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-faint">{partner ? 'A quick estimate from long-term profiles only. Start a movie night to include tonight’s swipes and mood.' : 'A quick estimate from your long-term profile. Swipes and mood refine it during a movie night.'}</p>
-                <Link to="/night/new" className="btn btn-primary btn-sm mt-4 w-full"><Sparkles size={14} /> Make it a movie night</Link>
+                <p className="mt-3 text-[11px] leading-relaxed text-faint">{partner ? 'A quick estimate from long-term profiles only. Start a night to include tonight’s swipes and mood.' : 'A quick estimate from your long-term profile. Swipes and mood refine it during a night.'}</p>
+                <Link to={isShow ? `/night/new?show=${encodeURIComponent(movie.id)}${movie.runtime ? `&runtime=${movie.runtime}` : ''}` : '/night/new'} className="btn btn-primary btn-sm mt-4 w-full"><Sparkles size={14} /> Make it a {kind} night</Link>
               </section>
             )}
 
             <section className="panel p-5">
               <p className="eyebrow mb-1.5">Details</p>
               <dl className="mt-3 space-y-2.5 text-[12px]">
-                <div className="flex justify-between gap-3"><dt className="text-faint">Status</dt><dd className="font-semibold text-cream/85">{movieSource === 'demo' ? 'Released' : movie.releaseDate && new Date(movie.releaseDate).getTime() > Date.now() ? 'Upcoming' : 'Released'}</dd></div>
-                <div className="flex justify-between gap-3"><dt className="text-faint">Runtime</dt><dd className="font-semibold text-cream/85">{movie.runtime ? formatRuntime(movie.runtime) : 'Unknown'}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-faint">Status</dt><dd className="text-right font-semibold text-cream/85">{isShow ? (movie.showStatus || 'Released') : movieSource === 'demo' ? 'Released' : movie.releaseDate && new Date(movie.releaseDate).getTime() > Date.now() ? 'Upcoming' : 'Released'}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-faint">{isShow ? 'Episode length' : 'Runtime'}</dt><dd className="font-semibold text-cream/85">{movie.runtime ? formatRuntime(movie.runtime) : 'Unknown'}</dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-faint">Genres</dt><dd className="text-right font-semibold text-cream/85">{movie.genres.join(', ') || '—'}</dd></div>
                 {movie.spokenLanguages && movie.spokenLanguages.length > 0 && <div className="flex justify-between gap-3"><dt className="shrink-0 text-faint">Languages</dt><dd className="text-right font-semibold text-cream/85">{movie.spokenLanguages.slice(0, 3).join(', ')}</dd></div>}
-                <div className="flex justify-between gap-3"><dt className="text-faint">TMDB ID</dt><dd className="font-mono text-[11px] text-cream/70">{movie.tmdbId || movie.id.replace('tmdb-', '')}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-faint">{isShow && movie.source === 'tvmaze' ? 'TVMaze ID' : 'TMDB ID'}</dt><dd className="font-mono text-[11px] text-cream/70">{movie.tmdbId || movie.id.replace(/^tmdb-tv-|^tmdb-|^tvmaze-/, '')}</dd></div>
               </dl>
               {movie.keywords && movie.keywords.length > 0 && (
                 <div className="mt-4 border-t border-white/[0.07] pt-3.5">
@@ -408,7 +416,9 @@ export function MovieDetailsPage() {
         </div>
 
         <footer className="mt-9 border-t border-white/[0.06] pt-5 text-[11px] leading-relaxed text-faint">
-          {movieSource === 'live' ? 'Movie metadata, artwork, cast and watch providers from TMDB.' : 'Demo mode: real movie metadata and artwork from TMDB; sample regional providers.'} This product uses the TMDB API but is not endorsed or certified by TMDB.
+          {movieSource === 'live'
+            ? (isShow ? 'Show metadata, artwork, cast and watch providers from TMDB.' : 'Movie metadata, artwork, cast and watch providers from TMDB.')
+            : (isShow ? 'Demo mode: show metadata and images from TVMaze; sample regional providers.' : 'Demo mode: real movie metadata and artwork from TMDB; sample regional providers.')} This product uses the TMDB API but is not endorsed or certified by TMDB.
         </footer>
       </div>
 

@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight, CalendarDays, Check, ChevronDown, Clock, Film, Globe2, HeartHandshake, SlidersHorizontal, Smartphone, Sparkles, UserRound, Users, Wand2, RotateCcw,
+  ArrowRight, CalendarDays, Check, ChevronDown, Clock, Film, Globe2, HeartHandshake, SlidersHorizontal, Smartphone, Sparkles, Tv, UserRound, Users, Wand2, RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
-  CONTENT_LEVELS, DEFAULT_WEIGHTS, GENRES, LANGUAGES, REGIONS, WEIGHT_LABELS, defaultFilters,
+  CONTENT_LEVELS, DEFAULT_WEIGHTS, GENRES, LANGUAGES, MEDIA_KIND_OPTIONS, REGIONS, WEIGHT_LABELS, defaultFilters, kindLabel,
 } from '../lib/constants';
 import { formatRuntime, describeMood, parseMoodText } from '../lib/moodParser';
 import { browserTimeZone, formatScheduledDate } from '../lib/schedule';
-import { getLiveCandidates, getRegionProviderList, getSeedMovies } from '../lib/movieService';
-import type { ContentLevel, EngineWeights, NightFilters, Provider, SessionMode } from '../types';
+import { getLiveCandidates, getMovieById, getRegionProviderList, getSeedMovies, getTvmazeShowCandidates } from '../lib/movieService';
+import type { ContentLevel, EngineWeights, MediaKind, NightFilters, Provider, SessionMode } from '../types';
 import { ErrorBanner, Spinner } from '../components/Ui';
 import { MoviePoster } from '../components/MoviePoster';
 
@@ -53,8 +53,17 @@ export function NightSetupPage() {
 
   const hasPartner = Boolean(partner);
   const initialSurprise = searchParams.get('surprise') === '1';
+  const pinnedShowId = searchParams.get('show') || '';
+  const pinnedRuntime = Number(searchParams.get('runtime')) || 0;
   const [mode, setMode] = useState<SessionMode>(partner ? (initialSurprise ? 'solo' : 'couple') : 'solo');
-  const [filters, setFilters] = useState<NightFilters>(() => ({ ...defaultFilters(), exploration: initialSurprise ? 0.48 : undefined }));
+  const [filters, setFilters] = useState<NightFilters>(() => {
+    const base = defaultFilters(pinnedShowId ? 'show' : 'movie');
+    const maxRuntime = pinnedShowId && pinnedRuntime > 0 ? Math.min(240, Math.max(base.maxRuntime, pinnedRuntime)) : base.maxRuntime;
+    return { ...base, maxRuntime, exploration: initialSurprise ? 0.48 : undefined };
+  });
+  const kind: MediaKind = filters.kind === 'show' ? 'show' : 'movie';
+  const noun = kindLabel(kind);
+  const nounPlural = kindLabel(kind, true);
   const [moodText, setMoodText] = useState('');
   const [scheduledLocal, setScheduledLocal] = useState('');
   const [surprise, setSurprise] = useState(initialSurprise);
@@ -102,6 +111,14 @@ export function NightSetupPage() {
   useEffect(() => {
     if (services.length) setFilters((prev) => ({ ...prev, services: prev.services.filter((s) => services.includes(s)) }));
   }, [services]);
+
+  function changeKind(next: MediaKind) {
+    setFilters((prev) => ({
+      ...prev,
+      kind: next,
+      maxRuntime: next === 'show' ? 90 : 180,
+    }));
+  }
 
   function setModeSafe(next: SessionMode) {
     if (next === 'same_device' && !partner) {
@@ -151,7 +168,7 @@ export function NightSetupPage() {
 
   async function handleStart() {
     setError('');
-    if (effectiveMaxRuntime < 60) {
+    if (kind === 'movie' && effectiveMaxRuntime < 60) {
       setError('That runtime limit is very short. Give us at least 60 minutes so we can find a film.');
       return;
     }
@@ -173,7 +190,7 @@ export function NightSetupPage() {
       scheduledFor = when.toISOString();
     }
     setBusy(true);
-    setBusyLabel(movieSource === 'live' ? 'Curating tonight’s films from TMDB…' : 'Setting up your room…');
+    setBusyLabel(movieSource === 'live' ? `Curating tonight’s ${nounPlural} from TMDB…` : 'Setting up your room…');
     try {
       const effectiveFilters: NightFilters = {
         ...filters,
@@ -185,10 +202,31 @@ export function NightSetupPage() {
       if (movieSource === 'live') {
         catalog = await getLiveCandidates(effectiveFilters, region, surprise);
         if (!catalog.length) {
-          throw new Error('No films matched these filters. Try a longer runtime, fewer excluded genres or another streaming service.');
+          throw new Error(`No ${nounPlural} matched these filters. Try a longer runtime, fewer excluded genres or another streaming service.`);
+        }
+        if (pinnedShowId && kind === 'show' && !catalog.some((movie) => movie.id === pinnedShowId)) {
+          try {
+            const pinned = await getMovieById(pinnedShowId, movieSource, region);
+            catalog = [pinned, ...catalog];
+          } catch { /* Keep the normal candidate pool when the pinned show cannot load. */ }
         }
         if (catalog.length < 8) {
-          notify('Only a few films match these filters, so picks may be less varied. Loosen a filter if you want more choice.', 'info');
+          notify(`Only a few ${nounPlural} match these filters, so picks may be less varied. Loosen a filter if you want more choice.`, 'info');
+        }
+      } else if (kind === 'show') {
+        setBusyLabel('Curating tonight’s shows from TVMaze…');
+        try {
+          catalog = await getTvmazeShowCandidates(effectiveFilters, region, surprise, pinnedShowId);
+        } catch {
+          // Offline fallback: keep the bundled picks usable when the full TVMaze index cannot load.
+          catalog = undefined;
+          notify('The full TVMaze show catalog could not load. Using the bundled show picks.', 'info');
+        }
+        if (catalog && !catalog.length) {
+          throw new Error(`No ${nounPlural} matched these filters. Try a longer episode length, fewer excluded genres or another streaming service.`);
+        }
+        if (catalog && catalog.length < 8) {
+          notify(`Only a few ${nounPlural} match these filters, so picks may be less varied. Loosen a filter if you want more choice.`, 'info');
         }
       }
       setBusyLabel('Creating your room…');
@@ -211,7 +249,7 @@ export function NightSetupPage() {
         navigate(`/night/${session.id}/lobby`);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start the movie night.');
+      setError(e instanceof Error ? e.message : `Could not start the ${kind} night.`);
     } finally {
       setBusy(false);
     }
@@ -224,13 +262,39 @@ export function NightSetupPage() {
   return (
     <div className="mx-auto w-full max-w-[1140px] px-4 pb-36 pt-6 sm:px-6 sm:pt-9 lg:pb-16">
       <div className="mb-7 max-w-[680px]">
-        <p className="eyebrow mb-2">Movie night setup</p>
+        <p className="eyebrow mb-2">{kind === 'show' ? 'Show night setup' : 'Movie night setup'}</p>
         <h1 className="font-display text-balance text-[2.2rem] font-medium leading-[1.03] tracking-[-0.03em] text-cream sm:text-[2.8rem]">Set the scene for tonight.</h1>
         <p className="mt-3 text-[0.94rem] leading-relaxed text-muted">Tell us who is watching, how much time you have and what kind of night it is. You can leave anything blank — the engine fills the gaps as you swipe.</p>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px] lg:items-start">
         <div className="min-w-0 space-y-4">
+          {/* Kind */}
+          <section className="panel p-5">
+            <h2 className="font-display mb-1 text-[1.35rem] font-medium tracking-[-0.02em] text-cream">What are we picking?</h2>
+            <p className="mb-4 text-[12.5px] leading-relaxed text-muted">Pick a movie for tonight, or a show to binge. Swiping, rating and history work the same way for both.</p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {MEDIA_KIND_OPTIONS.map((info) => {
+                const active = kind === info.id;
+                const Icon = info.id === 'show' ? Tv : Film;
+                return (
+                  <button
+                    key={info.id}
+                    type="button"
+                    onClick={() => changeKind(info.id)}
+                    className={`relative rounded-2xl border p-3.5 text-left transition-colors ${active ? 'border-brand/60 bg-brand/[0.09]' : 'border-white/[0.07] bg-white/[0.025] hover:border-white/15'}`}
+                    aria-pressed={active}
+                  >
+                    <span className={`mb-3 flex h-8 w-8 items-center justify-center rounded-full ${active ? 'bg-brand text-[#19090f]' : 'bg-white/[0.06] text-muted'}`}><Icon size={16} /></span>
+                    <span className="block text-[13px] font-bold text-cream">{info.label}</span>
+                    <span className="mt-1 block text-[11.5px] leading-snug text-faint">{info.hint}</span>
+                    {active && <span className="absolute right-3 top-3 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-[#19090f]"><Check size={10} strokeWidth={3.5} /></span>}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Mode */}
           <section className="panel p-5">
             <h2 className="font-display mb-1 text-[1.35rem] font-medium tracking-[-0.02em] text-cream">Who is watching?</h2>
@@ -336,19 +400,24 @@ export function NightSetupPage() {
           <section className="panel p-5">
             <h2 className="font-display mb-4 text-[1.35rem] font-medium tracking-[-0.02em] text-cream">Time and comfort</h2>
             <div className="space-y-6">
-              <Field label="Maximum runtime" hint={parsedMood.maxRuntime && parsedMood.maxRuntime < filters.maxRuntime ? `${formatRuntime(effectiveMaxRuntime)} tonight (from your mood note)` : formatRuntime(filters.maxRuntime)}>
+              <Field
+                label={kind === 'show' ? 'Max episode length' : 'Maximum runtime'}
+                hint={parsedMood.maxRuntime && parsedMood.maxRuntime < filters.maxRuntime ? `${formatRuntime(effectiveMaxRuntime)} tonight (from your mood note)` : formatRuntime(filters.maxRuntime)}
+              >
                 <input
                   type="range"
-                  min={75}
+                  min={kind === 'show' ? 20 : 75}
                   max={240}
                   step={5}
                   value={filters.maxRuntime}
                   onChange={(e) => patch({ maxRuntime: Number(e.target.value) })}
                   className="w-full"
-                  aria-label="Maximum runtime"
+                  aria-label={kind === 'show' ? 'Max episode length' : 'Maximum runtime'}
                   aria-valuetext={formatRuntime(effectiveMaxRuntime)}
                 />
-                <div className="mt-1 flex justify-between text-[10px] text-faint"><span>75m</span><span>90m</span><span>120m</span><span>150m</span><span>180m</span><span>240m</span></div>
+                <div className="mt-1 flex justify-between text-[10px] text-faint">
+                  {(kind === 'show' ? [20, 30, 45, 60, 90, 120, 240] : [75, 90, 120, 150, 180, 240]).map((mark) => <span key={mark}>{mark}m</span>)}
+                </div>
               </Field>
 
               <Field label="Content comfort">
@@ -388,7 +457,7 @@ export function NightSetupPage() {
               </div>
 
               <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5">
-                <Toggle checked={filters.allowRewatches} onChange={(v) => patch({ allowRewatches: v })} label="Rewatches are allowed" hint="Off means we skip films either of you has already watched or rated." />
+                <Toggle checked={filters.allowRewatches} onChange={(v) => patch({ allowRewatches: v })} label="Rewatches are allowed" hint={`Off means we skip ${nounPlural} either of you has already watched or rated.`} />
               </div>
             </div>
           </section>
@@ -418,7 +487,7 @@ export function NightSetupPage() {
                 </div>
                 {filters.services.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
-                    <span>Only films on <strong className="text-cream">{filters.services.join(' or ')}</strong>.</span>
+                    <span>Only {nounPlural} on <strong className="text-cream">{filters.services.join(' or ')}</strong>.</span>
                     <button type="button" onClick={() => patch({ services: [] })} className="link">Clear</button>
                   </div>
                 )}
@@ -520,12 +589,13 @@ export function NightSetupPage() {
               })()}
               <div className="absolute inset-x-4 bottom-4">
                 <p className="eyebrow mb-1">Your night</p>
-                <p className="font-display text-[1.7rem] font-medium leading-none tracking-[-0.025em] text-cream">{mode === 'solo' ? 'Solo night' : partner ? `${firstName} & ${partnerName}` : 'Movie night'}</p>
+                <p className="font-display text-[1.7rem] font-medium leading-none tracking-[-0.025em] text-cream">{mode === 'solo' ? 'Solo night' : partner ? `${firstName} & ${partnerName}` : kind === 'show' ? 'Show night' : 'Movie night'}</p>
               </div>
             </div>
             <div className="space-y-3 p-5 text-[12.5px]">
+              <SummaryRow icon={<Film size={14} />} label="Picking" value={kind === 'show' ? 'Shows' : 'Movies'} />
               <SummaryRow icon={<Film size={14} />} label="Mode" value={MODE_INFO.find((m) => m.id === mode)?.title || ''} />
-              <SummaryRow icon={<Clock size={14} />} label="Runtime cap" value={formatRuntime(effectiveMaxRuntime)} />
+              <SummaryRow icon={<Clock size={14} />} label={kind === 'show' ? 'Episode cap' : 'Runtime cap'} value={formatRuntime(effectiveMaxRuntime)} />
               {mode !== 'solo' && scheduledLocal && !Number.isNaN(new Date(scheduledLocal).getTime()) && (
                 <SummaryRow icon={<CalendarDays size={14} />} label="Scheduled" value={formatScheduledDate(new Date(scheduledLocal).toISOString(), browserTimeZone())} />
               )}
@@ -539,7 +609,7 @@ export function NightSetupPage() {
               {error && <div className="mb-3"><ErrorBanner message={error} /></div>}
               <button type="button" onClick={handleStart} disabled={busy} className="btn btn-primary btn-lg btn-block">
                 {busy ? <Spinner className="h-4 w-4" /> : mode === 'solo' ? <Sparkles size={17} /> : <Users size={17} />}
-                {busy ? 'Preparing…' : mode === 'solo' ? 'Start solo night' : 'Create movie night room'}
+                {busy ? 'Preparing…' : mode === 'solo' ? 'Start solo night' : kind === 'show' ? 'Create show night room' : 'Create movie night room'}
               </button>
               {busy && <p className="mt-2.5 text-center text-[11px] text-muted">{busyLabel}</p>}
               {!busy && <p className="mt-2.5 text-center text-[11px] leading-relaxed text-faint">{mode === 'solo' ? 'You will go straight to swiping.' : 'You will get a room code and partner link on the next screen.'}</p>}

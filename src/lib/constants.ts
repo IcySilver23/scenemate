@@ -1,4 +1,4 @@
-import type { ContentLevel, EngineWeights, LengthPref, NightFilters, Pacing, TasteProfile } from '../types';
+import type { ContentLevel, EngineWeights, LengthPref, MediaKind, NightFilters, Pacing, TasteProfile } from '../types';
 
 export const APP_NAME = 'SceneMate';
 export const ENGINE_VERSION = '1.0.0';
@@ -181,10 +181,26 @@ export function featureLabel(feature: string): string {
   return feature.replace(/^[^:]+:/, '').replace(/([A-Z])/g, ' $1').trim().toLowerCase();
 }
 
-export function defaultFilters(): NightFilters {
+export const MEDIA_KIND_OPTIONS: { id: MediaKind; label: string; hint: string }[] = [
+  { id: 'movie', label: 'Movies', hint: 'Find a movie for tonight.' },
+  { id: 'show', label: 'Shows', hint: 'Find a series to binge.' },
+];
+
+/** Missing kind means movie so older saved titles and sessions keep working. */
+export function mediaKindOf(item: { kind?: MediaKind } | null | undefined): MediaKind {
+  return item?.kind === 'show' ? 'show' : 'movie';
+}
+
+export function kindLabel(kind: MediaKind | undefined, plural = false): string {
+  if (kind === 'show') return plural ? 'shows' : 'show';
+  return plural ? 'films' : 'film';
+}
+
+export function defaultFilters(kind: MediaKind = 'movie'): NightFilters {
   const year = new Date().getFullYear();
   return {
-    maxRuntime: 180,
+    kind,
+    maxRuntime: kind === 'show' ? 90 : 180,
     services: [],
     preferredGenres: [],
     excludedGenres: [],

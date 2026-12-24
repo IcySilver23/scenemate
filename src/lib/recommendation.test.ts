@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Couple, MovieSession, SwipeRecord, UserProfile } from '../types';
 import { DEFAULT_WEIGHTS, defaultFilters, emptyTaste } from './constants';
 import { buildDemoSeed } from './demoSeed';
-import { getSeedMovies, getSeedMovieMap, loadSeedCatalog } from './movieService';
+import { getSeedMovies, getSeedMovieMap, getSeedShows, loadSeedCatalog } from './movieService';
 import {
   buildFilterContext, effectiveWeights, evaluateCompletion, passesHardFilters, remainingForUser, rankMovies,
 } from './recommendation';
@@ -10,6 +10,7 @@ import type { MovieMap, RankParams } from './recommendation';
 
 await loadSeedCatalog();
 const movies = getSeedMovies();
+const shows = getSeedShows();
 const catalog: MovieMap = getSeedMovieMap();
 const seed = buildDemoSeed();
 const alex = seed.alex;
@@ -222,6 +223,30 @@ describe('ranking and adaptation', () => {
     const { output } = rank(session);
     const genres = output.ranked.slice(0, 8).flatMap((c) => catalog[c.movieId].genres);
     expect(new Set(genres).size).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('show nights', () => {
+  it('ships a bundled show catalog and ranks only shows for a show night', () => {
+    expect(shows.length).toBeGreaterThan(300);
+    expect(shows.every((show) => show.kind === 'show' && show.runtime > 0 && show.posterPath)).toBe(true);
+    expect(shows.some((show) => show.title === 'Breaking Bad')).toBe(true);
+    expect(shows.some((show) => show.genres.includes('Animation') && show.originalLanguage === 'ja')).toBe(true);
+
+    const session = makeSession({ filters: { ...defaultFilters('show'), allowRewatches: true, maxRuntime: 90 } });
+    const params: RankParams = { movies: [...movies, ...shows], session, profileA: alex, profileB: sam, couple, catalog };
+    const output = rankMovies(params);
+    expect(output.ranked.length).toBeGreaterThan(5);
+    expect(output.ranked.every((candidate) => catalog[candidate.movieId]?.kind === 'show')).toBe(true);
+    expect(output.excludedByFilter).toBeGreaterThan(50);
+  });
+
+  it('keeps movie nights limited to films even when shows are in the catalog', () => {
+    const session = makeSession({ filters: { ...defaultFilters('movie'), allowRewatches: true, maxRuntime: 240 } });
+    const params: RankParams = { movies: [...movies, ...shows], session, profileA: alex, profileB: sam, couple, catalog };
+    const output = rankMovies(params);
+    expect(output.ranked.length).toBeGreaterThan(5);
+    expect(output.ranked.every((candidate) => catalog[candidate.movieId]?.kind !== 'show')).toBe(true);
   });
 });
 

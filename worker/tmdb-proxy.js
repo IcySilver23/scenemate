@@ -7,6 +7,7 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 const ALLOWED_TMDB = [
   /^configuration$/,
   /^genre\/movie\/list$/,
+  /^genre\/tv\/list$/,
   /^movie\/popular$/,
   /^movie\/top_rated$/,
   /^movie\/upcoming$/,
@@ -22,6 +23,15 @@ const ALLOWED_TMDB = [
   /^movie\/\d+\/(similar|recommendations|external_ids)$/,
   /^movie\/\d+\/watch\/providers$/,
   /^watch\/providers\/movie$/,
+  /^tv\/popular$/,
+  /^tv\/top_rated$/,
+  /^tv\/on_the_air$/,
+  /^trending\/tv\/week$/,
+  /^discover\/tv$/,
+  /^search\/tv$/,
+  /^tv\/\d+$/,
+  /^tv\/\d+\/watch\/providers$/,
+  /^watch\/providers\/tv$/,
 ];
 const CACHE_SECONDS = 60 * 60 * 6;
 const STALE_SECONDS = 60 * 60 * 24 * 7;
@@ -32,9 +42,9 @@ export const DEFAULT_ERROR_REPORT_LIMIT_PER_MINUTE = 10;
 const RATE_WINDOW_MS = 60_000;
 const CACHE_TTL_RULES = [
   // Stable reference data changes rarely; keep it at the edge longer.
-  [/^(configuration|genre\/movie\/list|watch\/providers\/movie)$/, 60 * 60 * 24],
-  // Film, collection and person details change slowly. Watch providers, lists, discover and search use 6 hours.
-  [/^(movie\/\d+|collection\/\d+|person\/\d+(\/(movie_credits|combined_credits|external_ids))?)$/, 60 * 60 * 12],
+  [/^(configuration|genre\/(movie|tv)\/list|watch\/providers\/(movie|tv))$/, 60 * 60 * 24],
+  // Film, show, collection and person details change slowly. Watch providers, lists, discover and search use 6 hours.
+  [/^((movie|tv)\/\d+|collection\/\d+|person\/\d+(\/(movie_credits|combined_credits|external_ids))?)$/, 60 * 60 * 12],
 ];
 
 export function isAllowedTmdbPath(path) {

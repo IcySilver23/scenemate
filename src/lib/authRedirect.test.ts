@@ -15,8 +15,8 @@ describe('auth redirect helpers', () => {
   });
 
   it('labels room and partner invite destinations', () => {
-    expect(inviteDestinationLabel('/night/abc/lobby')).toBe('Continue to your movie night room');
-    expect(inviteDestinationLabel('/night/abc/swipe')).toBe('Continue to your movie night room');
+    expect(inviteDestinationLabel('/night/abc/lobby')).toBe('Continue to your night room');
+    expect(inviteDestinationLabel('/night/abc/swipe')).toBe('Continue to your night room');
     expect(inviteDestinationLabel('/couple?code=ABC123')).toBe('Continue to your partner invite');
     expect(inviteDestinationLabel('/watchlist')).toBe('Continue where you left off');
     expect(inviteDestinationLabel('//example.com')).toBeNull();

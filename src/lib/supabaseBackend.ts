@@ -360,7 +360,7 @@ export function createSupabaseBackend(): DataBackend {
       const { error } = await sb().rpc('delete_session', { p_session_id: sessionId });
       if (error) {
         const message = error.message.includes('host') ? 'Only the host can delete this room.'
-          : error.message.includes('confirmed') ? 'Completed movie nights stay in your history.'
+          : error.message.includes('confirmed') ? 'Completed nights stay in your history.'
           : error.message.includes('expired') ? 'This room has expired.'
           : error.message;
         throw new Error(message);
@@ -382,7 +382,7 @@ export function createSupabaseBackend(): DataBackend {
         throw new Error(message);
       }
       const session = await backend.getSession(sessionId);
-      if (!session) throw new Error('Could not load this movie night after joining.');
+      if (!session) throw new Error('Could not load this night after joining.');
       return session;
     },
 
