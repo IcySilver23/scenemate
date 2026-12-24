@@ -167,9 +167,6 @@ export function CouplePage() {
 
           {error && <div className="mt-4"><ErrorBanner message={error} /></div>}
 
-          <div className="notice mt-6">
-            <strong className="text-cream">How to test two accounts:</strong> open a second browser or private window, create an account there, and enter the invite code. In local demo mode, data syncs across tabs in this browser. For different devices, connect Supabase in <code className="text-brand">.env.local</code>.
-          </div>
         </div>
       </div>
     );

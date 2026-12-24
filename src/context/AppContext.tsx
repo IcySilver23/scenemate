@@ -223,20 +223,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (mutationVersion.current !== versionAtStart) return;
         setProfileBoth(p);
         setCoupleBoth(c);
-        setPartnerBoth(null);
         setSessions(list);
         let otherPartner: UserProfile | null = null;
         if (c && c.memberIds.length === 2) {
           const otherId = c.memberIds.find((id) => id !== userId);
           if (otherId) {
+            // Keep the current partner on screen during periodic refreshes so the Couple page does not flash to the invite view.
+            if (partnerRef.current?.id !== otherId) setPartnerBoth(null);
             try {
               otherPartner = await backend.getProfile(otherId);
               if (userRef.current?.id === userId) setPartnerBoth(otherPartner);
             } catch {
-              otherPartner = null;
-              if (userRef.current?.id === userId) setPartnerBoth(null);
+              otherPartner = partnerRef.current?.id === otherId ? partnerRef.current : null;
+              if (userRef.current?.id === userId) setPartnerBoth(otherPartner);
             }
+          } else {
+            setPartnerBoth(null);
           }
+        } else {
+          setPartnerBoth(null);
         }
         if (userRef.current?.id === userId && backend.mode === 'cloud') {
           saveOfflineSnapshot(userId, { profile: p, couple: c, partner: otherPartner, sessions: list });
