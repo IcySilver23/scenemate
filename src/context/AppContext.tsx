@@ -28,6 +28,7 @@ import {
 } from '../lib/offlineQueue';
 import { browserTimeZone, normalizeTimeZone } from '../lib/schedule';
 import { configureErrorReporting, reportError } from '../lib/errorReporting';
+import { AUTH_TIMEOUT_MS, TimeoutError, withTimeout } from '../lib/withTimeout';
 
 interface SwipeInput {
   movieId: string;
@@ -159,6 +160,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dismissNotification = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
+
+  const authAttemptRef = useRef<{ attempt: number; state: 'idle' | 'pending' | 'timed_out' }>({ attempt: 0, state: 'idle' });
 
   const setProfileBoth = useCallback((next: UserProfile | null) => {
     profileRef.current = next;
@@ -359,7 +362,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (alive) setBooting(false);
       }
     })();
-    const unsubscribe = backend.onAuthChange((next) => adoptAuthUser(next));
+    const unsubscribe = backend.onAuthChange((next) => {
+      if (next && authAttemptRef.current.state !== 'idle') {
+        if (authAttemptRef.current.state === 'timed_out') void backend.signOut().catch(() => undefined);
+        return;
+      }
+      adoptAuthUser(next);
+    });
     return () => { alive = false; unsubscribe(); unsubscribeRecovery?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -446,19 +455,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [backend, clearAuthState, notify, stopBackgroundPush]);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const auth = await backend.signIn(email, password);
-    adoptAuthUser(auth);
-    const loaded = await backend.getProfile(auth.id);
-    return { user: auth, profile: loaded };
+    const attempt = ++authAttemptRef.current.attempt;
+    const controller = new AbortController();
+    authAttemptRef.current.state = 'pending';
+    try {
+      const result = await withTimeout((async () => {
+        const auth = await backend.signIn(email, password, controller.signal);
+        const loaded = await backend.getProfile(auth.id);
+        return { auth, loaded };
+      })(), AUTH_TIMEOUT_MS, 'Sign in is taking too long. Check your connection, then try again.');
+      if (attempt !== authAttemptRef.current.attempt || authAttemptRef.current.state !== 'pending') {
+        throw new Error('Sign in was replaced by a newer attempt.');
+      }
+      adoptAuthUser(result.auth);
+      authAttemptRef.current.state = 'idle';
+      return { user: result.auth, profile: result.loaded };
+    } catch (error) {
+      if (attempt === authAttemptRef.current.attempt) {
+        if (error instanceof TimeoutError) {
+          controller.abort();
+          authAttemptRef.current.state = 'timed_out';
+          void backend.signOut().catch(() => undefined);
+        } else {
+          authAttemptRef.current.state = 'idle';
+        }
+      }
+      throw error;
+    }
   }, [backend, adoptAuthUser]);
 
   const signUp = useCallback(async (email: string, password: string, displayName: string) => {
     const result = await backend.signUp(email, password, displayName);
-    if (!result.needsConfirmation && result.user) adoptAuthUser(result.user);
+    if (!result.needsConfirmation && result.user) {
+      authAttemptRef.current.state = 'idle';
+      adoptAuthUser(result.user);
+    }
     return result;
   }, [backend, adoptAuthUser]);
 
   const signOut = useCallback(async () => {
+    authAttemptRef.current.attempt += 1;
+    authAttemptRef.current.state = 'idle';
     await stopBackgroundPush();
     await backend.signOut();
     clearAuthState();
@@ -483,12 +520,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [backend, setProfileBoth]);
 
   const signOutAll = useCallback(async () => {
+    authAttemptRef.current.attempt += 1;
+    authAttemptRef.current.state = 'idle';
     await stopBackgroundPush();
     await backend.signOutAll();
     clearAuthState();
   }, [backend, clearAuthState, stopBackgroundPush]);
 
   const deleteAccount = useCallback(async () => {
+    authAttemptRef.current.attempt += 1;
+    authAttemptRef.current.state = 'idle';
     await stopBackgroundPush();
     await backend.deleteAccount();
     clearAuthState();

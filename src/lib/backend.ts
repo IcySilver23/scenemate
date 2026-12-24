@@ -34,7 +34,7 @@ export interface DataBackend {
   init(): Promise<AuthUser | null>;
   onAuthChange(callback: (user: AuthUser | null) => void): () => void;
   signUp(email: string, password: string, displayName: string): Promise<SignUpResult>;
-  signIn(email: string, password: string): Promise<AuthUser>;
+  signIn(email: string, password: string, signal?: AbortSignal): Promise<AuthUser>;
   signOut(): Promise<void>;
   signInDemo?(): Promise<AuthUser>;
   requestPasswordReset(email: string): Promise<void>;

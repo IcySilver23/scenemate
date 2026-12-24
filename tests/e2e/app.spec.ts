@@ -37,6 +37,78 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByText(email, { exact: true })).toBeVisible();
   });
 
+  test('shows a timeout error for a slow sign-in and signs in after Try again', async ({ page }) => {
+    const email = uniqueEmail('slow-login');
+    await signUp(page, 'Slow Login', email);
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish my profile' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+    await signOut(page);
+
+    const stubSlowSignIn = () => page.evaluate(() => {
+      // Make the first password check hang. Also shorten only the 15-second auth
+      // timeout so the browser test does not need to wait in real time.
+      const realSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
+        realSetTimeout(handler, timeout === 15_000 ? 150 : timeout, ...args)) as typeof window.setTimeout;
+
+      const realDigest = crypto.subtle.digest.bind(crypto.subtle);
+      let first = true;
+      let release: (() => void) | null = null;
+      (window as unknown as { __releaseSlowDigest: () => void }).__releaseSlowDigest = () => { release?.(); };
+      Object.defineProperty(crypto.subtle, 'digest', {
+        configurable: true,
+        value: async (...args: Parameters<SubtleCrypto['digest']>) => {
+          if (first) {
+            first = false;
+            await new Promise<void>((resolve) => { release = resolve; });
+          }
+          return realDigest(...args);
+        },
+      });
+    });
+
+    async function submitSlowSignIn() {
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await page.locator('#auth-email').fill(email);
+      await page.locator('#auth-password').fill('test-password-123');
+      await page.locator('form button[type="submit"]').click();
+    }
+
+    await stubSlowSignIn();
+    await submitSlowSignIn();
+
+    let alert = page.getByRole('alert');
+    await expect(alert).toContainText('Sign in is taking too long. Check your connection, then try again.');
+    await expect(alert.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+
+    // Let the first slow request finish. Its late result must not sign the user in
+    // or save a session that a reload can restore.
+    await page.evaluate(() => (window as unknown as { __releaseSlowDigest: () => void }).__releaseSlowDigest());
+    await page.waitForTimeout(250);
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(alert).toContainText('Sign in is taking too long. Check your connection, then try again.');
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Create my account' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+
+    await stubSlowSignIn();
+    await submitSlowSignIn();
+    alert = page.getByRole('alert');
+    await expect(alert).toContainText('Sign in is taking too long. Check your connection, then try again.');
+    await alert.getByRole('button', { name: 'Try again' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  });
+
   test('searches and rates a movie and a show during onboarding', async ({ page }) => {
     const email = uniqueEmail('onboarding-titles');
     await signUp(page, 'Riley Titles', email);

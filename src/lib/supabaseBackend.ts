@@ -182,12 +182,20 @@ export function createSupabaseBackend(): DataBackend {
       return { user: toAuthUser(data.user), needsConfirmation: false };
     },
 
-    async signIn(email: string, password: string): Promise<AuthUser> {
+    async signIn(email: string, password: string, signal?: AbortSignal): Promise<AuthUser> {
       if (!email.trim() || !password) throw new Error('Enter your email and password.');
       const { data, error } = await sb().auth.signInWithPassword({ email: normalizeEmail(email), password });
       if (error) throw new Error(error.message.includes('Invalid login') ? 'Email or password is not correct.' : error.message);
       if (!data.user) throw new Error('Sign in failed. Try again.');
+      if (signal?.aborted) {
+        await sb().auth.signOut().catch(() => undefined);
+        throw new Error('Sign in was cancelled.');
+      }
       await ensureProfile(data.user);
+      if (signal?.aborted) {
+        await sb().auth.signOut().catch(() => undefined);
+        throw new Error('Sign in was cancelled.');
+      }
       return toAuthUser(data.user);
     },
 

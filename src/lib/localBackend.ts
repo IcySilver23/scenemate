@@ -224,7 +224,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       return { user, needsConfirmation: false };
     },
 
-    async signIn(email: string, password: string): Promise<AuthUser> {
+    async signIn(email: string, password: string, signal?: AbortSignal): Promise<AuthUser> {
       const cleanEmail = normalizeEmail(email);
       await ensureSeedReady();
       const db = readDb();
@@ -232,6 +232,7 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       if (!account || !(await verifyPassword(account, password))) {
         throw new Error('Email or password is not correct.');
       }
+      if (signal?.aborted) throw new Error('Sign in was cancelled.');
       setCurrent(account.id);
       writeDb(db);
       const user = toAuthUser(account);

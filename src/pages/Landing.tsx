@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, HeartHandshake, Link2, Mail, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -9,6 +9,7 @@ import { ErrorBanner, Spinner } from '../components/Ui';
 import { TrustLinks } from '../components/TrustLinks';
 import { captureNextParam, inviteDestinationLabel, peekRedirect, takeRedirect } from '../lib/authRedirect';
 import { imageUrl } from '../lib/movieService';
+import { AUTH_TIMEOUT_MS, withTimeout } from '../lib/withTimeout';
 
 interface HeroMovie {
   title: string;
@@ -90,6 +91,7 @@ export function LandingPage() {
   const [info, setInfo] = useState('');
   const [invitePath, setInvitePath] = useState<string | null>(() => peekRedirect());
   const inviteLabel = inviteDestinationLabel(invitePath);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     captureNextParam(location.search);
@@ -103,13 +105,21 @@ export function LandingPage() {
     setBusy('form');
     try {
       if (mode === 'forgot') {
-        await requestPasswordReset(email);
+        await withTimeout(
+          requestPasswordReset(email),
+          AUTH_TIMEOUT_MS,
+          'Sending the reset link is taking too long. Check your connection, then try again.',
+        );
         setInfo('If an account exists for that email, a reset link is on its way. Check your inbox.');
         setMode('signin');
         return;
       }
       if (mode === 'signup') {
-        const result = await signUp(email, password, name);
+        const result = await withTimeout(
+          signUp(email, password, name),
+          AUTH_TIMEOUT_MS,
+          'Creating your account is taking too long. Check your connection, then try again.',
+        );
         if (result.needsConfirmation) {
           // Keep the invite destination until the confirmed user signs in.
           setInfo('Check your inbox to confirm your email, then sign in here. Your invite link will still be waiting.');
@@ -204,7 +214,7 @@ export function LandingPage() {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-3.5">
+                <form ref={formRef} onSubmit={handleSubmit} className="space-y-3.5">
                   {mode === 'signup' && (
                     <div>
                       <label htmlFor="auth-name" className="field-label">Your name</label>
@@ -245,7 +255,7 @@ export function LandingPage() {
                   </div>
                   )}
 
-                  {error && <ErrorBanner message={error} />}
+                  {error && <ErrorBanner message={error} onRetry={() => formRef.current?.requestSubmit()} />}
                   {info && <div role="status" className="notice border-mint/25 bg-mint/10 text-mint">{info}</div>}
 
                   <button type="submit" className="btn btn-primary btn-lg btn-block !mt-5" disabled={busy !== null}>
