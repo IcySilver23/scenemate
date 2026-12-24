@@ -31,9 +31,9 @@ const LOGO = `
   <g filter="url(#shadow)">
     <rect x="128" y="150" width="132" height="212" rx="40" fill="url(#tile)" transform="rotate(-9 194 256)"/>
     <rect x="252" y="150" width="132" height="212" rx="40" fill="url(#tile)" opacity=".82" transform="rotate(9 318 256)"/>
-    <circle cx="188" cy="246" r="15" fill="#0b0b10"/>
-    <circle cx="308" cy="246" r="15" fill="#0b0b10"/>
-    <path d="M194 304c22 24 82 24 104 0" fill="none" stroke="#0b0b10" stroke-width="17" stroke-linecap="round"/>
+    <circle cx="196" cy="246" r="15" fill="#0b0b10"/>
+    <circle cx="316" cy="246" r="15" fill="#0b0b10"/>
+    <path d="M204 304c22 24 82 24 104 0" fill="none" stroke="#0b0b10" stroke-width="17" stroke-linecap="round"/>
   </g>
 </svg>`;
 
