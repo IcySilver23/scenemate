@@ -94,12 +94,13 @@ export function ProfilePage() {
 
   const taste = profile!.taste;
   const favoriteIds = useMemo(() => [...taste.favoriteMovies].reverse(), [taste.favoriteMovies]);
+  const inProgressIds = useMemo(() => [...(taste.inProgress ?? [])].reverse(), [taste.inProgress]);
   const dislikedIds = useMemo(() => [...taste.dislikedMovies].reverse(), [taste.dislikedMovies]);
   const recentRatedIds = useMemo(
     () => Object.entries(taste.rated).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id]) => id),
     [taste.rated],
   );
-  const resolveIds = useMemo(() => [...new Set([...favoriteIds, ...dislikedIds, ...recentRatedIds])], [favoriteIds, dislikedIds, recentRatedIds]);
+  const resolveIds = useMemo(() => [...new Set([...favoriteIds, ...inProgressIds, ...dislikedIds, ...recentRatedIds])], [favoriteIds, inProgressIds, dislikedIds, recentRatedIds]);
   const { engineCatalog, busy: resolving, failed, retry } = useResolveMovies(resolveIds);
 
   const ratedEntries = Object.entries(taste.rated);
@@ -108,6 +109,7 @@ export function ProfilePage() {
   const maxDist = Math.max(1, ...distribution.map((d) => d.count));
 
   const favoriteMovies = favoriteIds.map((id) => engineCatalog[id]).filter(Boolean);
+  const inProgressShows = inProgressIds.map((id) => engineCatalog[id]).filter(Boolean);
   const dislikedMovies = dislikedIds.map((id) => engineCatalog[id]).filter(Boolean);
   const topRated = recentRatedIds
     .map((id) => ({ movie: engineCatalog[id], rating: taste.rated[id] }))
@@ -519,6 +521,15 @@ export function ProfilePage() {
             )}
             {resolving && favoriteMovies.length === 0 && favoriteIds.length > 0 && <p className="mt-3 flex items-center gap-2 text-[12px] text-faint"><Spinner className="h-3.5 w-3.5 text-brand" /> Loading your favorites…</p>}
           </section>
+
+          {/* In progress */}
+          {inProgressShows.length > 0 && (
+            <section>
+              <MovieRow title="In progress" subtitle="Shows you have started. Pick them up again, or mark them watched when you finish.">
+                {inProgressShows.map((m) => <RowItem key={m.id}><MovieCard movie={m} badge={<span className="badge badge-mint !px-2 !py-1 !text-[10px]">In progress</span>} /></RowItem>)}
+              </MovieRow>
+            </section>
+          )}
 
           {/* Disliked */}
           {dislikedIds.length > 0 && (

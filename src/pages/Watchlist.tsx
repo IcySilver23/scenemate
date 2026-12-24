@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bookmark, Heart, Sparkles, Trash2, Users } from 'lucide-react';
+import { Bookmark, Film, Heart, Sparkles, Trash2, Tv, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard } from '../components/MovieCard';
 import { ServiceFilterBar } from '../components/ServiceFilterBar';
 import { Avatar, EmptyState, ErrorBanner, PageSkeleton } from '../components/Ui';
 import { useResolveMovies } from '../hooks/useResolveMovies';
 import { useMyServices } from '../hooks/useMyServices';
-import { REGIONS } from '../lib/constants';
+import type { MediaKind } from '../types';
+import { mediaKindOf, REGIONS } from '../lib/constants';
 
 type Tab = 'mine' | 'shared';
 type WatchlistSort = 'added' | 'runtime' | 'release';
@@ -20,6 +21,8 @@ export function WatchlistPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [sort, setSort] = useState<WatchlistSort>('added');
+  const [kindFilter, setKindFilter] = useState<'all' | MediaKind>('all');
+  const [genreFilter, setGenreFilter] = useState('all');
   const myServices = useMyServices(user?.id, region, movieSource);
   const regionLabel = REGIONS.find((r) => r.code === region)?.label || region;
 
@@ -32,9 +35,36 @@ export function WatchlistPage() {
   const movies = ids.map((id) => engineCatalog[id]).filter(Boolean);
   // In demo mode every ID resolves immediately from the seed map; only show the skeleton when nothing is ready yet.
   const loading = resolving && movies.length === 0 && ids.length > 0;
+  const kindFilterActive = kindFilter !== 'all';
+  const genreFilterActive = genreFilter !== 'all';
   const serviceFilterActive = myServices.selected.length > 0;
+  const filtersActive = kindFilterActive || genreFilterActive || serviceFilterActive;
+  const genreOptions = useMemo(() => {
+    const found = new Set<string>();
+    for (const movie of movies) for (const genre of movie.genres) found.add(genre);
+    if (genreFilter !== 'all') found.add(genreFilter);
+    return [...found].sort((a, b) => a.localeCompare(b));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, engineCatalog, genreFilter]);
+  const clearFilters = () => {
+    setKindFilter('all');
+    setGenreFilter('all');
+    myServices.clear();
+  };
   const visibleIds = useMemo(() => {
     let list = [...ids];
+    if (kindFilterActive) {
+      list = list.filter((id) => {
+        const movie = engineCatalog[id];
+        return Boolean(movie && mediaKindOf(movie) === kindFilter);
+      });
+    }
+    if (genreFilterActive) {
+      list = list.filter((id) => {
+        const movie = engineCatalog[id];
+        return Boolean(movie && movie.genres.includes(genreFilter));
+      });
+    }
     if (serviceFilterActive) {
       const wanted = new Set(myServices.selected.map((s) => s.toLowerCase()));
       list = list.filter((id) => {
@@ -55,7 +85,7 @@ export function WatchlistPage() {
       list.sort((a, b) => key(b) - key(a));
     }
     return list;
-  }, [ids, engineCatalog, region, myServices.selected, serviceFilterActive, sort]);
+  }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort]);
 
   async function remove(movieId: string, shared: boolean) {
     if (busyId) return;
@@ -138,6 +168,25 @@ export function WatchlistPage() {
               regionLabel={regionLabel}
             />
           )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by kind">
+              <button type="button" onClick={() => setKindFilter('all')} className={`chip chip-sm ${kindFilter === 'all' ? 'chip-active' : ''}`} aria-pressed={kindFilter === 'all'}>All titles</button>
+              <button type="button" onClick={() => setKindFilter('movie')} className={`chip chip-sm ${kindFilter === 'movie' ? 'chip-active' : ''}`} aria-pressed={kindFilter === 'movie'}><Film size={12} /> Movies</button>
+              <button type="button" onClick={() => setKindFilter('show')} className={`chip chip-sm ${kindFilter === 'show' ? 'chip-active' : ''}`} aria-pressed={kindFilter === 'show'}><Tv size={12} /> Shows</button>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="watchlist-genre" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Genre</label>
+              <select
+                id="watchlist-genre"
+                value={genreFilter}
+                onChange={(e) => setGenreFilter(e.target.value)}
+                className="field !w-auto !py-2 !px-3 text-[12px]"
+              >
+                <option value="all">All genres</option>
+                {genreOptions.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
+              </select>
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="watchlist-sort" className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Sort</label>
             <select
@@ -150,10 +199,13 @@ export function WatchlistPage() {
               <option value="runtime">Shortest runtime</option>
               <option value="release">Newest release</option>
             </select>
-            {serviceFilterActive && (
-              <span className="text-[11px] font-semibold text-faint">
-                {visibleIds.length} of {ids.length} title{ids.length === 1 ? '' : 's'} on your services
-              </span>
+            {filtersActive && (
+              <>
+                <span className="text-[11px] font-semibold text-faint">
+                  {visibleIds.length} of {ids.length} title{ids.length === 1 ? '' : 's'} match your filters
+                </span>
+                <button type="button" onClick={clearFilters} className="text-[11px] font-bold text-brand-soft transition-colors hover:text-brand">Clear filters</button>
+              </>
             )}
           </div>
         </div>
@@ -177,15 +229,15 @@ export function WatchlistPage() {
           </div>
         ) : loading ? (
           <PageSkeleton cards={6} />
-        ) : ids.length > 0 && serviceFilterActive && visibleIds.length === 0 && resolving ? (
-          <p className="py-6 text-center text-[12px] text-faint">Checking streaming availability for your saved titles…</p>
-        ) : ids.length > 0 && serviceFilterActive && visibleIds.length === 0 ? (
+        ) : ids.length > 0 && filtersActive && visibleIds.length === 0 && resolving ? (
+          <p className="py-6 text-center text-[12px] text-faint">{serviceFilterActive ? 'Checking streaming availability for your saved titles…' : 'Loading your saved titles…'}</p>
+        ) : ids.length > 0 && filtersActive && visibleIds.length === 0 ? (
           <div className="panel py-4">
             <EmptyState
               icon={Bookmark}
-              title="No saved titles on your services"
-              text={`None of the titles in this list are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another service, clear the filter, or check the other list.`}
-              action={<button type="button" onClick={myServices.clear} className="btn btn-secondary btn-sm">Show all saved titles</button>}
+              title={serviceFilterActive && !kindFilterActive && !genreFilterActive ? 'No saved titles on your services' : 'No saved titles match these filters'}
+              text={serviceFilterActive && !kindFilterActive && !genreFilterActive ? `None of the titles in this list are listed on ${myServices.selected.join(' or ')} in ${regionLabel} right now. Try another service, clear the filter, or check the other list.` : 'Try another kind, genre, or service. Clear the filters to see every saved title in this list.'}
+              action={<button type="button" onClick={clearFilters} className="btn btn-secondary btn-sm">{serviceFilterActive && !kindFilterActive && !genreFilterActive ? 'Show all saved titles' : 'Clear filters'}</button>}
             />
           </div>
         ) : ids.length === 0 ? (

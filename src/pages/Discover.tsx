@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, Tv, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
@@ -15,35 +15,153 @@ import { formatRuntime, percentage } from '../lib/format';
 
 const DISCOVER_GENRES = ['All', 'Action', 'Adventure', 'Animation', 'Comedy', 'Documentary', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Science Fiction', 'Thriller'];
 
+const DISCOVER_STATE_KEY = 'scenemate.discover.state.v1';
+const DISCOVER_BROWSE_KEY = 'scenemate.discover.browse.v1';
+const DISCOVER_SCROLL_KEY = 'scenemate.discover.scroll.v1';
+
+interface DiscoverBrowseSnapshot {
+  key: string;
+  kind: MediaKind;
+  genre: string;
+  serviceKey: string;
+  catalog: Movie[];
+  trending: Movie[];
+  topRated: Movie[];
+  upcoming: Movie[];
+  browsePage: number;
+  browseTotalPages: number;
+  demoShowTotal: number;
+  filteredCatalog: Movie[] | null;
+  filteredPage: number;
+  filteredTotalPages: number;
+}
+
+interface DiscoverSnapshot {
+  key: string;
+  kind: MediaKind;
+  query: string;
+  genre: string;
+  searchResults: Movie[];
+  searchPage: number;
+  searchTotalPages: number;
+}
+
+function readDiscoverSnapshot(key: string, kind: MediaKind): DiscoverSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(DISCOVER_STATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DiscoverSnapshot>;
+    if (!parsed || parsed.key !== key || parsed.kind !== kind) return null;
+    if (typeof parsed.query !== 'string' || !parsed.query.trim()) return null;
+    const results = Array.isArray(parsed.searchResults) ? parsed.searchResults : [];
+    if (!results.length) return null;
+    const page = typeof parsed.searchPage === 'number' && parsed.searchPage >= 1 ? parsed.searchPage : 1;
+    const totalPages = typeof parsed.searchTotalPages === 'number' && parsed.searchTotalPages >= page ? parsed.searchTotalPages : page;
+    return {
+      key,
+      kind,
+      query: parsed.query,
+      genre: typeof parsed.genre === 'string' ? parsed.genre : 'All',
+      searchResults: results,
+      searchPage: page,
+      searchTotalPages: totalPages,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readDiscoverBrowseSnapshot(key: string, kind: MediaKind): DiscoverBrowseSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(DISCOVER_BROWSE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DiscoverBrowseSnapshot>;
+    if (!parsed || parsed.key !== key || parsed.kind !== kind) return null;
+    const page = typeof parsed.browsePage === 'number' && parsed.browsePage >= 1 ? parsed.browsePage : 1;
+    const totalPages = typeof parsed.browseTotalPages === 'number' && parsed.browseTotalPages >= page ? parsed.browseTotalPages : page;
+    const filteredPage = typeof parsed.filteredPage === 'number' && parsed.filteredPage >= 1 ? parsed.filteredPage : 1;
+    const filteredTotalPages = typeof parsed.filteredTotalPages === 'number' && parsed.filteredTotalPages >= filteredPage ? parsed.filteredTotalPages : filteredPage;
+    return {
+      key,
+      kind,
+      genre: typeof parsed.genre === 'string' ? parsed.genre : 'All',
+      serviceKey: typeof parsed.serviceKey === 'string' ? parsed.serviceKey : '',
+      catalog: Array.isArray(parsed.catalog) ? parsed.catalog : [],
+      trending: Array.isArray(parsed.trending) ? parsed.trending : [],
+      topRated: Array.isArray(parsed.topRated) ? parsed.topRated : [],
+      upcoming: Array.isArray(parsed.upcoming) ? parsed.upcoming : [],
+      browsePage: page,
+      browseTotalPages: totalPages,
+      demoShowTotal: typeof parsed.demoShowTotal === 'number' && parsed.demoShowTotal >= 0 ? parsed.demoShowTotal : 0,
+      filteredCatalog: Array.isArray(parsed.filteredCatalog) ? parsed.filteredCatalog : null,
+      filteredPage,
+      filteredTotalPages,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readDiscoverScroll(key: string): number | null {
+  try {
+    const raw = sessionStorage.getItem(DISCOVER_SCROLL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { key?: unknown; y?: unknown };
+    if (parsed?.key !== key || typeof parsed.y !== 'number' || !Number.isFinite(parsed.y) || parsed.y <= 0) return null;
+    return parsed.y;
+  } catch {
+    return null;
+  }
+}
+
 export function DiscoverPage() {
   const { profile, partner, couple, user, engineCatalog, movieSource, region, rememberMovie, toggleWatchlist, notify } = useApp();
   const demoFilmCount = Object.values(engineCatalog).filter((m) => mediaKindOf(m) === 'movie').length;
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const kind: MediaKind = searchParams.get('kind') === 'show' ? 'show' : 'movie';
   const noun = kindLabel(kind);
   const nounPlural = kindLabel(kind, true);
-  const [query, setQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Movie[]>([]);
+  const initialRef = useRef<{ snapshot: DiscoverSnapshot | null; browse: DiscoverBrowseSnapshot | null; scrollY: number | null } | null>(null);
+  if (!initialRef.current) {
+    initialRef.current = {
+      snapshot: readDiscoverSnapshot(location.key, kind),
+      browse: readDiscoverBrowseSnapshot(location.key, kind),
+      scrollY: readDiscoverScroll(location.key),
+    };
+  }
+  const initial = initialRef.current;
+  const restoredSnapshot = initial.snapshot;
+  const restoredBrowse = initial.browse;
+  const hasRestoredBrowse = Boolean(restoredBrowse && (restoredBrowse.catalog.length > 0 || restoredBrowse.filteredCatalog !== null || restoredBrowse.genre !== 'All'));
+  const [query, setQuery] = useState(() => restoredSnapshot?.query ?? '');
+  const [searchResults, setSearchResults] = useState<Movie[]>(() => restoredSnapshot?.searchResults ?? []);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
-  const [searchPage, setSearchPage] = useState(1);
-  const [searchTotalPages, setSearchTotalPages] = useState(1);
+  const [searchPage, setSearchPage] = useState(() => restoredSnapshot?.searchPage ?? 1);
+  const [searchTotalPages, setSearchTotalPages] = useState(() => restoredSnapshot?.searchTotalPages ?? 1);
   const [searchLoadingMore, setSearchLoadingMore] = useState(false);
-  const [genre, setGenre] = useState('All');
-  const [catalog, setCatalog] = useState<Movie[]>([]);
-  const [trending, setTrending] = useState<Movie[]>([]);
-  const [topRated, setTopRated] = useState<Movie[]>([]);
-  const [upcoming, setUpcoming] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [genre, setGenre] = useState(() => restoredBrowse?.genre ?? restoredSnapshot?.genre ?? 'All');
+  const hasQuery = query.trim().length > 0;
+  const restoredScrollRef = useRef<number | null>(initial.scrollY);
+  const searchKeyRef = useRef(restoredSnapshot ? `${movieSource}|${region}|${kind}|${restoredSnapshot.query.trim()}` : '');
+  const skipBrowseLoadRef = useRef(hasRestoredBrowse);
+  const skipDemoShowsLoadRef = useRef(Boolean(hasRestoredBrowse && movieSource === 'demo' && kind === 'show'));
+  const restoredServiceRef = useRef<string | null>(hasRestoredBrowse ? (restoredBrowse?.serviceKey ?? '') : null);
+  const [catalog, setCatalog] = useState<Movie[]>(() => restoredBrowse?.catalog ?? []);
+  const [trending, setTrending] = useState<Movie[]>(() => restoredBrowse?.trending ?? []);
+  const [topRated, setTopRated] = useState<Movie[]>(() => restoredBrowse?.topRated ?? []);
+  const [upcoming, setUpcoming] = useState<Movie[]>(() => restoredBrowse?.upcoming ?? []);
+  const [loading, setLoading] = useState(() => !hasRestoredBrowse);
   const [loadError, setLoadError] = useState('');
-  const [browsePage, setBrowsePage] = useState(1);
-  const [browseTotalPages, setBrowseTotalPages] = useState(1);
-  const [demoShowTotal, setDemoShowTotal] = useState(0);
+  const [browsePage, setBrowsePage] = useState(() => restoredBrowse?.browsePage ?? 1);
+  const [browseTotalPages, setBrowseTotalPages] = useState(() => restoredBrowse?.browseTotalPages ?? 1);
+  const [demoShowTotal, setDemoShowTotal] = useState(() => restoredBrowse?.demoShowTotal ?? 0);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [filteredCatalog, setFilteredCatalog] = useState<Movie[] | null>(null);
-  const [filteredPage, setFilteredPage] = useState(1);
-  const [filteredTotalPages, setFilteredTotalPages] = useState(1);
+  const [filteredCatalog, setFilteredCatalog] = useState<Movie[] | null>(() => restoredBrowse?.filteredCatalog ?? null);
+  const [filteredPage, setFilteredPage] = useState(() => restoredBrowse?.filteredPage ?? 1);
+  const [filteredTotalPages, setFilteredTotalPages] = useState(() => restoredBrowse?.filteredTotalPages ?? 1);
   const [filteredLoading, setFilteredLoading] = useState(false);
   const [filteredLoadingMore, setFilteredLoadingMore] = useState(false);
   const [filteredError, setFilteredError] = useState('');
@@ -129,22 +247,39 @@ export function DiscoverPage() {
   };
 
   useEffect(() => {
+    if (skipBrowseLoadRef.current) {
+      skipBrowseLoadRef.current = false;
+      return;
+    }
     void loadBrowse();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movieSource, region, kind]);
 
   useEffect(() => {
-    if (movieSource === 'demo' && kind === 'show') void loadDemoShows(genre);
+    if (movieSource === 'demo' && kind === 'show') {
+      if (skipDemoShowsLoadRef.current) {
+        skipDemoShowsLoadRef.current = false;
+        return;
+      }
+      void loadDemoShows(genre);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movieSource, region, kind, genre]);
 
   useEffect(() => {
     if (movieSource !== 'live' || !serviceKey) {
+      restoredServiceRef.current = null;
       setFilteredCatalog(null);
       setFilteredError('');
       setFilteredLoading(false);
       return;
     }
+    if (restoredServiceRef.current !== null && restoredServiceRef.current === serviceKey) {
+      restoredServiceRef.current = null;
+      setFilteredLoading(false);
+      return;
+    }
+    restoredServiceRef.current = null;
     let alive = true;
     const services = serviceKey.split('|').filter(Boolean);
     setFilteredLoading(true);
@@ -192,10 +327,22 @@ export function DiscoverPage() {
 
   useEffect(() => {
     const q = query.trim();
+    if (!q) {
+      searchKeyRef.current = '';
+      setSearchPage(1);
+      setSearchTotalPages(1);
+      setSearchLoadingMore(false);
+      setSearchResults([]);
+      setSearching(false);
+      setSearchError('');
+      return;
+    }
+    const searchKey = `${movieSource}|${region}|${kind}|${q}`;
+    if (searchKey === searchKeyRef.current) return;
+    searchKeyRef.current = searchKey;
     setSearchPage(1);
     setSearchTotalPages(1);
     setSearchLoadingMore(false);
-    if (!q) { setSearchResults([]); setSearching(false); setSearchError(''); return; }
     let alive = true;
     setSearching(true);
     setSearchError('');
@@ -216,6 +363,83 @@ export function DiscoverPage() {
     return () => { alive = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, movieSource, region, kind]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(DISCOVER_STATE_KEY, JSON.stringify({
+        key: location.key,
+        kind,
+        query,
+        genre,
+        searchResults,
+        searchPage,
+        searchTotalPages,
+      } satisfies DiscoverSnapshot));
+    } catch {
+      // Keep working when browser storage is full or blocked.
+    }
+  }, [location.key, kind, query, genre, searchResults, searchPage, searchTotalPages]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(DISCOVER_BROWSE_KEY, JSON.stringify({
+        key: location.key,
+        kind,
+        genre,
+        serviceKey,
+        catalog,
+        trending,
+        topRated,
+        upcoming,
+        browsePage,
+        browseTotalPages,
+        demoShowTotal,
+        filteredCatalog,
+        filteredPage,
+        filteredTotalPages,
+      } satisfies DiscoverBrowseSnapshot));
+    } catch {
+      // Ignore blocked storage. Search and genre state still restore without cached rows.
+    }
+  }, [location.key, kind, genre, serviceKey, catalog, trending, topRated, upcoming, browsePage, browseTotalPages, demoShowTotal, filteredCatalog, filteredPage, filteredTotalPages]);
+
+  useEffect(() => {
+    let lastY = -1;
+    const discoverPath = `${import.meta.env.BASE_URL.replace(/\/+$/, '')}/discover`.replace(/\/+/g, '/');
+    const saveScroll = () => {
+      // Ignore scroll changes after a navigation starts, such as the detail page resetting to the top.
+      if (window.location.pathname !== discoverPath) return;
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) < 0.5) return;
+      lastY = y;
+      try {
+        sessionStorage.setItem(DISCOVER_SCROLL_KEY, JSON.stringify({ key: location.key, y }));
+      } catch {
+        // Ignore blocked storage. Search state still restores without scroll.
+      }
+    };
+    window.addEventListener('scroll', saveScroll, { passive: true });
+    window.addEventListener('pointerdown', saveScroll, { passive: true, capture: true });
+    window.addEventListener('click', saveScroll, true);
+    window.addEventListener('keydown', saveScroll, true);
+    return () => {
+      window.removeEventListener('scroll', saveScroll);
+      window.removeEventListener('pointerdown', saveScroll, true);
+      window.removeEventListener('click', saveScroll, true);
+      window.removeEventListener('keydown', saveScroll, true);
+    };
+  }, [location.key]);
+
+  useEffect(() => {
+    if (restoredScrollRef.current == null) return;
+    if (!hasQuery && (loading || filteredLoading)) return;
+    const y = restoredScrollRef.current;
+    const frame = requestAnimationFrame(() => {
+      restoredScrollRef.current = null;
+      window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasQuery, loading, filteredLoading, searchResults.length, catalog.length, filteredCatalog?.length]);
 
   async function loadMoreBrowse() {
     if (loadingMore || browsePage >= browseTotalPages) return;
@@ -307,7 +531,6 @@ export function DiscoverPage() {
     }
   }
 
-  const hasQuery = query.trim().length > 0;
   const surpriseFit = surprise ? personalized.find((x) => x.movie.id === surprise.id)?.candidate : null;
 
   return (

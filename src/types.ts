@@ -1,6 +1,6 @@
 import type { EvaluationLog } from './lib/evaluation';
 
-export type Decision = 'like' | 'pass' | 'super' | 'maybe' | 'watched' | 'never' | 'save';
+export type Decision = 'like' | 'pass' | 'super' | 'maybe' | 'watched' | 'in_progress' | 'never' | 'save';
 export type RejectReason =
   | 'too_long'
   | 'wrong_mood'
@@ -102,6 +102,7 @@ export interface TasteProfile {
   indieAffinity: number;
   rated: Record<string, number>;
   watched: string[];
+  inProgress: string[];
   dislikedMovies: string[];
   watchlist: string[];
   swipeHistory: SwipeRecord[];

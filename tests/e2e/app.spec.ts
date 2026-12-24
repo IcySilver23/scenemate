@@ -454,6 +454,48 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByText('Waiting in the lobby')).toHaveCount(0);
   });
 
+  test('filters the watchlist by kind and genre', async ({ page }) => {
+    const email = uniqueEmail('watchlist-filters');
+    await signUp(page, 'Riley Filters', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/movie/tmdb-27205');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+    await expect(page.getByRole('button', { name: /In your watchlist/ })).toBeVisible();
+
+    await page.goto('/discover?kind=show');
+    await page.getByLabel('Search shows').fill('Breaking Bad');
+    await page.getByRole('link', { name: /Breaking Bad/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Breaking Bad' })).toBeVisible();
+    await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+    await expect(page.getByRole('button', { name: /In your watchlist/ })).toBeVisible();
+
+    await page.goto('/watchlist');
+    const inception = page.getByRole('button', { name: 'Remove Inception from your watchlist' });
+    const breakingBad = page.getByRole('button', { name: 'Remove Breaking Bad from your watchlist' });
+    await expect(inception).toBeVisible();
+    await expect(breakingBad).toBeVisible();
+
+    await page.getByRole('button', { name: 'Shows', exact: true }).click();
+    await expect(breakingBad).toBeVisible();
+    await expect(inception).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Movies', exact: true }).click();
+    await expect(inception).toBeVisible();
+    await expect(breakingBad).toHaveCount(0);
+    await page.getByLabel('Genre', { exact: true }).selectOption('Drama');
+    await expect(page.getByText('No saved titles match these filters', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Clear filters', exact: true }).last().click();
+    await expect(inception).toBeVisible();
+    await expect(breakingBad).toBeVisible();
+
+    await page.getByLabel('Genre', { exact: true }).selectOption('Drama');
+    await expect(breakingBad).toBeVisible();
+    await expect(inception).toHaveCount(0);
+  });
+
   test('import ratings, watched films and watchlist from a Letterboxd ZIP', async ({ page }) => {
     const email = uniqueEmail('letterboxd');
     await signUp(page, 'Robin Import', email);
@@ -575,6 +617,69 @@ test.describe('SceneMate browser flows', () => {
     await expect.poll(() => favoritesRail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(favoritesBefore);
   });
 
+  test('restores genre browsing and its scroll position after going back from a result', async ({ page }) => {
+    const email = uniqueEmail('discover-genre-back');
+    await signUp(page, 'Riley Genre', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/discover');
+    await expect(page.getByRole('heading', { name: 'Explore by genre' })).toBeVisible();
+    await page.getByRole('button', { name: 'Drama', exact: true }).click();
+    const genreButton = page.getByRole('button', { name: 'Drama', exact: true });
+    await expect(genreButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('heading', { name: 'Drama', exact: true })).toBeVisible();
+    const browseSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Drama', exact: true }) }).last();
+    const resultLinks = browseSection.locator('a[href^="/movie/"]');
+    await expect.poll(() => resultLinks.count()).toBeGreaterThan(20);
+
+    const target = resultLinks.last();
+    await target.scrollIntoViewIfNeeded();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const targetHref = await target.getAttribute('href');
+    expect(targetHref).toBeTruthy();
+    await target.click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(targetHref);
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/discover');
+    await expect(genreButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('heading', { name: 'Drama', exact: true })).toBeVisible();
+    const restoredSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Drama', exact: true }) }).last();
+    await expect(restoredSection.locator('a[href^="/movie/"]').last()).toBeInViewport();
+    await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore)).toBeLessThanOrEqual(2);
+  });
+
+  test('restores a search and its scroll position after going back from a result', async ({ page }) => {
+    const email = uniqueEmail('discover-back');
+    await signUp(page, 'Riley Search', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/discover');
+    await page.getByLabel('Search films', { exact: true }).fill('the');
+    await expect(page.getByRole('heading', { name: /Results for “the”/ })).toBeVisible();
+    const resultLinks = page.locator('main a[href^="/movie/"]');
+    await expect.poll(() => resultLinks.count()).toBeGreaterThan(12);
+
+    const target = resultLinks.last();
+    await target.scrollIntoViewIfNeeded();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const targetHref = await target.getAttribute('href');
+    expect(targetHref).toBeTruthy();
+    await target.click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(targetHref);
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/discover');
+    await expect(page.getByLabel('Search films', { exact: true })).toHaveValue('the');
+    await expect(page.getByRole('heading', { name: /Results for “the”/ })).toBeVisible();
+    await expect(page.locator('main a[href^="/movie/"]').last()).toBeInViewport();
+    await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore)).toBeLessThanOrEqual(2);
+  });
+
   test('picks, swipes and rates a show in a solo show night', async ({ page }) => {
     const email = uniqueEmail('shows');
     await signUp(page, 'Riley Shows', email);
@@ -674,6 +779,75 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Breaking Bad' })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('button', { name: /^Shows\b/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('marks a show as in progress and shows it on the profile', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/discover?kind=show');
+    await expect(page.getByRole('button', { name: /^Shows\b/ })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('Search shows').fill('Breaking Bad');
+    await page.getByRole('link', { name: /Breaking Bad/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Breaking Bad' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Mark as in progress', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'In progress', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Marked as in progress.', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'In progress', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: 'In progress', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Breaking Bad/ }).first()).toBeVisible();
+  });
+
+  test('marks a show in progress from a show night deck and keeps the watched action working', async ({ page }) => {
+    const email = uniqueEmail('deck-progress');
+    await signUp(page, 'Riley Deck', email);
+    await finishOnboardingLater(page);
+    await page.goto('/night/new');
+    await page.getByRole('button', { name: /^Shows\b/ }).click();
+    await page.getByRole('button', { name: /Start solo night/ }).click();
+    await expect(page).toHaveURL(/\/night\/[^/]+\/swipe$/);
+    await expect(page.getByText('TV show', { exact: true }).first()).toBeVisible();
+
+    const topTitle = async () => ((await page.locator('main .swipe-card h2').last().innerText()) || '').trim();
+    const progress = page.getByText(/about 8 for a confident pick/);
+    await expect(progress).toContainText('0 swipes');
+    const firstTitle = await topTitle();
+    await page.getByRole('button', { name: 'Mark as in progress', exact: true }).click();
+    await expect.poll(topTitle).not.toBe(firstTitle);
+    await expect(page.getByText('Marked as in progress.', { exact: true })).toBeVisible();
+    await expect(progress).toContainText('1 swipe');
+    const secondTitle = await topTitle();
+
+    // The swipe is saved with the room and the marked show stays out of the deck after a reload.
+    await page.reload();
+    await expect.poll(topTitle).toBe(secondTitle);
+    await expect(page.getByText(/about 8 for a confident pick/)).toContainText('1 swipe');
+
+    // Undo removes the saved swipe, brings the show back and clears its progress count.
+    await page.getByRole('button', { name: 'Undo last swipe' }).click();
+    await expect.poll(topTitle).toBe(firstTitle);
+    await expect(page.getByText(/about 8 for a confident pick/)).toContainText('0 swipes');
+    await expect(page.getByRole('heading', { name: 'In progress', exact: true })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Mark as in progress', exact: true }).click();
+    await expect.poll(topTitle).not.toBe(firstTitle);
+    await expect(page.getByText(/about 8 for a confident pick/)).toContainText('1 swipe');
+
+    // The existing watched action still advances the deck and marks the show watched.
+    const watchedButton = page.getByRole('button', { name: 'Already watched', exact: true });
+    await expect(watchedButton).toBeEnabled();
+    await watchedButton.click();
+    await expect.poll(topTitle).not.toBe(secondTitle);
+    await expect(page.getByText(/about 8 for a confident pick/)).toContainText('2 swipes');
+
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: 'In progress', exact: true })).toBeVisible();
+    const escapedFirst = firstTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await expect(page.getByRole('link', { name: new RegExp(escapedFirst) }).first()).toBeVisible();
+    await expect(page.getByText('Watched', { exact: true }).locator('..')).toContainText('1');
   });
 
   test('keeps a full-catalog show summary after undo and reload', async ({ page }) => {

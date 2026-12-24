@@ -156,11 +156,17 @@ export function createSupabaseBackend(): DataBackend {
     },
 
     onAuthChange(callback) {
+      let active = true;
       const { data } = sb().auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_OUT') callback(null);
-        else if (session?.user) callback(toAuthUser(session.user));
+        let next: AuthUser | null | undefined;
+        if (event === 'SIGNED_OUT') next = null;
+        else if (session?.user) next = toAuthUser(session.user);
+        if (next === undefined) return;
+        // Supabase holds its auth lock during this callback. Defer app work so
+        // profile and session queries do not deadlock the sign-in button.
+        setTimeout(() => { if (active) callback(next as AuthUser | null); }, 0);
       });
-      return () => data.subscription.unsubscribe();
+      return () => { active = false; data.subscription.unsubscribe(); };
     },
 
     async signUp(email: string, password: string, displayName: string): Promise<SignUpResult> {
@@ -191,10 +197,12 @@ export function createSupabaseBackend(): DataBackend {
     },
 
     onPasswordRecovery(callback) {
+      let active = true;
       const { data } = sb().auth.onAuthStateChange((event) => {
-        if (event === 'PASSWORD_RECOVERY') callback();
+        if (event !== 'PASSWORD_RECOVERY') return;
+        setTimeout(() => { if (active) callback(); }, 0);
       });
-      return () => data.subscription.unsubscribe();
+      return () => { active = false; data.subscription.unsubscribe(); };
     },
 
     async requestPasswordReset(email) {

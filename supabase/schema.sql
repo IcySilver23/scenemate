@@ -337,7 +337,7 @@ begin
   if v_movie is null then
     raise exception 'Missing movie.';
   end if;
-  if v_decision is null or v_decision not in ('like', 'pass', 'super', 'maybe', 'watched', 'never', 'save') then
+  if v_decision is null or v_decision not in ('like', 'pass', 'super', 'maybe', 'watched', 'in_progress', 'never', 'save') then
     raise exception 'Invalid swipe decision.';
   end if;
 

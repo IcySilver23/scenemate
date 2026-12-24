@@ -59,11 +59,13 @@ function RootGate() {
       const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       if (card && !reduce) {
         let alive = true;
+        const fallback = window.setTimeout(() => { if (alive) setReadyUser(user); }, 2200);
         void dissolve(card, { count: 1800, duration: 1.5, colors: ['#5ef2c0', '#7fd2ff', '#b79bff', '#ff5c8a'], rise: 520 }).then(() => {
           if (alive) setReadyUser(user);
         });
         return () => {
           alive = false;
+          window.clearTimeout(fallback);
           cancelDissolve();
         };
       }

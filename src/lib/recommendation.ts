@@ -63,10 +63,10 @@ export interface RankOutput {
 }
 
 const LONG_TERM_SWIPE_WEIGHTS: Record<SwipeRecord['decision'], number> = {
-  super: 0.95, like: 0.55, save: 0.3, maybe: 0.05, pass: -0.35, never: -1.15, watched: 0.02,
+  super: 0.95, like: 0.55, save: 0.3, maybe: 0.05, pass: -0.35, never: -1.15, watched: 0.02, in_progress: 0.02,
 };
 const SESSION_SWIPE_WEIGHTS: Record<SwipeRecord['decision'], number> = {
-  super: 1.1, like: 0.72, save: 0.4, maybe: 0.08, pass: -0.48, never: -1.2, watched: 0,
+  super: 1.1, like: 0.72, save: 0.4, maybe: 0.08, pass: -0.48, never: -1.2, watched: 0, in_progress: 0,
 };
 const POSITIVE_DECISIONS = new Set(['like', 'super']);
 const NEGATIVE_DECISIONS = new Set(['pass', 'never']);
@@ -242,7 +242,7 @@ export function buildUserModel(profile: UserProfile | null | undefined, catalog:
     if (weight < 0) negVectors.push({ vector: f.embedding, weight: -weight });
     if (swipe.decision === 'pass' && swipe.scope === 'permanent') addReasonPenalty(raw, swipe.reason, f, 0.7);
     if (swipe.decision === 'never') addReasonPenalty(raw, swipe.reason, f, 0.6);
-    evidence += swipe.decision === 'watched' ? 0.05 : swipe.decision === 'maybe' ? 0.2 : 0.6;
+    evidence += swipe.decision === 'watched' || swipe.decision === 'in_progress' ? 0.05 : swipe.decision === 'maybe' ? 0.2 : 0.6;
   }
 
   if (profile.onboardingComplete) evidence += 0.8;

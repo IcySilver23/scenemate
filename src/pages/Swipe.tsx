@@ -272,7 +272,11 @@ export function SwipePage() {
 
   const output: RankOutput | null = built?.output || null;
   const counts = output?.models.session.swipesByUser || {};
-  const remaining = session && output && actor ? remainingForUser(output.ranked, session, actor) : [];
+  const actorProfile = resolveProfile(actor || undefined);
+  const actorInProgress = sessionKind === 'show' ? new Set(actorProfile?.taste.inProgress ?? []) : null;
+  const remaining = session && output && actor
+    ? remainingForUser(output.ranked, session, actor).filter((c) => !actorInProgress?.has(c.movieId))
+    : [];
   const stack: Movie[] = remaining.slice(0, 2).map((c) => catalogMap[c.movieId]).filter(Boolean);
   const topCandidate: CandidateScore | undefined = remaining[0];
   const topMovie = stack[0] || null;
@@ -384,12 +388,12 @@ export function SwipePage() {
   }, [session, paramsReady, submitting, makeParams, finalizeSession, navigate, setSession, notify, backendMode]);
 
   const commitDecision = useCallback(async (movie: Movie, decision: Decision, reason?: RejectReason, scope?: ReasonScope) => {
-    if (!session || !actor || submittingRef.current || finalizingRef.current) return;
+    if (!session || !actor || submittingRef.current || finalizingRef.current) return false;
     const previousSession = session;
     submittingRef.current = true;
     setSubmitting(true);
     setActionError('');
-    const direction: SwipeDirection | null = decision === 'like' || decision === 'save' || decision === 'maybe' || decision === 'watched'
+    const direction: SwipeDirection | null = decision === 'like' || decision === 'save' || decision === 'maybe' || decision === 'watched' || decision === 'in_progress'
       ? 'right'
       : decision === 'super' ? 'up' : decision === 'pass' || decision === 'never' ? 'left' : null;
     if (direction) setExitDir(direction);
@@ -405,15 +409,22 @@ export function SwipePage() {
     try {
       const saved = await submitSwipe(session.id, { movieId: movie.id, decision, reason, scope, at, userId: actor });
       setSession(saved);
+      return true;
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not save that swipe.');
       setSession(previousSession);
       await refresh(true);
+      return false;
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
   }, [session, actor, submitSwipe, setSession, refresh]);
+
+  const markInProgress = useCallback(async (movie: Movie) => {
+    if (sessionKind !== 'show') return;
+    if (await commitDecision(movie, 'in_progress')) notify('Marked as in progress.', 'success');
+  }, [sessionKind, commitDecision, notify]);
 
   const openPassSheet = useCallback((movie: Movie) => {
     if (submittingRef.current || finalizingRef.current) return;
@@ -488,6 +499,7 @@ export function SwipePage() {
       else if (key === 'ArrowLeft') { event.preventDefault(); openPassSheet(topMovie); }
       else if (key === 'ArrowUp') { event.preventDefault(); void commitDecision(topMovie, 'super'); }
       else if (key === 'm' || key === 'M') { event.preventDefault(); void commitDecision(topMovie, 'maybe'); }
+      else if (sessionKind === 'show' && (key === 'p' || key === 'P')) { event.preventDefault(); void markInProgress(topMovie); }
       else if (key === 'w' || key === 'W') { event.preventDefault(); void commitDecision(topMovie, 'watched'); }
       else if (key === 'b' || key === 'B') { event.preventDefault(); void commitDecision(topMovie, 'save'); }
       else if (key === 'n' || key === 'N') { event.preventDefault(); void commitDecision(topMovie, 'never'); }
@@ -497,7 +509,7 @@ export function SwipePage() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canSwipe, topMovie, reasonOpen, trailerMovie, infoMovie, commitDecision, openPassSheet, handleUndo]);
+  }, [canSwipe, topMovie, reasonOpen, trailerMovie, infoMovie, sessionKind, commitDecision, markInProgress, openPassSheet, handleUndo]);
 
   if (!user) return null;
   if (loading && !session) {
@@ -598,7 +610,7 @@ export function SwipePage() {
 
       {/* Deck */}
       <main id="main-content" tabIndex={-1} className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pt-3 sm:px-6">
-        <p className="sr-only">Keyboard shortcuts: Right arrow Interested. Left arrow Not interested. Up arrow Super like. M Maybe. W Already watched. B Save for later. N Never recommend. U Undo. I More information. T Trailer.</p>
+        <p className="sr-only">Keyboard shortcuts: Right arrow Interested. Left arrow Not interested. Up arrow Super like. M Maybe. W Already watched.{sessionKind === 'show' ? ' P In progress.' : ''} B Save for later. N Never recommend. U Undo. I More information. T Trailer.</p>
         <div className="relative mx-auto min-h-0 w-full max-w-[420px] flex-1">
           <AnimatePresence initial={false}>
             {stack.length > 0 ? (
@@ -684,13 +696,18 @@ export function SwipePage() {
             </button>
           </div>
 
-          <div className="mt-3 grid grid-cols-4 gap-1.5">
+          <div className={`mt-3 grid ${sessionKind === 'show' ? 'grid-cols-5 gap-1' : 'grid-cols-4 gap-1.5'}`}>
             <button type="button" onClick={() => void handleUndo()} disabled={!lastOwnSwipe || submitting || finalizing} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Undo last swipe (U)" aria-label="Undo last swipe" aria-keyshortcuts="U">
               <RotateCcw size={13} /> Undo
             </button>
             <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'watched')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Already watched (W)" aria-label="Already watched" aria-keyshortcuts="W">
               <Eye size={13} /> Seen
             </button>
+            {sessionKind === 'show' && (
+              <button type="button" onClick={() => topMovie && void markInProgress(topMovie)} disabled={!canSwipe} className="flex items-center justify-center gap-1 whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[10.5px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30 sm:text-[11px]" title="Mark as in progress (P)" aria-label="Mark as in progress" aria-keyshortcuts="P">
+                <Play size={12} /> Watching
+              </button>
+            )}
             <button type="button" onClick={() => topMovie && void commitDecision(topMovie, 'save')} disabled={!canSwipe} className="flex items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-2 text-[11px] font-semibold text-muted transition-colors hover:bg-white/[0.08] hover:text-cream disabled:opacity-30" title="Save for later (B)" aria-label="Save for later" aria-keyshortcuts="B">
               <Bookmark size={13} /> Save
             </button>
@@ -700,7 +717,7 @@ export function SwipePage() {
           </div>
 
           <p className="mt-2 hidden text-center text-[10.5px] leading-relaxed text-faint md:block">
-            Drag or use keys: ← not interested · → interested · ↑ really want · M maybe · W seen · B save · N never · U undo · I info · T trailer
+            Drag or use keys: ← not interested · → interested · ↑ really want · M maybe · {sessionKind === 'show' ? 'P in progress · ' : ''}W seen · B save · N never · U undo · I info · T trailer
           </p>
         </div>
       </footer>

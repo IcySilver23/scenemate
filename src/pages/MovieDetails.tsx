@@ -23,7 +23,7 @@ export function MovieDetailsPage() {
   const navigate = useNavigate();
   const {
     profile, partner, couple, engineCatalog, movieSource, region, rememberMovie,
-    toggleWatchlist, toggleFavorite, toggleDislike, setWatched, rateMovie, notify,
+    toggleWatchlist, toggleFavorite, toggleDislike, setWatched, setInProgress, rateMovie, notify,
   } = useApp();
   const [movie, setMovie] = useState<Movie | null>(() => (id ? engineCatalog[id] || null : null));
   const [loading, setLoading] = useState(!movie);
@@ -125,6 +125,7 @@ export function MovieDetailsPage() {
   const isFavorite = Boolean(profile?.taste.favoriteMovies.includes(movie.id));
   const isDisliked = Boolean(profile?.taste.dislikedMovies.includes(movie.id));
   const isWatched = Boolean(profile?.taste.watched.includes(movie.id));
+  const isInProgress = Boolean((profile?.taste.inProgress ?? []).includes(movie.id));
   const myRating = profile?.taste.rated[movie.id] || 0;
   const partnerRating = partner?.taste.rated[movie.id];
   const providers = movie.providers?.[region] || movie.providers?.US || [];
@@ -248,6 +249,17 @@ export function MovieDetailsPage() {
                         className={`btn btn-sm ${inShared ? 'border-plum/45 bg-plum/15 text-plum' : 'btn-secondary'}`}
                       >
                         {busy === 'shared' ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={14} fill={inShared ? 'currentColor' : 'none'} />} {inShared ? 'Saved for both' : 'Shared watchlist'}
+                      </button>
+                    )}
+                    {isShow && (
+                      <button
+                        type="button"
+                        onClick={() => void runAction('inProgress', async () => { await setInProgress(movie.id, !isInProgress); notify(isInProgress ? 'Removed from in progress.' : 'Marked as in progress.', 'success'); })}
+                        disabled={busy !== null}
+                        className={`btn btn-sm ${isInProgress ? 'border-mint/35 bg-mint/10 text-mint' : 'btn-secondary'}`}
+                        aria-pressed={isInProgress}
+                      >
+                        {busy === 'inProgress' ? <Spinner className="h-3.5 w-3.5" /> : isInProgress ? <Check size={14} /> : <Play size={14} />} {isInProgress ? 'In progress' : 'Mark as in progress'}
                       </button>
                     )}
                     <button

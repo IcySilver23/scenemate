@@ -9,7 +9,7 @@ import { MoviePoster } from '../components/MoviePoster';
 import { Avatar, ErrorBanner, SectionHeader, Spinner } from '../components/Ui';
 import { defaultFilters, featureLabel, THEMES } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
-import { formatShortDate, percentage } from '../lib/format';
+import { appUrl, formatShortDate, percentage } from '../lib/format';
 import type { MovieSession } from '../types';
 
 function overlapRatio(a: string[], b: string[]): { ratio: number; shared: string[] } {
@@ -100,7 +100,7 @@ export function CouplePage() {
   }, [profile, partner, couple, user, engineCatalog]);
 
   if (!partner) {
-    const shareLink = inviteCode ? `${window.location.origin}/couple?code=${inviteCode}` : '';
+    const shareLink = inviteCode ? appUrl(`couple?code=${inviteCode}`) : '';
     return (
       <div className="page-wrap pb-8 pt-6 md:pt-10">
         <div className="mx-auto max-w-[920px]">

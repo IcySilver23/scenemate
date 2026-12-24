@@ -10,7 +10,7 @@ import { createLocalBackend } from '../lib/localBackend';
 import { isUuid, makeSessionId, type DataBackend, type PartnerPushPayload, type SignUpResult } from '../lib/backend';
 import { detectMovieSource, getSeedMovieMap, loadSeedCatalog, type MovieSourceMode } from '../lib/movieService';
 import {
-  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
 } from '../lib/preferences';
 import type { MovieMap } from '../lib/recommendation';
 import { effectiveWeights } from '../lib/weights';
@@ -112,6 +112,7 @@ interface AppContextValue {
   toggleFavorite(movieId: string): Promise<void>;
   toggleDislike(movieId: string): Promise<void>;
   setWatched(movieId: string, watched?: boolean): Promise<void>;
+  setInProgress(movieId: string, inProgress?: boolean): Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -446,13 +447,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const auth = await backend.signIn(email, password);
+    adoptAuthUser(auth);
     const loaded = await backend.getProfile(auth.id);
     return { user: auth, profile: loaded };
-  }, [backend]);
+  }, [backend, adoptAuthUser]);
 
   const signUp = useCallback(async (email: string, password: string, displayName: string) => {
-    return backend.signUp(email, password, displayName);
-  }, [backend]);
+    const result = await backend.signUp(email, password, displayName);
+    if (!result.needsConfirmation && result.user) adoptAuthUser(result.user);
+    return result;
+  }, [backend, adoptAuthUser]);
 
   const signOut = useCallback(async () => {
     await stopBackgroundPush();
@@ -971,9 +975,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!cur || !curUser) throw new Error('Sign in first.');
     const watched = cur.taste.watched.includes(movieId) ? cur.taste.watched : [...cur.taste.watched, movieId];
     const watchlist = cur.taste.watchlist.filter((id) => id !== movieId);
+    const nextTaste = { ...cur.taste, watched, watchlist, inProgress: (cur.taste.inProgress ?? []).filter((id) => id !== movieId) };
     mutationVersion.current += 1;
-    setProfileBoth({ ...cur, taste: { ...cur.taste, watched, watchlist } });
-    await enqueue(() => backend.updateProfile(cur.id, { taste: { ...cur.taste, watched, watchlist } }));
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
     const c = coupleRef.current;
     if (c) {
       const existing = c.jointWatched.find((j) => j.movieId === movieId);
@@ -1059,7 +1064,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const cur = profileRef.current;
     if (!cur) throw new Error('Sign in first.');
     const list = watched ? [...new Set([...cur.taste.watched, movieId])] : cur.taste.watched.filter((id) => id !== movieId);
-    const nextTaste = { ...cur.taste, watched: list, watchlist: watched ? cur.taste.watchlist.filter((id) => id !== movieId) : cur.taste.watchlist };
+    const nextTaste = {
+      ...cur.taste,
+      watched: list,
+      inProgress: watched ? (cur.taste.inProgress ?? []).filter((id) => id !== movieId) : (cur.taste.inProgress ?? []),
+      watchlist: watched ? cur.taste.watchlist.filter((id) => id !== movieId) : cur.taste.watchlist,
+    };
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
+  const setInProgress = useCallback(async (movieId: string, inProgress = true) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const nextTaste = setInProgressInTaste(cur.taste, movieId, inProgress);
     mutationVersion.current += 1;
     setProfileBoth({ ...cur, taste: nextTaste });
     await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
@@ -1125,12 +1144,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toggleFavorite,
     toggleDislike,
     setWatched,
+    setInProgress,
   }), [
     backend.mode, movieSource, movieSourceReady, seedCatalogReady, booting, passwordRecovery, user, profile, partner, couple, sessions, engineCatalog,
     notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile, setEvaluationConsent,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
-    rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched,
+    rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched, setInProgress,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

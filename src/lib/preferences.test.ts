@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyTaste } from './constants';
 import {
-  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
+  applySwipeToTaste, rateMovieInTaste, revertSwipeFromTaste, setInProgressInTaste, toggleDislikeInTaste, toggleFavoriteInTaste, toggleWatchlistInTaste,
 } from './preferences';
 import type { SwipeRecord } from '../types';
 
@@ -103,5 +103,36 @@ describe('ratings and explicit list actions', () => {
     expect(disliked.favoriteMovies).not.toContain('m1');
     const restored = toggleDislikeInTaste(disliked, 'm1');
     expect(restored.dislikedMovies).not.toContain('m1');
+  });
+
+  it('marks shows as in progress and clears watched or watchlist state', () => {
+    const saved = toggleWatchlistInTaste(base, 'show-1');
+    const watching = setInProgressInTaste(saved, 'show-1', true);
+    expect(watching.inProgress).toContain('show-1');
+    expect(watching.watchlist).not.toContain('show-1');
+    expect(watching.watched).not.toContain('show-1');
+
+    const removed = setInProgressInTaste(watching, 'show-1', false);
+    expect(removed.inProgress).not.toContain('show-1');
+
+    const rated = rateMovieInTaste(watching, 'show-1', 4);
+    expect(rated.watched).toContain('show-1');
+    expect(rated.inProgress).not.toContain('show-1');
+  });
+
+  it('records in-progress as a deck swipe and removes it on undo', () => {
+    const swipe: SwipeRecord = { movieId: 'show-2', userId: 'u1', decision: 'in_progress', at, sessionId: 's1' };
+    const saved = applySwipeToTaste(toggleWatchlistInTaste(base, 'show-2'), swipe);
+    expect(saved.inProgress).toContain('show-2');
+    expect(saved.watchlist).not.toContain('show-2');
+    expect(saved.swipeHistory).toHaveLength(1);
+
+    const undone = revertSwipeFromTaste(saved, swipe);
+    expect(undone.inProgress).not.toContain('show-2');
+    expect(undone.swipeHistory).toHaveLength(0);
+
+    const watched = applySwipeToTaste(saved, { movieId: 'show-2', userId: 'u1', decision: 'watched', at: at + 1, sessionId: 's2' });
+    expect(watched.watched).toContain('show-2');
+    expect(watched.inProgress).not.toContain('show-2');
   });
 });

@@ -8,6 +8,7 @@ export function applySwipeToTaste(taste: TasteProfile, swipe: SwipeRecord): Tast
     ...taste,
     watchlist: [...taste.watchlist],
     watched: [...taste.watched],
+    inProgress: [...(taste.inProgress ?? [])],
     dislikedMovies: [...taste.dislikedMovies],
     favoriteMovies: [...taste.favoriteMovies],
     swipeHistory: [...taste.swipeHistory, { ...swipe }].slice(-MAX_HISTORY),
@@ -19,13 +20,22 @@ export function applySwipeToTaste(taste: TasteProfile, swipe: SwipeRecord): Tast
     case 'watched':
       if (!next.watched.includes(swipe.movieId)) next.watched.push(swipe.movieId);
       next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
+      next.inProgress = next.inProgress.filter((id) => id !== swipe.movieId);
+      break;
+    case 'in_progress':
+      if (!next.inProgress.includes(swipe.movieId)) next.inProgress.push(swipe.movieId);
+      next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
+      next.watched = next.watched.filter((id) => id !== swipe.movieId);
       break;
     case 'never':
       if (!next.dislikedMovies.includes(swipe.movieId)) next.dislikedMovies.push(swipe.movieId);
       next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
       break;
     case 'pass':
-      if (swipe.reason === 'seen' && !next.watched.includes(swipe.movieId)) next.watched.push(swipe.movieId);
+      if (swipe.reason === 'seen') {
+        if (!next.watched.includes(swipe.movieId)) next.watched.push(swipe.movieId);
+        next.inProgress = next.inProgress.filter((id) => id !== swipe.movieId);
+      }
       break;
     case 'super':
       // A super like is a strong interest signal. Keep the watchlist tidy without marking it watched.
@@ -52,9 +62,11 @@ export function revertSwipeFromTaste(taste: TasteProfile, swipe: SwipeRecord): T
     swipeHistory: history,
     watchlist: [...taste.watchlist],
     watched: [...taste.watched],
+    inProgress: [...(taste.inProgress ?? [])],
     dislikedMovies: [...taste.dislikedMovies],
   };
   const stillHas = (decision: SwipeRecord['decision']) => history.some((h) => h.movieId === swipe.movieId && h.decision === decision);
+  if (swipe.decision === 'in_progress' && !stillHas('in_progress')) next.inProgress = next.inProgress.filter((id) => id !== swipe.movieId);
   if (swipe.decision === 'never' && !stillHas('never')) next.dislikedMovies = next.dislikedMovies.filter((id) => id !== swipe.movieId);
   if (swipe.decision === 'watched' && !stillHas('watched')) next.watched = next.watched.filter((id) => id !== swipe.movieId);
   if (swipe.decision === 'pass' && swipe.reason === 'seen' && !history.some((h) => h.movieId === swipe.movieId && h.decision === 'pass' && h.reason === 'seen')) {
@@ -68,6 +80,7 @@ export function rateMovieInTaste(taste: TasteProfile, movieId: string, rating: n
   const next: TasteProfile = {
     ...taste,
     rated: { ...taste.rated, [movieId]: Math.max(0.5, Math.min(5, rating)) },
+    inProgress: (taste.inProgress ?? []).filter((id) => id !== movieId),
   };
   if (!next.watched.includes(movieId)) next.watched = [...next.watched, movieId];
   if (rating >= 4.5 && taste.favoriteMovies.includes(movieId)) {
@@ -103,5 +116,16 @@ export function toggleDislikeInTaste(taste: TasteProfile, movieId: string): Tast
     dislikedMovies: disliked ? taste.dislikedMovies.filter((id) => id !== movieId) : [...taste.dislikedMovies, movieId],
     favoriteMovies: disliked ? taste.favoriteMovies : taste.favoriteMovies.filter((id) => id !== movieId),
     watchlist: disliked ? taste.watchlist : taste.watchlist.filter((id) => id !== movieId),
+  };
+}
+
+export function setInProgressInTaste(taste: TasteProfile, movieId: string, inProgress = true): TasteProfile {
+  const current = taste.inProgress ?? [];
+  if (!inProgress) return { ...taste, inProgress: current.filter((id) => id !== movieId) };
+  return {
+    ...taste,
+    inProgress: current.includes(movieId) ? current : [...current, movieId],
+    watchlist: taste.watchlist.filter((id) => id !== movieId),
+    watched: taste.watched.filter((id) => id !== movieId),
   };
 }

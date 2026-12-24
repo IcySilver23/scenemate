@@ -63,6 +63,56 @@ describe('Supabase user realtime subscriptions', () => {
     expect(mocks.removeChannel).toHaveBeenCalledWith(channel);
   });
 
+  it('runs auth and recovery callbacks outside the Supabase auth event', async () => {
+    const unsubscribes: ReturnType<typeof vi.fn>[] = [];
+    const authCallbacks: ((event: string, session: { user?: { id: string; email?: string; user_metadata?: { display_name?: string } } } | null) => void)[] = [];
+    mocks.getSupabase.mockReturnValue({
+      auth: {
+        onAuthStateChange: vi.fn((callback: (event: string, session: { user?: { id: string; email?: string; user_metadata?: { display_name?: string } } } | null) => void) => {
+          authCallbacks.push(callback);
+          const unsubscribe = vi.fn();
+          unsubscribes.push(unsubscribe);
+          return { data: { subscription: { unsubscribe } } };
+        }),
+      },
+    });
+    const backend = createSupabaseBackend();
+    const callback = vi.fn();
+    const recovery = vi.fn();
+    const stop = backend.onAuthChange(callback);
+    const stopRecovery = backend.onPasswordRecovery?.(recovery);
+    expect(authCallbacks).toHaveLength(2);
+    const [authCallback] = authCallbacks;
+    const [, recoveryCallback] = authCallbacks;
+    const emit = (event: string, session: { user?: { id: string; email?: string; user_metadata?: { display_name?: string } } } | null) => {
+      authCallback(event, session);
+      recoveryCallback(event, session);
+    };
+
+    emit('SIGNED_IN', { user: { id: 'user-1', email: 'a@example.com', user_metadata: { display_name: 'Alex' } } });
+    expect(callback).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(callback).toHaveBeenCalledWith({ id: 'user-1', email: 'a@example.com', displayName: 'Alex' });
+
+    emit('PASSWORD_RECOVERY', null);
+    expect(recovery).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(recovery).toHaveBeenCalledTimes(1);
+
+    emit('SIGNED_OUT', null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(callback).toHaveBeenLastCalledWith(null);
+
+    stop();
+    stopRecovery?.();
+    emit('SIGNED_IN', { user: { id: 'user-2', email: 'b@example.com' } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(callback).toHaveBeenCalledTimes(2);
+    expect(unsubscribes).toHaveLength(2);
+    expect(unsubscribes[0]).toHaveBeenCalledTimes(1);
+    expect(unsubscribes[1]).toHaveBeenCalledTimes(1);
+  });
+
   it('does not add duplicate or missing partner and couple listeners', () => {
     const listeners: { config: ChangeConfig; callback: () => void }[] = [];
     mocks.channel.mockReturnValueOnce(makeChannel(listeners));

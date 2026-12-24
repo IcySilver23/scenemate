@@ -24,7 +24,7 @@ const profile: UserProfile = {
   taste: {
     favoriteMovies: [], favoriteGenres: [], favoriteThemes: [], favoritePeople: [], favoriteDirectors: [], favoriteActors: [],
     emotions: [], pacing: 'any', lengthPref: 'any', decades: [], languages: [], animation: 'ok', anime: 'ok',
-    horrorTolerance: 0.5, experimental: 0.5, indieAffinity: 0.5, rated: {}, watched: [], dislikedMovies: [],
+    horrorTolerance: 0.5, experimental: 0.5, indieAffinity: 0.5, rated: {}, watched: [], inProgress: [], dislikedMovies: [],
     watchlist: [], swipeHistory: [],
   },
 };
