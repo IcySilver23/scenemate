@@ -123,7 +123,10 @@ describe('ratings and explicit list actions', () => {
 
     const listed = toggleWatchlistInTaste(base, 'm1');
     expect(listed.watchlist).toContain('m1');
-    expect(toggleWatchlistInTaste(listed, 'm1').watchlist).not.toContain('m1');
+    const withPriority = { ...listed, priorityWatchlist: ['m1', 'm2'] };
+    const removed = toggleWatchlistInTaste(withPriority, 'm1');
+    expect(removed.watchlist).not.toContain('m1');
+    expect(removed.priorityWatchlist).toEqual(['m2']);
 
     const disliked = toggleDislikeInTaste(faved, 'm1');
     expect(disliked.dislikedMovies).toContain('m1');

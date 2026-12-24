@@ -458,7 +458,7 @@ export function RevealPage() {
       const wasPriority = Boolean((sharedPriority && (couple?.priorityWatchlist ?? []).includes(selectedId)) || session.result?.closedByPriority);
       if (priorityAction) {
         // A solo priority belongs in the personal list too. Couple nights keep the shared priority flow.
-        if (soloNight && !profile?.taste.watchlist.includes(selectedId)) await toggleWatchlist(selectedId, false);
+        if (soloNight) await toggleWatchlist(selectedId, false, true);
         if (sharedPriority) await toggleWatchlist(selectedId, true, true);
         // Saving a priority is a decision for this room: close it so it does not stay open.
         const priorityResult = session.result

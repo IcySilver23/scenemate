@@ -71,6 +71,40 @@ function serviceKey(name: string): string {
 
 const FREE_SERVICE_KEYS = new Set(FREE_SERVICE_NAMES.map(serviceKey));
 
+// Linear TV channels and networks that are not streaming services.
+const TV_CHANNEL_NAMES = new Set([
+  'nbc', 'cbs', 'abc', 'fox', 'the cw', 'cw', 'mynetworktv', 'pbs', 'telemundo', 'univision', 'unimas',
+  'ion', 'ion television', 'bounce', 'grit', 'cozi tv', 'metv', 'heroes & icons', 'start tv', 'comet',
+  'charge!', 'tbd', 'justice network', 'true crime network', 'create', 'world channel', 'bbc', 'bbc one',
+  'bbc two', 'bbc three', 'bbc four', 'bbc america', 'itv', 'itv1', 'itv2', 'itvbe', 'channel 4',
+  'channel 5', 'five', 's4c', 'cbc', 'ctv', 'global', 'citytv', 'bravo', 'e!', 'usa', 'usa network',
+  'syfy', 'oxygen', 'cnbc', 'msnbc', 'fox news', 'fox business', 'cnn', 'hln', 'tbs', 'tnt', 'trutv',
+  'turner classic movies', 'tcm', 'mtv', 'vh1', 'bet', 'comedy central', 'paramount network', 'cmt',
+  'tv land', 'nickelodeon', 'nick jr.', 'disney channel', 'disney junior', 'disney xd', 'freeform',
+  'fx', 'fxx', 'fxm', 'national geographic', 'nat geo', 'amc', 'sundancetv', 'ifc', 'we tv', 'tlc',
+  'discovery', 'animal planet', 'science', 'science channel', 'investigation discovery', 'id', 'hgtv',
+  'food network', 'cooking channel', 'travel channel', 'destination america', 'diy network', 'a&e',
+  'ae', 'history', 'history channel', 'lifetime', 'lifetime movies', 'own', 'magnolia network',
+  'cartoon network', 'adult swim', 'boomerang', 'the movie channel', 'tnt sports',
+  'youtube tv', 'hulu + live tv', 'sling tv', 'fubotv', 'directv stream', 'philo',
+]);
+
+/**
+ * True for real streaming platforms. Excludes linear TV channels, broadcasters,
+ * live-TV bundles and add-on channel listings such as "X Amazon Channel".
+ */
+export function isStreamingServiceName(name: string): boolean {
+  if (isFreeServiceName(name)) return true;
+  const lower = name.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!lower) return false;
+  if (TV_CHANNEL_NAMES.has(lower)) return false;
+  if (/\b(amazon|apple tv|roku premium|spectrum|fios|xfinity|cox|optimum|directv|dish|sling)\b.*\bchannel\b/.test(lower)) return false;
+  if (/\bchannel\b/.test(lower)) return false;
+  if (/\b(network|television|broadcast|broadcasting)\b/.test(lower)) return false;
+  if (/\bon demand\b/.test(lower)) return false;
+  return true;
+}
+
 /** Canonical comparison key for provider names and filter selections. */
 export function canonicalServiceKey(name: string): string {
   const key = serviceKey(name);
@@ -121,6 +155,7 @@ export function buildServiceOptions(providerNames: string[]): string[] {
   for (const raw of providerNames) {
     const name = raw.trim();
     if (!name || isFreeServiceName(name)) continue;
+    if (!isStreamingServiceName(name)) continue;
     const key = canonicalServiceKey(name);
     if (seen.has(key)) continue;
     seen.add(key);

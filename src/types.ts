@@ -117,6 +117,8 @@ export interface TasteProfile {
   inProgress: string[];
   dislikedMovies: string[];
   watchlist: string[];
+  /** Personal watchlist titles saved as priority for the next solo night, in display order. */
+  priorityWatchlist?: string[];
   swipeHistory: SwipeRecord[];
   /** History-only data from the last Letterboxd import. */
   letterboxd?: {

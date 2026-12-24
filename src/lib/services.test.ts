@@ -6,6 +6,7 @@ import {
   buildServiceOptions,
   demoFreeProvider,
   isFreeProvider,
+  isStreamingServiceName,
   movieMatchesServices,
   providerMatchesService,
 } from './services';
@@ -26,6 +27,33 @@ describe('streaming service options', () => {
       expect(options).not.toContain(freeName);
     }
     expect(options.indexOf('Mubi')).toBeGreaterThan(options.indexOf(FREE_SERVICES_OPTION));
+  });
+
+  it('keeps only streaming services and removes TV channels and channel add-ons', () => {
+    const options = buildServiceOptions([
+      'Netflix', 'CBS', 'NBC', 'ABC', 'Fox', 'BBC', 'Bravo', 'Comedy Central', 'TLC',
+      'Paramount Plus Amazon Channel', 'Starz Apple TV Channel', 'Roku Premium Channel',
+      'Spectrum On Demand', 'Discovery Network', 'YouTube TV', 'Hulu + Live TV',
+      'Starz', 'AMC+', 'Discovery+', 'BET+', 'MUBI', 'Shudder',
+    ]);
+    expect(options).toContain('Netflix');
+    expect(options).toContain('Starz');
+    expect(options).toContain('AMC+');
+    expect(options).toContain('Discovery+');
+    expect(options).toContain('BET+');
+    expect(options).toContain('MUBI');
+    expect(options).toContain('Shudder');
+    for (const channel of [
+      'CBS', 'NBC', 'ABC', 'Fox', 'BBC', 'Bravo', 'Comedy Central', 'TLC',
+      'Paramount Plus Amazon Channel', 'Starz Apple TV Channel', 'Roku Premium Channel',
+      'Spectrum On Demand', 'Discovery Network', 'YouTube TV', 'Hulu + Live TV',
+    ]) {
+      expect(options).not.toContain(channel);
+    }
+    expect(isStreamingServiceName('The Roku Channel')).toBe(true);
+    expect(isStreamingServiceName('Channel 4')).toBe(true);
+    expect(isStreamingServiceName('HBO Max Amazon Channel')).toBe(false);
+    expect(isStreamingServiceName('NBC')).toBe(false);
   });
 
   it('does not list duplicate services that differ only by alias or case', () => {

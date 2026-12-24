@@ -20,16 +20,19 @@ export function applySwipeToTaste(taste: TasteProfile, swipe: SwipeRecord): Tast
     case 'watched':
       if (!next.watched.includes(swipe.movieId)) next.watched.push(swipe.movieId);
       next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
+      next.priorityWatchlist = (next.priorityWatchlist ?? []).filter((id) => id !== swipe.movieId);
       next.inProgress = next.inProgress.filter((id) => id !== swipe.movieId);
       break;
     case 'in_progress':
       if (!next.inProgress.includes(swipe.movieId)) next.inProgress.push(swipe.movieId);
       next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
+      next.priorityWatchlist = (next.priorityWatchlist ?? []).filter((id) => id !== swipe.movieId);
       next.watched = next.watched.filter((id) => id !== swipe.movieId);
       break;
     case 'never':
       if (!next.dislikedMovies.includes(swipe.movieId)) next.dislikedMovies.push(swipe.movieId);
       next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
+      next.priorityWatchlist = (next.priorityWatchlist ?? []).filter((id) => id !== swipe.movieId);
       break;
     case 'pass':
       if (swipe.reason === 'seen') {
@@ -89,6 +92,7 @@ export function rateMovieInTaste(taste: TasteProfile, movieId: string, rating: n
   if (rating <= 2 && !next.dislikedMovies.includes(movieId)) next.dislikedMovies = [...next.dislikedMovies, movieId];
   if (rating >= 3) next.dislikedMovies = next.dislikedMovies.filter((id) => id !== movieId);
   next.watchlist = next.watchlist.filter((id) => id !== movieId);
+  next.priorityWatchlist = (next.priorityWatchlist ?? []).filter((id) => id !== movieId);
   return next;
 }
 
@@ -111,6 +115,7 @@ export function saveReviewInTaste(taste: TasteProfile, movieId: string, text: st
     watched: taste.watched.includes(movieId) ? taste.watched : [...taste.watched, movieId],
     inProgress: (taste.inProgress ?? []).filter((id) => id !== movieId),
     watchlist: taste.watchlist.filter((id) => id !== movieId),
+    priorityWatchlist: (taste.priorityWatchlist ?? []).filter((id) => id !== movieId),
   };
 }
 
@@ -136,6 +141,7 @@ export function toggleWatchlistInTaste(taste: TasteProfile, movieId: string): Ta
   return {
     ...taste,
     watchlist: inList ? taste.watchlist.filter((id) => id !== movieId) : [...taste.watchlist, movieId],
+    priorityWatchlist: inList ? (taste.priorityWatchlist ?? []).filter((id) => id !== movieId) : (taste.priorityWatchlist ?? []),
   };
 }
 
@@ -146,6 +152,7 @@ export function toggleDislikeInTaste(taste: TasteProfile, movieId: string): Tast
     dislikedMovies: disliked ? taste.dislikedMovies.filter((id) => id !== movieId) : [...taste.dislikedMovies, movieId],
     favoriteMovies: disliked ? taste.favoriteMovies : taste.favoriteMovies.filter((id) => id !== movieId),
     watchlist: disliked ? taste.watchlist : taste.watchlist.filter((id) => id !== movieId),
+    priorityWatchlist: disliked ? taste.priorityWatchlist : (taste.priorityWatchlist ?? []).filter((id) => id !== movieId),
   };
 }
 
@@ -156,6 +163,7 @@ export function setInProgressInTaste(taste: TasteProfile, movieId: string, inPro
     ...taste,
     inProgress: current.includes(movieId) ? current : [...current, movieId],
     watchlist: taste.watchlist.filter((id) => id !== movieId),
+    priorityWatchlist: (taste.priorityWatchlist ?? []).filter((id) => id !== movieId),
     watched: taste.watched.filter((id) => id !== movieId),
   };
 }

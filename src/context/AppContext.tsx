@@ -1024,7 +1024,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!cur || !curUser) throw new Error('Sign in first.');
     const watched = cur.taste.watched.includes(movieId) ? cur.taste.watched : [...cur.taste.watched, movieId];
     const watchlist = cur.taste.watchlist.filter((id) => id !== movieId);
-    const nextTaste = { ...cur.taste, watched, watchlist, inProgress: (cur.taste.inProgress ?? []).filter((id) => id !== movieId) };
+    const nextTaste = {
+      ...cur.taste,
+      watched,
+      watchlist,
+      priorityWatchlist: (cur.taste.priorityWatchlist ?? []).filter((id) => id !== movieId),
+      inProgress: (cur.taste.inProgress ?? []).filter((id) => id !== movieId),
+    };
     mutationVersion.current += 1;
     setProfileBoth({ ...cur, taste: nextTaste });
     await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
@@ -1120,6 +1126,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await enqueue(() => backend.updateCouple(c.id, { sharedWatchlist, priorityWatchlist }));
       return;
     }
+    if (priority) {
+      const currentPriority = cur.taste.priorityWatchlist ?? [];
+      const watchlist = cur.taste.watchlist.includes(movieId) ? cur.taste.watchlist : [...cur.taste.watchlist, movieId];
+      const priorityWatchlist = [movieId, ...currentPriority.filter((id) => id !== movieId)];
+      const nextTaste = { ...cur.taste, watchlist, priorityWatchlist };
+      mutationVersion.current += 1;
+      setProfileBoth({ ...cur, taste: nextTaste });
+      await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+      return;
+    }
     const nextTaste = toggleWatchlistInTaste(cur.taste, movieId);
     mutationVersion.current += 1;
     setProfileBoth({ ...cur, taste: nextTaste });
@@ -1165,6 +1181,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       watched: list,
       inProgress: watched ? (cur.taste.inProgress ?? []).filter((id) => id !== movieId) : (cur.taste.inProgress ?? []),
       watchlist: watched ? cur.taste.watchlist.filter((id) => id !== movieId) : cur.taste.watchlist,
+      priorityWatchlist: watched ? (cur.taste.priorityWatchlist ?? []).filter((id) => id !== movieId) : (cur.taste.priorityWatchlist ?? []),
     };
     mutationVersion.current += 1;
     setProfileBoth({ ...cur, taste: nextTaste });

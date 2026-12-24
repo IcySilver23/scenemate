@@ -414,7 +414,14 @@ test.describe('SceneMate browser flows', () => {
     expect(pickedTitle).toBeTruthy();
     await page.getByRole('button', { name: 'Save as priority for later' }).click();
     await expect(page).toHaveURL(/\/watchlist$/);
-    await expect(page.locator('main a[href^="/movie/"]').filter({ hasText: pickedTitle! }).first()).toBeVisible();
+    const firstMine = page.locator('main a[href^="/movie/"]').first();
+    await expect(firstMine).toHaveAttribute('data-priority', 'true');
+    await expect(firstMine).toContainText(pickedTitle!);
+    await expect(firstMine.getByText('Priority', { exact: true })).toBeVisible();
+    await page.getByLabel('Sort', { exact: true }).selectOption('runtime');
+    await expect(page.locator('main a[href^="/movie/"]').first()).toContainText(pickedTitle!);
+    await page.reload();
+    await expect(page.locator('main a[href^="/movie/"]').first()).toHaveAttribute('data-priority', 'true');
 
     await page.goto('/watchlist?tab=shared');
     const firstShared = page.locator('main a[href^="/movie/"]').first();

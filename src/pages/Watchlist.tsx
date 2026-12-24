@@ -28,9 +28,11 @@ export function WatchlistPage() {
   const myServices = useMyServices(user?.id, region, movieSource);
   const regionLabel = REGIONS.find((r) => r.code === region)?.label || region;
 
-  const mineIds = useMemo(() => [...(profile?.taste.watchlist || [])].reverse(), [profile?.taste.watchlist]);
+  const minePriorityIds = profile?.taste.priorityWatchlist ?? [];
+  const mineIds = useMemo(() => priorityFirst([...(profile?.taste.watchlist || [])].reverse(), minePriorityIds), [profile?.taste.watchlist, minePriorityIds]);
   const sharedIds = useMemo(() => priorityFirst([...(couple?.sharedWatchlist || [])].reverse(), couple?.priorityWatchlist), [couple?.sharedWatchlist, couple?.priorityWatchlist]);
-  const prioritySet = useMemo(() => new Set(tab === 'shared' ? (couple?.priorityWatchlist ?? []) : []), [tab, couple?.priorityWatchlist]);
+  const activePriorityIds = tab === 'shared' ? couple?.priorityWatchlist : minePriorityIds;
+  const prioritySet = useMemo(() => new Set(activePriorityIds ?? []), [activePriorityIds]);
   const allIds = useMemo(() => [...new Set([...mineIds, ...sharedIds])], [mineIds, sharedIds]);
   const { engineCatalog, busy: resolving, failed, retry } = useResolveMovies(allIds);
 
@@ -85,10 +87,10 @@ export function WatchlistPage() {
       list.sort((a, b) => key(b) - key(a));
     }
     if (prioritySet.size > 0) {
-      list = sortPriorityFirst(list, couple?.priorityWatchlist, (id) => id);
+      list = sortPriorityFirst(list, activePriorityIds, (id) => id);
     }
     return list;
-  }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort, prioritySet, couple?.priorityWatchlist]);
+  }, [ids, engineCatalog, region, kindFilter, kindFilterActive, genreFilter, genreFilterActive, myServices.selected, serviceFilterActive, sort, prioritySet, activePriorityIds]);
 
   async function remove(movieId: string, shared: boolean) {
     if (busyId) return;
