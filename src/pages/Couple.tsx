@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight, Check, Copy, Heart, HeartHandshake, Link2, Play, Share2, Sparkles, UserPlus, Users,
+  ArrowRight, Check, Copy, Heart, HeartHandshake, Link2, Play, Share2, Sparkles, UserPlus, UserRound, Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
@@ -231,6 +231,7 @@ export function CouplePage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2.5">
+            <Link to="/couple/partner" className="btn btn-secondary"><UserRound size={16} /> View partner profile</Link>
             <Link to="/watchlist?tab=shared" className="btn btn-secondary"><Heart size={16} /> Shared watchlist</Link>
             <Link to="/night/new" className="btn btn-primary"><Play size={16} /> Start a night</Link>
           </div>

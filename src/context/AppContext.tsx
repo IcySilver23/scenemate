@@ -111,6 +111,7 @@ interface AppContextValue {
   rateMovie(movieId: string, rating: number): Promise<void>;
   toggleWatchlist(movieId: string, shared?: boolean): Promise<void>;
   toggleFavorite(movieId: string): Promise<void>;
+  toggleFavoritePerson(name: string, role: 'director' | 'actor'): Promise<void>;
   toggleDislike(movieId: string): Promise<void>;
   setWatched(movieId: string, watched?: boolean): Promise<void>;
   setInProgress(movieId: string, inProgress?: boolean): Promise<void>;
@@ -1097,6 +1098,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
   }, [backend, enqueue, setProfileBoth]);
 
+  const toggleFavoritePerson = useCallback(async (name: string, role: 'director' | 'actor') => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const key = role === 'director' ? 'favoriteDirectors' : 'favoriteActors';
+    const current = cur.taste[key];
+    const next = current.includes(name) ? current.filter((person) => person !== name) : [...current, name];
+    const nextTaste = { ...cur.taste, [key]: next };
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
   const toggleDislike = useCallback(async (movieId: string) => {
     const cur = profileRef.current;
     if (!cur) throw new Error('Sign in first.');
@@ -1188,6 +1201,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     rateMovie,
     toggleWatchlist,
     toggleFavorite,
+    toggleFavoritePerson,
     toggleDislike,
     setWatched,
     setInProgress,
@@ -1196,7 +1210,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile, setEvaluationConsent,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
-    rateMovie, toggleWatchlist, toggleFavorite, toggleDislike, setWatched, setInProgress,
+    rateMovie, toggleWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

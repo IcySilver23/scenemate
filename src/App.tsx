@@ -18,6 +18,7 @@ const MovieDetailsPage = lazy(() => import('./pages/MovieDetails').then((m) => (
 const WatchlistPage = lazy(() => import('./pages/Watchlist').then((m) => ({ default: m.WatchlistPage })));
 const HistoryPage = lazy(() => import('./pages/History').then((m) => ({ default: m.HistoryPage })));
 const CouplePage = lazy(() => import('./pages/Couple').then((m) => ({ default: m.CouplePage })));
+const PartnerProfilePage = lazy(() => import('./pages/PartnerProfile').then((m) => ({ default: m.PartnerProfilePage })));
 const ProfilePage = lazy(() => import('./pages/Profile').then((m) => ({ default: m.ProfilePage })));
 const NightSetupPage = lazy(() => import('./pages/NightSetup').then((m) => ({ default: m.NightSetupPage })));
 const NightLobbyPage = lazy(() => import('./pages/NightLobby').then((m) => ({ default: m.NightLobbyPage })));
@@ -106,6 +107,7 @@ export default function App() {
           <Route path="watchlist" element={<WatchlistPage />} />
           <Route path="history" element={<HistoryPage />} />
           <Route path="couple" element={<CouplePage />} />
+          <Route path="couple/partner" element={<PartnerProfilePage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="night/:id/lobby" element={<NightLobbyPage />} />
         </Route>

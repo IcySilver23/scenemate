@@ -29,6 +29,8 @@ interface FormState {
   region: string;
   favoriteGenres: string[];
   favoriteThemes: string[];
+  favoriteDirectors: string[];
+  favoriteActors: string[];
   emotions: string[];
   languages: string[];
   decades: number[];
@@ -116,12 +118,26 @@ export function ProfilePage() {
     .filter((x) => x.movie)
     .slice(0, 5);
 
+  const peopleSuggestions = useMemo(() => {
+    const movies = Object.values(engineCatalog);
+    const directors: Record<string, number> = {};
+    const actors: Record<string, number> = {};
+    for (const m of movies) {
+      for (const d of m.directors?.length ? m.directors : m.director ? [m.director] : []) directors[d] = (directors[d] || 0) + 1 + m.popularity / 100;
+      for (const a of (m.cast || []).slice(0, 4)) actors[a] = (actors[a] || 0) + 1 + m.popularity / 150;
+    }
+    const top = (record: Record<string, number>, n: number) => Object.entries(record).sort((a, b) => b[1] - a[1]).slice(0, n).map(([name]) => name);
+    return { directors: top(directors, 12), actors: top(actors, 14) };
+  }, [engineCatalog]);
+
   function openEdit() {
     setForm({
       displayName: profile?.displayName || '',
       region: region || 'US',
       favoriteGenres: [...taste.favoriteGenres],
       favoriteThemes: [...taste.favoriteThemes],
+      favoriteDirectors: [...taste.favoriteDirectors],
+      favoriteActors: [...taste.favoriteActors],
       emotions: [...taste.emotions],
       languages: [...taste.languages],
       decades: [...taste.decades],
@@ -174,6 +190,8 @@ export function ProfilePage() {
           ...profile.taste,
           favoriteGenres: form.favoriteGenres,
           favoriteThemes: form.favoriteThemes,
+          favoriteDirectors: form.favoriteDirectors,
+          favoriteActors: form.favoriteActors,
           emotions: form.emotions,
           languages: form.languages,
           decades: form.decades,
@@ -405,7 +423,7 @@ export function ProfilePage() {
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <span className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10.5px] text-cream/75">Region: {REGIONS.find((r) => r.code === region)?.label || region}</span>
                 {partner && couple ? (
-                  <span className="badge badge-mint !px-2.5 !py-1 !text-[10.5px]"><Heart size={10} fill="currentColor" /> {partner.displayName}</span>
+                  <Link to="/couple/partner" className="badge badge-mint !px-2.5 !py-1 !text-[10.5px] transition-opacity hover:opacity-85"><Heart size={10} fill="currentColor" /> {partner.displayName}</Link>
                 ) : (
                   <Link to="/couple" className="badge !bg-white/[0.06] !px-2.5 !py-1 !text-[10.5px] text-cream/70 transition-colors hover:text-cream"><Users size={10} /> Connect a partner</Link>
                 )}
@@ -732,6 +750,36 @@ export function ProfilePage() {
                   return (
                     <button key={t.id} type="button" title={t.description} onClick={() => setForm({ ...form, favoriteThemes: toggle(form.favoriteThemes, t.id) })} className={`chip chip-sm ${on ? 'chip-active' : ''}`} aria-pressed={on}>
                       {on && <Check size={11} />} {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="field-label mb-2">Favorite directors</p>
+              <p className="mb-2 text-[11px] text-faint">Optional. Tap people to follow their work. You can also favorite directors and actors from any title page.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {[...peopleSuggestions.directors, ...form.favoriteDirectors.filter((d) => !peopleSuggestions.directors.includes(d))].map((name) => {
+                  const on = form.favoriteDirectors.includes(name);
+                  return (
+                    <button key={name} type="button" onClick={() => setForm({ ...form, favoriteDirectors: toggle(form.favoriteDirectors, name) })} className={`chip chip-sm ${on ? 'chip-active' : ''}`} aria-pressed={on}>
+                      {on && <Check size={11} />} {name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="field-label mb-2">Favorite actors</p>
+              <p className="mb-2 text-[11px] text-faint">Optional. Follow actors you enjoy. Favorites boost titles with people you follow and count toward couple compatibility.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {[...peopleSuggestions.actors, ...form.favoriteActors.filter((a) => !peopleSuggestions.actors.includes(a))].map((name) => {
+                  const on = form.favoriteActors.includes(name);
+                  return (
+                    <button key={name} type="button" onClick={() => setForm({ ...form, favoriteActors: toggle(form.favoriteActors, name) })} className={`chip chip-sm ${on ? 'chip-active' : ''}`} aria-pressed={on}>
+                      {on && <Check size={11} />} {name}
                     </button>
                   );
                 })}

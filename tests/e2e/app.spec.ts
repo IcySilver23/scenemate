@@ -164,6 +164,11 @@ test.describe('SceneMate browser flows', () => {
     await expect(page2.getByRole('heading', { level: 1, name: /Noah & Maya/ })).toBeVisible();
     await expect(page2.getByText(/Connected/).first()).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: /Maya & Noah/ })).toBeVisible();
+
+    await page.getByRole('link', { name: 'View partner profile' }).click();
+    await expect(page).toHaveURL(/\/couple\/partner$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Noah Test' })).toBeVisible();
+    await expect(page.getByText('Partner profile')).toBeVisible();
   });
 
   test('room invite link sends a signed-out partner back into the room after sign-in', async ({ page, context }) => {
@@ -644,6 +649,10 @@ test.describe('SceneMate browser flows', () => {
 
     await page.goto('/movie/tmdb-27205');
     await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
+    await page.getByRole('button', { name: 'Favorite director Christopher Nolan' }).click();
+    await expect(page.getByRole('button', { name: 'Remove director Christopher Nolan' })).toBeVisible();
+    await page.getByRole('button', { name: 'Favorite actor Leonardo DiCaprio' }).click();
+    await expect(page.getByRole('button', { name: 'Remove actor Leonardo DiCaprio' })).toBeVisible();
     await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
     await expect(page.getByRole('button', { name: /In your watchlist/ })).toBeVisible();
     await expect(page.getByText('Added to your watchlist.')).toBeVisible();
@@ -662,6 +671,8 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByText('Titles rated', { exact: true }).locator('..')).toContainText('1');
     await expect(page.getByText('4.0 ★', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
+    await expect(page.getByText('Christopher Nolan', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Leonardo DiCaprio', { exact: true }).first()).toBeVisible();
   });
 
   test('scrolls Picked for you and Favorite titles rows', async ({ page }) => {
