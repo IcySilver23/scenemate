@@ -63,6 +63,8 @@ const FREE_SERVICE_NAMES = [
   'DistroTV', 'BBC iPlayer', 'ITVX', 'Channel 4', 'My5', 'SBS On Demand', 'ABC iview', '9Now',
   '10 Play', '7plus', 'CBC Gem', 'ARTE', 'ART', 'ZDF', 'ARD', 'TF1+', 'M6+', 'MX Player',
   'Amazon MX Player', 'JioCinema', 'MiniTV', 'TVer', 'ABEMA',
+  'S4C Clic', 'STV Player', 'UKTV Play', 'tvo', 'TV5 Unis', 'TV5 Monde+', 'ARD Mediathek',
+  'ServusTV On', 'TV Brasil Play', 'Funk', 'Tele Quebec',
 ];
 
 function serviceKey(name: string): string {
@@ -87,6 +89,11 @@ const TV_CHANNEL_NAMES = new Set([
   'ae', 'history', 'history channel', 'lifetime', 'lifetime movies', 'own', 'magnolia network',
   'cartoon network', 'adult swim', 'boomerang', 'the movie channel', 'tnt sports',
   'youtube tv', 'hulu + live tv', 'sling tv', 'fubotv', 'directv stream', 'philo',
+  'bravo tv', 'disneynow', 'fxnow', 'kqed', 'ovation tv', 'thirteen', 'tru tv', 'vice tv', 'weta+',
+  '5', 'sky go', 'global tv', '10', 'fetch tv', '3sat', 'kika', 'magenta tv', 'magentatv', 'magenta tv+',
+  'tele 5', 'wedo tv', 'molotov tv', 'tata play', 'claro tv+', 'espn', 'espn2', 'espnu',
+  'espn news', 'fox sports', 'fox sports 1', 'fox sports 2', 'fs1', 'fs2', 'sky sports', 'sky sport',
+  'bein sports', 'eurosport', 'sportdigital',
 ]);
 
 /**
@@ -102,6 +109,8 @@ export function isStreamingServiceName(name: string): boolean {
   if (/\bchannel\b/.test(lower)) return false;
   if (/\b(network|television|broadcast|broadcasting)\b/.test(lower)) return false;
   if (/\bon demand\b/.test(lower)) return false;
+  if (/^(sling tv|justwatch tv)\b/.test(lower)) return false;
+  if (/^(espn|fox sports|sky sports?|bein sports|eurosport)(?!\s*plus|\+)/.test(lower)) return false;
   return true;
 }
 

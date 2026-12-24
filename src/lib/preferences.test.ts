@@ -47,7 +47,10 @@ describe('preference updates from swipes', () => {
 
     const saveSwipe: SwipeRecord = { movieId: 'm2', userId: 'u1', decision: 'save', at: at + 1, sessionId: 's1' };
     const afterSave = applySwipeToTaste(base, saveSwipe);
-    expect(revertSwipeFromTaste(afterSave, saveSwipe).watchlist).not.toContain('m2');
+    const withPriority = { ...afterSave, priorityWatchlist: ['m2', 'm9'] };
+    const undoneSave = revertSwipeFromTaste(withPriority, saveSwipe);
+    expect(undoneSave.watchlist).not.toContain('m2');
+    expect(undoneSave.priorityWatchlist).toEqual(['m9']);
 
     const watchedSwipe: SwipeRecord = { movieId: 'm3', userId: 'u1', decision: 'watched', at: at + 2, sessionId: 's1' };
     const afterWatched = applySwipeToTaste(base, watchedSwipe);

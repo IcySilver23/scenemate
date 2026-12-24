@@ -54,6 +54,21 @@ describe('streaming service options', () => {
     expect(isStreamingServiceName('Channel 4')).toBe(true);
     expect(isStreamingServiceName('HBO Max Amazon Channel')).toBe(false);
     expect(isStreamingServiceName('NBC')).toBe(false);
+
+    // More channels and live-TV services seen in the live TMDB region lists.
+    for (const channel of [
+      'ESPN', 'ESPN2', 'Fox Sports', 'Fox Sports 1', 'Sky Sports', 'Bravo TV', 'DisneyNOW',
+      'FXNow', 'Global TV', 'KQED', 'Thirteen', 'tru TV', 'Vice TV', 'WETA+', 'Ovation TV',
+      'Sling TV Orange', 'Sky Go', '5', '10', '3sat', 'KiKA', 'MagentaTV', 'TELE 5',
+      'Molotov TV', 'Tata Play', 'Claro tv+', 'Fetch TV', 'Wedo TV', 'JustWatch TV Free',
+    ]) {
+      expect(isStreamingServiceName(channel)).toBe(false);
+    }
+    expect(isStreamingServiceName('ESPN Plus')).toBe(true);
+    expect(isStreamingServiceName('FOX One')).toBe(true);
+    expect(isStreamingServiceName('DAZN')).toBe(true);
+    expect(isStreamingServiceName('ARD Mediathek')).toBe(true);
+    expect(isStreamingServiceName('S4C Clic')).toBe(true);
   });
 
   it('does not list duplicate services that differ only by alias or case', () => {

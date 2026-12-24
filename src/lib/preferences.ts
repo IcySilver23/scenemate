@@ -67,6 +67,7 @@ export function revertSwipeFromTaste(taste: TasteProfile, swipe: SwipeRecord): T
     watched: [...taste.watched],
     inProgress: [...(taste.inProgress ?? [])],
     dislikedMovies: [...taste.dislikedMovies],
+    priorityWatchlist: [...(taste.priorityWatchlist ?? [])],
   };
   const stillHas = (decision: SwipeRecord['decision']) => history.some((h) => h.movieId === swipe.movieId && h.decision === decision);
   if (swipe.decision === 'in_progress' && !stillHas('in_progress')) next.inProgress = next.inProgress.filter((id) => id !== swipe.movieId);
@@ -75,7 +76,10 @@ export function revertSwipeFromTaste(taste: TasteProfile, swipe: SwipeRecord): T
   if (swipe.decision === 'pass' && swipe.reason === 'seen' && !history.some((h) => h.movieId === swipe.movieId && h.decision === 'pass' && h.reason === 'seen')) {
     next.watched = next.watched.filter((id) => id !== swipe.movieId);
   }
-  if (swipe.decision === 'save' && !stillHas('save')) next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
+  if (swipe.decision === 'save' && !stillHas('save')) {
+    next.watchlist = next.watchlist.filter((id) => id !== swipe.movieId);
+    next.priorityWatchlist = (next.priorityWatchlist ?? []).filter((id) => id !== swipe.movieId);
+  }
   return next;
 }
 
