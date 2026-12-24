@@ -174,6 +174,8 @@ export interface SharedWatchlistRequest {
   /** User who asked to add this title to the shared watchlist. */
   by: string;
   at: string;
+  /** True when the requester wants this title as a priority for the next night. */
+  priority?: boolean;
 }
 
 export interface SharedWatchlistResponse {

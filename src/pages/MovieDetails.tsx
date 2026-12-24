@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, Ban, Bookmark, Check, Clock, ExternalLink, Eye, Film, Heart, MessageSquare, Pencil, Play, Share2, Sparkles, Star, Trash2, Users,
+  ArrowLeft, Ban, Bookmark, Check, Clock, ExternalLink, Eye, Film, Heart, MessageSquare, Pencil, Play, Share2, Sparkles, Star, Trash2, Users, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Backdrop, MoviePoster } from '../components/MoviePoster';
@@ -24,7 +24,7 @@ export function MovieDetailsPage() {
   const navigate = useNavigate();
   const {
     profile, partner, couple, engineCatalog, movieSource, region, rememberMovie,
-    toggleWatchlist, toggleUpcomingWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress, rateMovie, saveReview, deleteReview, notify,
+    toggleWatchlist, toggleUpcomingWatchlist, requestSharedMovie, respondToSharedRequest, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress, rateMovie, saveReview, deleteReview, notify,
   } = useApp();
   const [movie, setMovie] = useState<Movie | null>(() => (id ? engineCatalog[id] || null : null));
   const [loading, setLoading] = useState(!movie);
@@ -132,6 +132,9 @@ export function MovieDetailsPage() {
   const inUpcoming = Boolean((profile?.taste.upcomingWatchlist ?? []).includes(movie.id));
   const upcomingTitle = isUpcomingTitle(movie);
   const inShared = Boolean(couple?.sharedWatchlist.includes(movie.id));
+  const shareRequest = couple?.sharedRequests?.[movie.id];
+  const incomingShareRequest = shareRequest && shareRequest.by !== profile?.id && !inShared ? shareRequest : null;
+  const outgoingShareRequest = shareRequest && shareRequest.by === profile?.id ? shareRequest : null;
   const isFavorite = Boolean(profile?.taste.favoriteMovies.includes(movie.id));
   const isFavoritePerson = (name: string, role: 'director' | 'actor') => Boolean(
     (role === 'director' ? profile?.taste.favoriteDirectors : profile?.taste.favoriteActors)?.includes(name),
@@ -276,6 +279,37 @@ export function MovieDetailsPage() {
           <div className="min-w-0 space-y-5">
             {/* Actions + rating */}
             <section className="panel p-5 sm:p-6">
+              {incomingShareRequest && partner && (
+                <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-plum/30 bg-plum/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[13px] font-bold text-cream">{partner.displayName.split(' ')[0]} wants to add this to your shared watchlist.</p>
+                    <p className="mt-0.5 text-[12px] text-muted">Accept to save it for both of you, or deny it.</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void runAction('accept-request', async () => { await respondToSharedRequest(movie.id, true); notify('Added to your shared watchlist.', 'success'); })}
+                      disabled={busy !== null}
+                      className="btn btn-primary btn-sm"
+                    >
+                      {busy === 'accept-request' ? <Spinner className="h-3.5 w-3.5" /> : <Check size={13} />} Accept
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void runAction('deny-request', async () => { await respondToSharedRequest(movie.id, false); notify('Share request denied.', 'info'); })}
+                      disabled={busy !== null}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      {busy === 'deny-request' ? <Spinner className="h-3.5 w-3.5" /> : <X size={13} />} Deny
+                    </button>
+                  </div>
+                </div>
+              )}
+              {outgoingShareRequest && partner && !inShared && (
+                <div className="mb-5 rounded-2xl border border-plum/20 bg-plum/[0.06] px-4 py-3 text-[12.5px] font-semibold text-plum">
+                  Waiting for {partner.displayName.split(' ')[0]} to accept or deny your share request.
+                </div>
+              )}
               <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                 <div>
                   <p className="eyebrow mb-2">Make it yours</p>
@@ -304,11 +338,19 @@ export function MovieDetailsPage() {
                     {couple && partner && (
                       <button
                         type="button"
-                        onClick={() => void runAction('shared', async () => { await toggleWatchlist(movie.id, true); notify(inShared ? 'Removed from your shared watchlist.' : 'Saved for both of you.', 'success'); })}
+                        onClick={() => void runAction('shared', async () => {
+                          if (inShared) {
+                            await toggleWatchlist(movie.id, true);
+                            notify('Removed from your shared watchlist.', 'success');
+                            return;
+                          }
+                          await requestSharedMovie(movie.id);
+                          notify(`Share request sent to ${partner?.displayName.split(' ')[0] || 'your partner'}.`, 'success');
+                        })}
                         disabled={busy !== null}
                         className={`btn btn-sm ${inShared ? 'border-plum/45 bg-plum/15 text-plum' : 'btn-secondary'}`}
                       >
-                        {busy === 'shared' ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={14} fill={inShared ? 'currentColor' : 'none'} />} {inShared ? 'Saved for both' : 'Shared watchlist'}
+                        {busy === 'shared' ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={14} fill={inShared ? 'currentColor' : 'none'} />} {inShared ? 'Saved for both' : shareRequest && shareRequest.by === profile?.id ? 'Request sent' : 'Shared watchlist'}
                       </button>
                     )}
                     {isShow && (

@@ -114,9 +114,10 @@ Deno.serve(async (req: Request) => {
     if (!members.includes(user.id) || members.length < 2) return json({ error: 'Not allowed.' }, 403);
     recipients = members.filter((id) => id !== user.id);
     title = 'Shared title request';
-    message = `${actorName} wants to add an upcoming title to your shared watchlist. Open your watchlist to accept or deny.`;
-    url = '/watchlist?tab=shared';
-    tag = `watchlist-request-${String(body.movieId || coupleId)}`;
+    message = `${actorName} wants to add an upcoming title to your shared watchlist. Open it to see what it is about, then accept or deny it.`;
+    const movieId = String(body.movieId || '');
+    url = movieId ? `/movie/${encodeURIComponent(movieId)}` : '/watchlist?tab=shared';
+    tag = `watchlist-request-${movieId || coupleId}`;
   } else if (event === 'watchlist_response') {
     const coupleId = String(body.coupleId || '');
     if (!coupleId) return json({ error: 'Missing couple.' }, 400);

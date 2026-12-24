@@ -113,8 +113,8 @@ interface AppContextValue {
   deleteReview(movieId: string): Promise<void>;
   toggleWatchlist(movieId: string, shared?: boolean, priority?: boolean): Promise<void>;
   toggleUpcomingWatchlist(movieId: string): Promise<void>;
-  /** Ask the partner to accept an upcoming title into the shared watchlist. */
-  requestSharedMovie(movieId: string): Promise<void>;
+  /** Ask the partner to accept a title into the shared watchlist. */
+  requestSharedMovie(movieId: string, priority?: boolean): Promise<void>;
   /** Accept or deny a partner's request to share a title. */
   respondToSharedRequest(movieId: string, accept: boolean): Promise<void>;
   /** Clear a partner's accept or deny answer after the requester has seen it. */
@@ -1115,68 +1115,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
   }, [backend, enqueue, setProfileBoth]);
 
-  const toggleWatchlist = useCallback(async (movieId: string, shared = false, priority = false) => {
-    const cur = profileRef.current;
-    if (!cur) throw new Error('Sign in first.');
-    if (shared) {
-      const c = coupleRef.current;
-      if (!c) throw new Error('Connect a partner to use a shared watchlist.');
-      const currentPriority = c.priorityWatchlist ?? [];
-      const inShared = c.sharedWatchlist.includes(movieId);
-      // Priority saves are explicit: clicking priority again keeps the title in the shared
-      // list and moves it to the top. Removing it happens through the normal shared toggle.
-      const shouldRemove = inShared && !priority;
-      const sharedWatchlist = shouldRemove
-        ? c.sharedWatchlist.filter((id) => id !== movieId)
-        : inShared ? c.sharedWatchlist : [...c.sharedWatchlist, movieId];
-      const priorityWatchlist = shouldRemove
-        ? currentPriority.filter((id) => id !== movieId)
-        : priority
-          ? [movieId, ...currentPriority.filter((id) => id !== movieId)]
-          : currentPriority;
-      const existingAddedBy = c.sharedAddedBy ?? {};
-      const sharedAddedBy = shouldRemove
-        ? Object.fromEntries(Object.entries(existingAddedBy).filter(([id]) => id !== movieId))
-        : (existingAddedBy[movieId] ? existingAddedBy : { ...existingAddedBy, [movieId]: cur.id });
-      const updated = { ...c, sharedWatchlist, priorityWatchlist, sharedAddedBy };
-      setCoupleBoth(updated);
-      await enqueue(() => backend.updateCouple(c.id, { sharedWatchlist, priorityWatchlist, sharedAddedBy }));
-      return;
-    }
-    if (priority) {
-      const currentPriority = cur.taste.priorityWatchlist ?? [];
-      const watchlist = cur.taste.watchlist.includes(movieId) ? cur.taste.watchlist : [...cur.taste.watchlist, movieId];
-      const priorityWatchlist = [movieId, ...currentPriority.filter((id) => id !== movieId)];
-      const nextTaste = { ...cur.taste, watchlist, priorityWatchlist };
-      mutationVersion.current += 1;
-      setProfileBoth({ ...cur, taste: nextTaste });
-      await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
-      return;
-    }
-    const nextTaste = toggleWatchlistInTaste(cur.taste, movieId);
-    mutationVersion.current += 1;
-    setProfileBoth({ ...cur, taste: nextTaste });
-    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
-  }, [backend, enqueue, setCoupleBoth, setProfileBoth]);
-
-  const toggleUpcomingWatchlist = useCallback(async (movieId: string) => {
-    const cur = profileRef.current;
-    if (!cur) throw new Error('Sign in first.');
-    const nextTaste = toggleUpcomingWatchlistInTaste(cur.taste, movieId);
-    mutationVersion.current += 1;
-    setProfileBoth({ ...cur, taste: nextTaste });
-    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
-  }, [backend, enqueue, setProfileBoth]);
-
-  const requestSharedMovie = useCallback(async (movieId: string) => {
+  const requestSharedMovie = useCallback(async (movieId: string, priority = false) => {
     const cur = profileRef.current;
     if (!cur) throw new Error('Sign in first.');
     const c = coupleRef.current;
     if (!c) throw new Error('Connect a partner to use a shared watchlist.');
     if (c.memberIds.length < 2) throw new Error('Your partner must connect first.');
-    if (c.sharedWatchlist.includes(movieId)) return;
-    if (c.sharedRequests?.[movieId]) return;
-    const sharedRequests = { ...(c.sharedRequests ?? {}), [movieId]: { by: cur.id, at: new Date().toISOString() } };
+    if (c.sharedWatchlist.includes(movieId)) {
+      // Already shared: a priority save moves it to the top without a new request.
+      if (!priority) return;
+      const currentPriority = c.priorityWatchlist ?? [];
+      if (currentPriority[0] === movieId) return;
+      const priorityWatchlist = [movieId, ...currentPriority.filter((id) => id !== movieId)];
+      const updated = { ...c, priorityWatchlist };
+      setCoupleBoth(updated);
+      try {
+        await enqueue(() => backend.updateCouple(c.id, {
+          sharedWatchlist: c.sharedWatchlist,
+          priorityWatchlist,
+          sharedAddedBy: c.sharedAddedBy ?? {},
+          sharedRequests: c.sharedRequests ?? {},
+          sharedResponses: c.sharedResponses ?? {},
+        }));
+      } catch (error) {
+        setCoupleBoth(c);
+        throw error;
+      }
+      return;
+    }
+    const existing = c.sharedRequests?.[movieId];
+    if (existing) {
+      if (!priority || existing.priority) return;
+      const sharedRequests = { ...(c.sharedRequests ?? {}), [movieId]: { ...existing, priority: true } };
+      const updated = { ...c, sharedRequests };
+      setCoupleBoth(updated);
+      try {
+        await enqueue(() => backend.updateCouple(c.id, {
+          sharedWatchlist: c.sharedWatchlist,
+          priorityWatchlist: c.priorityWatchlist ?? [],
+          sharedAddedBy: c.sharedAddedBy ?? {},
+          sharedRequests,
+          sharedResponses: c.sharedResponses ?? {},
+        }));
+      } catch (error) {
+        setCoupleBoth(c);
+        throw error;
+      }
+      return;
+    }
+    const sharedRequests = {
+      ...(c.sharedRequests ?? {}),
+      [movieId]: { by: cur.id, at: new Date().toISOString(), ...(priority ? { priority: true } : {}) },
+    };
     const sharedResponses = Object.fromEntries(Object.entries(c.sharedResponses ?? {}).filter(([id]) => id !== movieId));
     const updated = { ...c, sharedRequests, sharedResponses };
     setCoupleBoth(updated);
@@ -1195,6 +1185,64 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sendPush({ event: 'watchlist_request', coupleId: c.id, movieId });
   }, [backend, enqueue, sendPush, setCoupleBoth]);
 
+  const toggleWatchlist = useCallback(async (movieId: string, shared = false, priority = false) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    if (shared) {
+      const c = coupleRef.current;
+      if (!c) throw new Error('Connect a partner to use a shared watchlist.');
+      // Every new title for the shared list waits for the partner to accept it.
+      if (!c.sharedWatchlist.includes(movieId)) {
+        await requestSharedMovie(movieId, priority);
+        return;
+      }
+      const currentPriority = c.priorityWatchlist ?? [];
+      // Priority saves are explicit: clicking priority again keeps the title in the shared
+      // list and moves it to the top. Removing it happens through the normal shared toggle.
+      const sharedWatchlist = priority ? c.sharedWatchlist : c.sharedWatchlist.filter((id) => id !== movieId);
+      const priorityWatchlist = priority
+        ? [movieId, ...currentPriority.filter((id) => id !== movieId)]
+        : currentPriority.filter((id) => id !== movieId);
+      const existingAddedBy = c.sharedAddedBy ?? {};
+      const sharedAddedBy = priority
+        ? existingAddedBy
+        : Object.fromEntries(Object.entries(existingAddedBy).filter(([id]) => id !== movieId));
+      const updated = { ...c, sharedWatchlist, priorityWatchlist, sharedAddedBy };
+      setCoupleBoth(updated);
+      await enqueue(() => backend.updateCouple(c.id, {
+        sharedWatchlist,
+        priorityWatchlist,
+        sharedAddedBy,
+        sharedRequests: c.sharedRequests ?? {},
+        sharedResponses: c.sharedResponses ?? {},
+      }));
+      return;
+    }
+    if (priority) {
+      const currentPriority = cur.taste.priorityWatchlist ?? [];
+      const watchlist = cur.taste.watchlist.includes(movieId) ? cur.taste.watchlist : [...cur.taste.watchlist, movieId];
+      const priorityWatchlist = [movieId, ...currentPriority.filter((id) => id !== movieId)];
+      const nextTaste = { ...cur.taste, watchlist, priorityWatchlist };
+      mutationVersion.current += 1;
+      setProfileBoth({ ...cur, taste: nextTaste });
+      await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+      return;
+    }
+    const nextTaste = toggleWatchlistInTaste(cur.taste, movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, requestSharedMovie, setCoupleBoth, setProfileBoth]);
+
+  const toggleUpcomingWatchlist = useCallback(async (movieId: string) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const nextTaste = toggleUpcomingWatchlistInTaste(cur.taste, movieId);
+    mutationVersion.current += 1;
+    setProfileBoth({ ...cur, taste: nextTaste });
+    await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
+  }, [backend, enqueue, setProfileBoth]);
+
   const respondToSharedRequest = useCallback(async (movieId: string, accept: boolean) => {
     const cur = profileRef.current;
     const curUser = userRef.current;
@@ -1208,16 +1256,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const sharedAddedBy = accept
       ? { ...(c.sharedAddedBy ?? {}), [movieId]: request.by || cur.id }
       : c.sharedAddedBy ?? {};
+    const priorityWatchlist = accept && request.priority
+      ? [movieId, ...(c.priorityWatchlist ?? []).filter((id) => id !== movieId)]
+      : c.priorityWatchlist ?? [];
     const sharedResponses = {
       ...(c.sharedResponses ?? {}),
       [movieId]: { by: cur.id, accepted: accept, at: new Date().toISOString() },
     };
-    const updated = { ...c, sharedWatchlist, sharedAddedBy, sharedRequests, sharedResponses };
+    const updated = { ...c, sharedWatchlist, sharedAddedBy, priorityWatchlist, sharedRequests, sharedResponses };
     setCoupleBoth(updated);
     try {
       await enqueue(() => backend.updateCouple(c.id, {
         sharedWatchlist,
-        priorityWatchlist: c.priorityWatchlist ?? [],
+        priorityWatchlist,
         sharedAddedBy,
         sharedRequests,
         sharedResponses,

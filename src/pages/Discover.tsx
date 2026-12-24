@@ -9,7 +9,7 @@ import { EmptyState, ErrorBanner, Modal, SectionHeader, Spinner } from '../compo
 import type { MediaKind, Movie, MovieSession } from '../types';
 import { defaultFilters, GENRES, MEDIA_KIND_OPTIONS, REGIONS, kindLabel, mediaKindOf } from '../lib/constants';
 import { rankMovies } from '../lib/recommendation';
-import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, getUpcomingPage, searchMoviesPage, type BrowseOptions, type UpcomingCategory, type UpcomingSort } from '../lib/movieService';
+import { getLiveLists, getBrowseCatalog, getBrowsePage, getDiscoverByServices, getTvmazeCatalogLists, getTvmazeCatalogPage, getUpcomingPage, searchMoviesPage, searchUpcomingPage, type BrowseOptions, type UpcomingCategory, type UpcomingSort } from '../lib/movieService';
 import { useMyServices } from '../hooks/useMyServices';
 import { movieMatchesServices } from '../lib/services';
 import { formatRuntime, percentage } from '../lib/format';
@@ -191,6 +191,9 @@ export function DiscoverPage() {
   const [saving, setSaving] = useState(false);
   const [upcomingCategory, setUpcomingCategory] = useState<UpcomingCategory>('movie');
   const [upcomingSort, setUpcomingSort] = useState<UpcomingSort>('popular');
+  const [upcomingQuery, setUpcomingQuery] = useState('');
+  const upcomingQueryRef = useRef('');
+  upcomingQueryRef.current = upcomingQuery.trim();
   const [upcomingItems, setUpcomingItems] = useState<Movie[]>([]);
   const [upcomingLoading, setUpcomingLoading] = useState(false);
   const [upcomingError, setUpcomingError] = useState('');
@@ -229,10 +232,44 @@ export function DiscoverPage() {
     }
   }
 
+  function sortUpcomingResults(list: Movie[], sort: UpcomingSort): Movie[] {
+    const dateKey = (m: Movie) => {
+      const date = m.releaseDate ? new Date(m.releaseDate).getTime() : NaN;
+      return Number.isFinite(date) ? date : null;
+    };
+    const out = [...list];
+    if (sort === 'popular') out.sort((a, b) => b.popularity - a.popularity);
+    else {
+      const dir = sort === 'soonest' ? 1 : -1;
+      out.sort((a, b) => {
+        const da = dateKey(a);
+        const db = dateKey(b);
+        if (da === null && db === null) return 0;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return (da - db) * dir;
+      });
+    }
+    return out;
+  }
+
   async function loadMoreUpcoming() {
     if (upcomingLoadingMore || upcomingPage >= upcomingTotalPages) return;
     setUpcomingLoadingMore(true);
     try {
+      const q = upcomingQueryRef.current;
+      if (q) {
+        const next = await searchUpcomingPage(q, upcomingCategory, upcomingPage + 1, region);
+        if (upcomingQueryRef.current !== q) return;
+        next.results.forEach((m) => rememberMovie(m));
+        setUpcomingItems((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          return [...prev, ...next.results.filter((m) => !seen.has(m.id))];
+        });
+        setUpcomingPage(next.page);
+        setUpcomingTotalPages(next.totalPages);
+        return;
+      }
       const next = await getUpcomingPage(region, upcomingCategory, upcomingPage + 1, upcomingSort);
       next.movies.forEach((m) => rememberMovie(m));
       setUpcomingItems((prev) => {
@@ -257,29 +294,39 @@ export function DiscoverPage() {
       return;
     }
     let alive = true;
-    setUpcomingLoading(true);
+    const q = upcomingQuery.trim();
     setUpcomingError('');
     setUpcomingPage(1);
     setUpcomingTotalPages(1);
-    getUpcomingPage(region, upcomingCategory, 1, upcomingSort)
-      .then((page) => {
+    const timer = window.setTimeout(async () => {
+      setUpcomingLoading(true);
+      try {
+        if (q) {
+          const page = await searchUpcomingPage(q, upcomingCategory, 1, region);
+          if (!alive) return;
+          page.results.forEach((m) => rememberMovie(m));
+          setUpcomingItems(sortUpcomingResults(page.results, upcomingSort));
+          setUpcomingPage(page.page);
+          setUpcomingTotalPages(page.totalPages);
+          return;
+        }
+        const page = await getUpcomingPage(region, upcomingCategory, 1, upcomingSort);
         if (!alive) return;
         page.movies.forEach((m) => rememberMovie(m));
         setUpcomingItems(page.movies);
         setUpcomingPage(page.page);
         setUpcomingTotalPages(page.totalPages);
-      })
-      .catch((e) => {
+      } catch (e) {
         if (!alive) return;
         setUpcomingItems([]);
         setUpcomingError(e instanceof Error ? e.message : 'Could not load upcoming titles.');
-      })
-      .finally(() => {
+      } finally {
         if (alive) setUpcomingLoading(false);
-      });
-    return () => { alive = false; };
+      }
+    }, q ? 300 : 0);
+    return () => { alive = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isUpcomingView, movieSource, region, upcomingCategory, upcomingSort, upcomingTick]);
+  }, [isUpcomingView, movieSource, region, upcomingCategory, upcomingSort, upcomingQuery, upcomingTick]);
 
   function selectKind(next: MediaKind) {
     setGenre('All');
@@ -991,6 +1038,21 @@ export function DiscoverPage() {
               <Bookmark size={14} /> Upcoming watchlist{upcomingList.length > 0 ? ` (${upcomingList.length})` : ''}
             </Link>
           </div>
+          <div className="relative mb-5">
+            <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
+            <input
+              className="field !rounded-full !py-3.5 !pl-11 !pr-11 text-[0.92rem]"
+              placeholder={`Search upcoming ${upcomingCategory === 'movie' ? 'movies' : upcomingCategory === 'show' ? 'shows' : 'anime'}: title…`}
+              value={upcomingQuery}
+              onChange={(e) => setUpcomingQuery(e.target.value)}
+              aria-label="Search upcoming titles"
+            />
+            {upcomingQuery && (
+              <button type="button" onClick={() => setUpcomingQuery('')} className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-faint hover:text-cream" aria-label="Clear upcoming search">
+                <X size={16} />
+              </button>
+            )}
+          </div>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Upcoming category">
               {([
@@ -1042,8 +1104,12 @@ export function DiscoverPage() {
           ) : upcomingItems.length === 0 ? (
             <EmptyState
               icon={CalendarDays}
-              title={`No upcoming ${upcomingCategory === 'movie' ? 'movies' : upcomingCategory === 'show' ? 'shows' : 'anime'} found`}
-              text="Nothing came back for this category right now. Try another category."
+              title={upcomingQuery.trim()
+                ? `No upcoming ${upcomingCategory === 'movie' ? 'movies' : upcomingCategory === 'show' ? 'shows' : 'anime'} match “${upcomingQuery.trim()}”`
+                : `No upcoming ${upcomingCategory === 'movie' ? 'movies' : upcomingCategory === 'show' ? 'shows' : 'anime'} found`}
+              text={upcomingQuery.trim()
+                ? 'Try a shorter title or another category. Documentary titles are left out.'
+                : 'Nothing came back for this category right now. Try another category.'}
             />
           ) : (
             <>

@@ -458,7 +458,9 @@ export function RevealPage() {
       const wasPriority = Boolean((sharedPriority && (couple?.priorityWatchlist ?? []).includes(selectedId)) || session.result?.closedByPriority);
       if (priorityAction) {
         // A solo priority belongs in the personal list too. Couple nights keep the shared priority flow.
+        const alreadyShared = Boolean(couple?.sharedWatchlist.includes(selectedId));
         if (soloNight) await toggleWatchlist(selectedId, false, true);
+        // Shared titles wait for the partner to accept. Already shared titles move to priority directly.
         if (sharedPriority) await toggleWatchlist(selectedId, true, true);
         // Saving a priority is a decision for this room: close it so it does not stay open.
         const priorityResult = session.result
@@ -474,7 +476,9 @@ export function RevealPage() {
         notify(
           wasPriority
             ? 'Kept as top priority for your next night. This room is now closed.'
-            : 'Saved as top priority for your next night. This room is now closed.',
+            : soloNight || alreadyShared
+              ? 'Saved as top priority for your next night. This room is now closed.'
+              : `Priority share request sent to ${partner?.displayName.split(' ')[0] || 'your partner'}. This room is now closed.`,
           'success',
         );
         navigate(soloNight ? '/watchlist' : '/watchlist?tab=shared');

@@ -38,6 +38,7 @@ function rowToProfile(row: any): UserProfile {
 const PRIORITY_WATCHLIST_PREFIX = 'priority:';
 const ADDED_BY_PREFIX = 'by:';
 const REQUEST_PREFIX = 'req:';
+const PRIORITY_REQUEST_PREFIX = 'reqp:';
 const RESPONSE_PREFIX = 'res:';
 
 function encodeSharedWatchlist(
@@ -54,7 +55,7 @@ function encodeSharedWatchlist(
     ...Object.entries(addedBy).filter(([id, uid]) => Boolean(id) && Boolean(uid)).map(([id, uid]) => `${ADDED_BY_PREFIX}${uid}:${id}`),
     ...Object.entries(requests)
       .filter(([id, req]) => Boolean(id) && Boolean(req?.by))
-      .map(([id, req]) => `${REQUEST_PREFIX}${req.by}:${Date.parse(req.at) || Date.now()}:${id}`),
+      .map(([id, req]) => `${req.priority ? PRIORITY_REQUEST_PREFIX : REQUEST_PREFIX}${req.by}:${Date.parse(req.at) || Date.now()}:${id}`),
     ...Object.entries(responses)
       .filter(([id, res]) => Boolean(id) && Boolean(res?.by))
       .map(([id, res]) => `${RESPONSE_PREFIX}${res.by}:${res.accepted ? '1' : '0'}:${Date.parse(res.at) || Date.now()}:${id}`),
@@ -71,15 +72,20 @@ function rowToCouple(row: any): Couple {
   for (const value of stored) {
     if (typeof value !== 'string') continue;
     if (value.startsWith(PRIORITY_WATCHLIST_PREFIX)) priorityWatchlist.push(value.slice(PRIORITY_WATCHLIST_PREFIX.length));
-    else if (value.startsWith(REQUEST_PREFIX)) {
-      const rest = value.slice(REQUEST_PREFIX.length);
+    else if (value.startsWith(REQUEST_PREFIX) || value.startsWith(PRIORITY_REQUEST_PREFIX)) {
+      const priority = value.startsWith(PRIORITY_REQUEST_PREFIX);
+      const rest = value.slice((priority ? PRIORITY_REQUEST_PREFIX : REQUEST_PREFIX).length);
       const uidSep = rest.indexOf(':');
       const atSep = uidSep > 0 ? rest.indexOf(':', uidSep + 1) : -1;
       if (uidSep > 0 && atSep > uidSep) {
         const uid = rest.slice(0, uidSep);
         const atMs = Number(rest.slice(uidSep + 1, atSep));
         const movieId = rest.slice(atSep + 1);
-        if (uid && movieId) sharedRequests[movieId] = { by: uid, at: new Date(Number.isFinite(atMs) && atMs > 0 ? atMs : Date.now()).toISOString() };
+        if (uid && movieId) sharedRequests[movieId] = {
+          by: uid,
+          at: new Date(Number.isFinite(atMs) && atMs > 0 ? atMs : Date.now()).toISOString(),
+          ...(priority ? { priority: true } : {}),
+        };
       }
     } else if (value.startsWith(RESPONSE_PREFIX)) {
       const rest = value.slice(RESPONSE_PREFIX.length);

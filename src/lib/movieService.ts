@@ -1503,6 +1503,44 @@ export async function getUpcomingPage(region: string, category: UpcomingCategory
   });
 }
 
+/** Search upcoming movies, shows or anime by title. Past titles and documentaries are left out. */
+export async function searchUpcomingPage(query: string, category: UpcomingCategory, page = 1, region = 'US'): Promise<MovieSearchPage> {
+  const q = query.trim();
+  if (!q) return { results: [], page: 1, totalPages: 1 };
+  const safePage = Math.max(1, Math.floor(page));
+  const kind: MediaKind = category === 'movie' ? 'movie' : 'show';
+  const cacheKey = `upcoming-search:${category}:${q.toLowerCase()}:${safePage}`;
+  return withStaleCache(cacheKey, async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const year = Number(today.slice(0, 4));
+    const data = await tmdb<any>(category === 'movie' ? 'search/movie' : 'search/tv', {
+      query: q,
+      include_adult: 'false',
+      page: safePage,
+      region,
+    });
+    const seen = new Set<string>();
+    const movies: Movie[] = [];
+    for (const row of (data.results || []) as any[]) {
+      const m = mapSummary(row, kind);
+      if (!m.posterPath || seen.has(m.id)) continue;
+      if (!m.releaseDate || m.releaseDate < today) continue;
+      if (category !== 'movie' && m.releaseDate > `${year + 1}-12-31`) continue;
+      if (m.genres.includes('Documentary')) continue;
+      if (category === 'anime' && (!m.genres.includes('Animation') || m.originalLanguage !== 'ja')) continue;
+      seen.add(m.id);
+      movies.push(m);
+    }
+    const out: MovieSearchPage = {
+      results: movies,
+      page: safePage,
+      totalPages: Math.max(1, Math.min(500, Number(data.total_pages) || 1)),
+    };
+    writeCache(cacheKey, out, 1000 * 60 * 60 * 3);
+    return out;
+  });
+}
+
 export async function getLiveLists(region: string, kind: MediaKind = 'movie'): Promise<{ trending: Movie[]; popular: Movie[]; topRated: Movie[]; upcoming: Movie[] }> {
   const show = kind === 'show';
   const cacheKey = `lists:${kind}:${region}`;

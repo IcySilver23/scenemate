@@ -76,8 +76,13 @@ export function showBrowserNotification(
     notification.onclick = () => {
       try {
         window.focus();
+        // In-app links start with '/'. Add the app base path so GitHub Pages subpaths work.
+        const basePath = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+        const target = /^https?:\/\//i.test(url)
+          ? url
+          : url ? `${basePath}${url.startsWith('/') ? '' : '/'}${url}` : '';
         const current = window.location.pathname + window.location.search;
-        if (url && current !== url) window.location.assign(url);
+        if (target && current !== target) window.location.assign(target);
       } finally {
         notification.close();
       }

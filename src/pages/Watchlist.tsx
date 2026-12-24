@@ -147,10 +147,10 @@ export function WatchlistPage() {
     setBusyId(movieId);
     setError('');
     try {
-      await toggleWatchlist(movieId, true);
-      notify('Saved to your shared watchlist too.', 'success');
+      await requestSharedMovie(movieId);
+      notify(`Share request sent to ${partner?.displayName.split(' ')[0] || 'your partner'}.`, 'success');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not update the shared watchlist.');
+      setError(e instanceof Error ? e.message : 'Could not send the share request.');
     } finally {
       setBusyId(null);
     }
@@ -499,7 +499,7 @@ export function WatchlistPage() {
                           disabled={busyId !== null}
                           className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-plum transition-colors hover:text-plum/80 disabled:opacity-50"
                         >
-                          <Heart size={11} /> Share for both
+                          <Heart size={11} /> Share with partner
                         </button>
                       )}
                       {tab === 'upcoming' && couple && partner && !sharedIds.includes(movie.id) && couple.sharedRequests?.[movie.id]?.by === profile?.id && (

@@ -62,8 +62,8 @@ export function detectNotificationEvents(
       events.push({
         kind: 'watchlist_request',
         title: 'Shared title request',
-        body: `${partnerName} wants to add an upcoming title to your shared watchlist. Open your watchlist to accept or deny.`,
-        url: '/watchlist?tab=shared',
+        body: `${partnerName} wants to add an upcoming title to your shared watchlist. Open it to see what it is about, then accept or deny it.`,
+        url: `/movie/${encodeURIComponent(movieId)}`,
         tag: `watchlist-request-${movieId}`,
       });
     }

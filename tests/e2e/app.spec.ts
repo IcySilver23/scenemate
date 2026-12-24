@@ -587,10 +587,15 @@ test.describe('SceneMate browser flows', () => {
     await page.goto('/movie/tmdb-27205');
     await expect(page.getByRole('heading', { level: 1, name: 'Inception' })).toBeVisible();
     await page.getByRole('button', { name: 'Shared watchlist' }).click();
-    await expect(page.getByRole('button', { name: 'Saved for both' })).toBeVisible();
-    await expect(page2.getByRole('link', { name: /Inception\s+2010/ }).first()).toBeVisible();
+    await expect(page.getByText(/Waiting for Sam to accept or deny/)).toBeVisible();
+    await expect(page2.getByRole('link', { name: /Inception\s+2010/ }).first()).toHaveCount(0);
 
     await setDemoSessionUser(page2, 'demo-user-sam');
+    await page2.goto('/movie/tmdb-27205');
+    await page2.getByRole('button', { name: 'Accept' }).click();
+    await expect(page2.getByRole('button', { name: 'Saved for both' })).toBeVisible();
+    await page2.goto('/watchlist?tab=shared');
+    await expect(page2.getByRole('link', { name: /Inception\s+2010/ }).first()).toBeVisible();
     await page2.goto('/movie/tmdb-27205');
     await expect(page2.getByRole('img', { name: '5 out of 5 stars' })).toBeVisible();
     await page.getByRole('radio', { name: '2 stars' }).click();
