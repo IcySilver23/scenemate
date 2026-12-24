@@ -10,12 +10,14 @@ export interface UserRealtimeScope {
   partnerId?: string | null;
 }
 
-export type PartnerPushEvent = 'invite' | 'room_invite' | 'room_join' | 'night_start' | 'confirmation';
+export type PartnerPushEvent = 'invite' | 'room_invite' | 'room_join' | 'night_start' | 'confirmation' | 'watchlist_request' | 'watchlist_response';
 
 export interface PartnerPushPayload {
   event: PartnerPushEvent;
   sessionId?: string;
   coupleId?: string;
+  movieId?: string;
+  accepted?: boolean;
 }
 
 export interface PushSubscriptionPayload {

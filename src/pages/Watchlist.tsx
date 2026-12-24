@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bookmark, CalendarDays, Clock, Film, Heart, Sparkles, Star, Trash2, Tv, Users } from 'lucide-react';
+import { Bell, Bookmark, CalendarDays, Check, Clock, Film, Heart, Sparkles, Star, Trash2, Tv, Users, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard } from '../components/MovieCard';
 import { ServiceFilterBar } from '../components/ServiceFilterBar';
@@ -16,7 +16,7 @@ type Tab = 'mine' | 'shared' | 'upcoming';
 type WatchlistSort = 'added' | 'soonest' | 'runtime' | 'release';
 
 export function WatchlistPage() {
-  const { profile, user, partner, couple, region, movieSource, toggleWatchlist, toggleUpcomingWatchlist, notify } = useApp();
+  const { profile, user, partner, couple, region, movieSource, toggleWatchlist, toggleUpcomingWatchlist, requestSharedMovie, respondToSharedRequest, dismissSharedResponse, notify } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const tab: Tab = tabParam === 'upcoming' ? 'upcoming' : tabParam === 'shared' && couple ? 'shared' : 'mine';
@@ -37,7 +37,19 @@ export function WatchlistPage() {
   const upcomingIds = useMemo(() => profile?.taste.upcomingWatchlist ?? [], [profile?.taste.upcomingWatchlist]);
   const activePriorityIds = tab === 'mine' ? minePriorityIds : tab === 'shared' ? couple?.priorityWatchlist : [];
   const prioritySet = useMemo(() => new Set(activePriorityIds ?? []), [activePriorityIds]);
-  const allIds = useMemo(() => [...new Set([...mineIds, ...sharedIds, ...upcomingIds])], [mineIds, sharedIds, upcomingIds]);
+  const requestEntries = useMemo(
+    () => Object.entries(couple?.sharedRequests ?? {}).filter(([id]) => !sharedIds.includes(id)),
+    [couple?.sharedRequests, sharedIds],
+  );
+  const responseEntries = useMemo(
+    () => Object.entries(couple?.sharedResponses ?? {}).filter(([, response]) => response.by !== profile?.id),
+    [couple?.sharedResponses, profile?.id],
+  );
+  const requestIds = useMemo(
+    () => [...requestEntries.map(([id]) => id), ...responseEntries.map(([id]) => id)],
+    [requestEntries, responseEntries],
+  );
+  const allIds = useMemo(() => [...new Set([...mineIds, ...sharedIds, ...upcomingIds, ...requestIds])], [mineIds, sharedIds, upcomingIds, requestIds]);
   const { engineCatalog, busy: resolving, failed, retry } = useResolveMovies(allIds);
 
   const ids = tab === 'mine' ? mineIds : tab === 'shared' ? sharedIds : upcomingIds;
@@ -125,9 +137,50 @@ export function WatchlistPage() {
     setError('');
     try {
       await toggleWatchlist(movieId, true);
-      notify(tab === 'upcoming' ? 'Saved to your shared watchlist. You can plan it together.' : 'Saved to your shared watchlist too.', 'success');
+      notify('Saved to your shared watchlist too.', 'success');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the shared watchlist.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function shareUpcoming(movieId: string) {
+    if (busyId) return;
+    setBusyId(movieId);
+    setError('');
+    try {
+      await requestSharedMovie(movieId);
+      notify(`Share request sent to ${partner?.displayName.split(' ')[0] || 'your partner'}.`, 'success');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send the share request.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function dismissResponse(movieId: string) {
+    if (busyId) return;
+    setBusyId(movieId);
+    setError('');
+    try {
+      await dismissSharedResponse(movieId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not dismiss the answer.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function respond(movieId: string, accept: boolean) {
+    if (busyId) return;
+    setBusyId(movieId);
+    setError('');
+    try {
+      await respondToSharedRequest(movieId, accept);
+      notify(accept ? 'Added to your shared watchlist.' : 'Share request denied.', accept ? 'success' : 'info');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not answer the share request.');
     } finally {
       setBusyId(null);
     }
@@ -176,6 +229,86 @@ export function WatchlistPage() {
           <Clock size={14} /> Upcoming <span className="ml-0.5">{upcomingIds.length}</span>
         </button>
       </div>
+
+      {responseEntries.length > 0 && (
+        <div className="mt-5 space-y-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted"><Bell size={12} /> Share request answers</p>
+          {responseEntries.map(([movieId, response]) => {
+            const movie = engineCatalog[movieId];
+            const title = movie?.title || 'Upcoming title';
+            const name = partner?.displayName.split(' ')[0] || 'Your partner';
+            return (
+              <div key={movieId} className="flex flex-col gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-cream">{title}</p>
+                  <p className="text-[11.5px] text-muted">
+                    {response.accepted
+                      ? `${name} accepted. It is now on your shared watchlist.`
+                      : `${name} denied this title for your shared watchlist.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void dismissResponse(movieId)}
+                  disabled={busyId !== null}
+                  className="btn btn-secondary btn-sm shrink-0"
+                  aria-label={`Dismiss answer for ${title}`}
+                >
+                  Dismiss
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {requestEntries.length > 0 && (
+        <div className="mt-5 space-y-3 rounded-2xl border border-plum/25 bg-plum/[0.06] p-4">
+          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-plum"><Bell size={12} /> Shared watchlist requests</p>
+          {requestEntries.map(([movieId, request]) => {
+            const movie = engineCatalog[movieId];
+            const incoming = request.by !== profile?.id;
+            const title = movie?.title || 'Upcoming title';
+            const fromName = incoming
+              ? (partner?.displayName.split(' ')[0] || 'Your partner')
+              : 'you';
+            return (
+              <div key={movieId} className="flex flex-col gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-cream">{title}</p>
+                  <p className="text-[11.5px] text-muted">
+                    {incoming
+                      ? `${fromName} wants to add this to your shared watchlist. Accept or deny it.`
+                      : `Waiting for ${partner?.displayName.split(' ')[0] || 'your partner'} to accept or deny.`}
+                  </p>
+                </div>
+                {incoming && (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void respond(movieId, true)}
+                      disabled={busyId !== null}
+                      className="btn btn-primary btn-sm"
+                      aria-label={`Accept ${title} into your shared watchlist`}
+                    >
+                      <Check size={13} /> Accept
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void respond(movieId, false)}
+                      disabled={busyId !== null}
+                      className="btn btn-secondary btn-sm"
+                      aria-label={`Deny ${title} for your shared watchlist`}
+                    >
+                      <X size={13} /> Deny
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {ids.length > 0 && (
         <div className="mt-5 space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
@@ -347,15 +480,30 @@ export function WatchlistPage() {
                       >
                         <Trash2 size={11} /> Remove
                       </button>
-                      {(tab === 'mine' || tab === 'upcoming') && couple && partner && !sharedIds.includes(movie.id) && (
+                      {tab === 'mine' && couple && partner && !sharedIds.includes(movie.id) && (
                         <button
                           type="button"
                           onClick={() => void moveToShared(movie.id)}
                           disabled={busyId !== null}
                           className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-plum transition-colors hover:text-plum/80 disabled:opacity-50"
-                          aria-label={tab === 'upcoming' ? `Share ${movie.title} with your partner` : undefined}
                         >
-                          <Heart size={11} /> {tab === 'upcoming' ? 'Share with partner' : 'Share for both'}
+                          <Heart size={11} /> Share for both
+                        </button>
+                      )}
+                      {tab === 'upcoming' && couple && partner && !sharedIds.includes(movie.id) && couple.sharedRequests?.[movie.id]?.by === profile?.id && (
+                        <span className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-plum/80">
+                          <Clock size={11} /> Waiting for {partner.displayName.split(' ')[0]}
+                        </span>
+                      )}
+                      {tab === 'upcoming' && couple && partner && !sharedIds.includes(movie.id) && !couple.sharedRequests?.[movie.id] && (
+                        <button
+                          type="button"
+                          onClick={() => void shareUpcoming(movie.id)}
+                          disabled={busyId !== null}
+                          className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-plum transition-colors hover:text-plum/80 disabled:opacity-50"
+                          aria-label={`Share ${movie.title} with your partner`}
+                        >
+                          <Heart size={11} /> Share with partner
                         </button>
                       )}
                       {tab === 'upcoming' && couple && partner && sharedIds.includes(movie.id) && (
@@ -380,7 +528,7 @@ export function WatchlistPage() {
             </div>
             <p className="mt-8 text-[11px] leading-relaxed text-faint">
               {tab === 'upcoming'
-                ? 'Upcoming titles you want to catch when they come out. Only you can see this list. Share a title to add it to your shared watchlist for both of you.'
+                ? 'Upcoming titles you want to catch when they come out. Only you can see this list. Share a title to send your partner a request. They can accept or deny it.'
                 : tab === 'mine'
                   ? 'Only you can see your personal watchlist. Ratings and swipes shape future picks more than saves do.'
                   : `Shared list for ${profile?.displayName.split(' ')[0]} and ${partner?.displayName.split(' ')[0]}. Either of you can remove a title or move it to a personal list.`}

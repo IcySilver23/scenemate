@@ -314,6 +314,8 @@ export function createLocalBackend(storage?: Storage): DataBackend {
       if (patch.sharedWatchlist !== undefined) couple.sharedWatchlist = [...new Set(patch.sharedWatchlist)];
       if (patch.priorityWatchlist !== undefined) couple.priorityWatchlist = [...new Set(patch.priorityWatchlist)];
       if (patch.sharedAddedBy !== undefined) couple.sharedAddedBy = { ...patch.sharedAddedBy };
+      if (patch.sharedRequests !== undefined) couple.sharedRequests = { ...patch.sharedRequests };
+      if (patch.sharedResponses !== undefined) couple.sharedResponses = { ...patch.sharedResponses };
       if (patch.jointWatched !== undefined) couple.jointWatched = patch.jointWatched;
       if (patch.successful !== undefined) couple.successful = patch.successful;
       writeDb(db);

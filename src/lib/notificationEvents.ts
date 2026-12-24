@@ -1,6 +1,6 @@
 import type { Couple, MovieSession } from '../types';
 
-export type NotificationEventKind = 'invite' | 'room_invite' | 'room_join' | 'night_start' | 'confirmation';
+export type NotificationEventKind = 'invite' | 'room_invite' | 'room_join' | 'night_start' | 'confirmation' | 'watchlist_request' | 'watchlist_response';
 
 export interface NotificationEvent {
   kind: NotificationEventKind;
@@ -48,6 +48,42 @@ export function detectNotificationEvents(
       url: '/couple',
       tag: `invite-${next.couple.id}`,
     });
+  }
+
+  if (
+    prev.couple && next.couple
+    && prev.couple.id === next.couple.id
+    && next.couple.memberIds.includes(next.userId)
+  ) {
+    const prevRequests = prev.couple.sharedRequests || {};
+    for (const [movieId, request] of Object.entries(next.couple.sharedRequests || {})) {
+      if (!request || request.by === next.userId) continue;
+      if (prevRequests[movieId]) continue;
+      events.push({
+        kind: 'watchlist_request',
+        title: 'Shared title request',
+        body: `${partnerName} wants to add an upcoming title to your shared watchlist. Open your watchlist to accept or deny.`,
+        url: '/watchlist?tab=shared',
+        tag: `watchlist-request-${movieId}`,
+      });
+    }
+    const prevResponses = prev.couple.sharedResponses || {};
+    for (const [movieId, response] of Object.entries(next.couple.sharedResponses || {})) {
+      if (!response || response.by === next.userId) continue;
+      const old = prevResponses[movieId];
+      if (old && old.by === response.by && old.accepted === response.accepted) continue;
+      const movieTitle = context.movieTitle ? context.movieTitle(movieId) : undefined;
+      const label = movieTitle ? `"${movieTitle}"` : 'your shared title';
+      events.push({
+        kind: 'watchlist_response',
+        title: response.accepted ? 'Partner accepted the title' : 'Partner denied the title',
+        body: response.accepted
+          ? `${partnerName} accepted ${label}. It is now on your shared watchlist.`
+          : `${partnerName} denied ${label} for your shared watchlist.`,
+        url: '/watchlist?tab=upcoming',
+        tag: `watchlist-response-${movieId}-${response.at}`,
+      });
+    }
   }
 
   const prevById = new Map(prev.sessions.map((session) => [session.id, session]));

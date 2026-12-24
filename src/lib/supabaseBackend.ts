@@ -1,4 +1,4 @@
-import type { AuthUser, Couple, MovieSession, SwipeRecord, UserProfile } from '../types';
+import type { AuthUser, Couple, MovieSession, SharedWatchlistRequest, SharedWatchlistResponse, SwipeRecord, UserProfile } from '../types';
 import { normalizeTaste } from './constants';
 import { getSupabase } from './supabase';
 import { isUuid, makeRoomCode, makeUuid, normalizeEmail, validateCredentials, type DataBackend, type PartnerPushPayload, type PushSubscriptionPayload, type SignUpResult } from './backend';
@@ -37,13 +37,27 @@ function rowToProfile(row: any): UserProfile {
 
 const PRIORITY_WATCHLIST_PREFIX = 'priority:';
 const ADDED_BY_PREFIX = 'by:';
+const REQUEST_PREFIX = 'req:';
+const RESPONSE_PREFIX = 'res:';
 
-function encodeSharedWatchlist(shared: string[], priority: string[], addedBy: Record<string, string> = {}): string[] {
+function encodeSharedWatchlist(
+  shared: string[],
+  priority: string[],
+  addedBy: Record<string, string> = {},
+  requests: Record<string, SharedWatchlistRequest> = {},
+  responses: Record<string, SharedWatchlistResponse> = {},
+): string[] {
   const prioritySet = new Set(priority);
   return [
     ...priority.map((id) => `${PRIORITY_WATCHLIST_PREFIX}${id}`),
     ...shared.filter((id) => !prioritySet.has(id)),
     ...Object.entries(addedBy).filter(([id, uid]) => Boolean(id) && Boolean(uid)).map(([id, uid]) => `${ADDED_BY_PREFIX}${uid}:${id}`),
+    ...Object.entries(requests)
+      .filter(([id, req]) => Boolean(id) && Boolean(req?.by))
+      .map(([id, req]) => `${REQUEST_PREFIX}${req.by}:${Date.parse(req.at) || Date.now()}:${id}`),
+    ...Object.entries(responses)
+      .filter(([id, res]) => Boolean(id) && Boolean(res?.by))
+      .map(([id, res]) => `${RESPONSE_PREFIX}${res.by}:${res.accepted ? '1' : '0'}:${Date.parse(res.at) || Date.now()}:${id}`),
   ];
 }
 
@@ -52,10 +66,38 @@ function rowToCouple(row: any): Couple {
   const sharedWatchlist: string[] = [];
   const priorityWatchlist: string[] = [];
   const sharedAddedBy: Record<string, string> = {};
+  const sharedRequests: Record<string, SharedWatchlistRequest> = {};
+  const sharedResponses: Record<string, SharedWatchlistResponse> = {};
   for (const value of stored) {
     if (typeof value !== 'string') continue;
     if (value.startsWith(PRIORITY_WATCHLIST_PREFIX)) priorityWatchlist.push(value.slice(PRIORITY_WATCHLIST_PREFIX.length));
-    else if (value.startsWith(ADDED_BY_PREFIX)) {
+    else if (value.startsWith(REQUEST_PREFIX)) {
+      const rest = value.slice(REQUEST_PREFIX.length);
+      const uidSep = rest.indexOf(':');
+      const atSep = uidSep > 0 ? rest.indexOf(':', uidSep + 1) : -1;
+      if (uidSep > 0 && atSep > uidSep) {
+        const uid = rest.slice(0, uidSep);
+        const atMs = Number(rest.slice(uidSep + 1, atSep));
+        const movieId = rest.slice(atSep + 1);
+        if (uid && movieId) sharedRequests[movieId] = { by: uid, at: new Date(Number.isFinite(atMs) && atMs > 0 ? atMs : Date.now()).toISOString() };
+      }
+    } else if (value.startsWith(RESPONSE_PREFIX)) {
+      const rest = value.slice(RESPONSE_PREFIX.length);
+      const uidSep = rest.indexOf(':');
+      const flagSep = uidSep > 0 ? rest.indexOf(':', uidSep + 1) : -1;
+      const atSep = flagSep > 0 ? rest.indexOf(':', flagSep + 1) : -1;
+      if (uidSep > 0 && flagSep > uidSep && atSep > flagSep) {
+        const uid = rest.slice(0, uidSep);
+        const accepted = rest.slice(uidSep + 1, flagSep) === '1';
+        const atMs = Number(rest.slice(flagSep + 1, atSep));
+        const movieId = rest.slice(atSep + 1);
+        if (uid && movieId) sharedResponses[movieId] = {
+          by: uid,
+          accepted,
+          at: new Date(Number.isFinite(atMs) && atMs > 0 ? atMs : Date.now()).toISOString(),
+        };
+      }
+    } else if (value.startsWith(ADDED_BY_PREFIX)) {
       const rest = value.slice(ADDED_BY_PREFIX.length);
       const sep = rest.indexOf(':');
       if (sep > 0) {
@@ -72,6 +114,8 @@ function rowToCouple(row: any): Couple {
     sharedWatchlist,
     priorityWatchlist,
     sharedAddedBy,
+    sharedRequests,
+    sharedResponses,
     jointWatched: row.joint_watched || [],
     successful: row.successful || [],
   };
@@ -313,8 +357,8 @@ export function createSupabaseBackend(): DataBackend {
 
     async updateCouple(coupleId, patch) {
       const row: Record<string, unknown> = {};
-      if (patch.sharedWatchlist !== undefined || patch.priorityWatchlist !== undefined || patch.sharedAddedBy !== undefined) {
-        row.shared_watchlist = encodeSharedWatchlist(patch.sharedWatchlist ?? [], patch.priorityWatchlist ?? [], patch.sharedAddedBy ?? {});
+      if (patch.sharedWatchlist !== undefined || patch.priorityWatchlist !== undefined || patch.sharedAddedBy !== undefined || patch.sharedRequests !== undefined || patch.sharedResponses !== undefined) {
+        row.shared_watchlist = encodeSharedWatchlist(patch.sharedWatchlist ?? [], patch.priorityWatchlist ?? [], patch.sharedAddedBy ?? {}, patch.sharedRequests ?? {}, patch.sharedResponses ?? {});
       }
       if (patch.jointWatched !== undefined) row.joint_watched = patch.jointWatched;
       if (patch.successful !== undefined) row.successful = patch.successful;

@@ -170,6 +170,19 @@ export interface JointWatch {
   sessionId?: string;
 }
 
+export interface SharedWatchlistRequest {
+  /** User who asked to add this title to the shared watchlist. */
+  by: string;
+  at: string;
+}
+
+export interface SharedWatchlistResponse {
+  /** User who accepted or denied the request. */
+  by: string;
+  accepted: boolean;
+  at: string;
+}
+
 export interface Couple {
   id: string;
   memberIds: string[];
@@ -179,6 +192,10 @@ export interface Couple {
   priorityWatchlist?: string[];
   /** Which user added each shared watchlist title, keyed by movie id. */
   sharedAddedBy?: Record<string, string>;
+  /** Pending requests to add a title to the shared watchlist, keyed by movie id. */
+  sharedRequests?: Record<string, SharedWatchlistRequest>;
+  /** Answers to share requests, keyed by movie id, until the requester dismisses them. */
+  sharedResponses?: Record<string, SharedWatchlistResponse>;
   jointWatched: JointWatch[];
   successful: { movieId: string; at: string; sessionId?: string }[];
 }

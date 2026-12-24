@@ -6,12 +6,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
-type PushEvent = 'invite' | 'room_invite' | 'room_join' | 'night_start' | 'confirmation';
+type PushEvent = 'invite' | 'room_invite' | 'room_join' | 'night_start' | 'confirmation' | 'watchlist_request' | 'watchlist_response';
 
 interface PushRequestBody {
   event?: PushEvent;
   sessionId?: string;
   coupleId?: string;
+  movieId?: string;
+  accepted?: boolean;
 }
 
 const corsHeaders = {
@@ -99,6 +101,41 @@ Deno.serve(async (req: Request) => {
     message = `${actorName} connected with your invite code. Start planning your first movie night.`;
     url = '/';
     tag = `invite-${coupleId}`;
+  } else if (event === 'watchlist_request') {
+    const coupleId = String(body.coupleId || '');
+    if (!coupleId) return json({ error: 'Missing couple.' }, 400);
+    const { data: couple, error: coupleError } = await admin.from('couples').select('id, member_a, member_b').eq('id', coupleId).maybeSingle();
+    if (coupleError) {
+      console.error('Couple lookup failed', coupleError.code, coupleError.message);
+      return json({ error: 'Could not load couple.' }, 500);
+    }
+    if (!couple) return json({ error: 'Couple not found.' }, 404);
+    const members = [couple.member_a, couple.member_b].filter((id): id is string => typeof id === 'string');
+    if (!members.includes(user.id) || members.length < 2) return json({ error: 'Not allowed.' }, 403);
+    recipients = members.filter((id) => id !== user.id);
+    title = 'Shared title request';
+    message = `${actorName} wants to add an upcoming title to your shared watchlist. Open your watchlist to accept or deny.`;
+    url = '/watchlist?tab=shared';
+    tag = `watchlist-request-${String(body.movieId || coupleId)}`;
+  } else if (event === 'watchlist_response') {
+    const coupleId = String(body.coupleId || '');
+    if (!coupleId) return json({ error: 'Missing couple.' }, 400);
+    const { data: couple, error: coupleError } = await admin.from('couples').select('id, member_a, member_b').eq('id', coupleId).maybeSingle();
+    if (coupleError) {
+      console.error('Couple lookup failed', coupleError.code, coupleError.message);
+      return json({ error: 'Could not load couple.' }, 500);
+    }
+    if (!couple) return json({ error: 'Couple not found.' }, 404);
+    const members = [couple.member_a, couple.member_b].filter((id): id is string => typeof id === 'string');
+    if (!members.includes(user.id) || members.length < 2) return json({ error: 'Not allowed.' }, 403);
+    recipients = members.filter((id) => id !== user.id);
+    const accepted = body.accepted === true;
+    title = accepted ? 'Partner accepted the title' : 'Partner denied the title';
+    message = accepted
+      ? `${actorName} accepted your shared watchlist request. It is now on your shared watchlist.`
+      : `${actorName} denied your shared watchlist request.`;
+    url = '/watchlist?tab=upcoming';
+    tag = `watchlist-response-${String(body.movieId || coupleId)}`;
   } else if (event === 'room_invite' || event === 'room_join' || event === 'night_start' || event === 'confirmation') {
     const { error, session } = await loadSession();
     if (error || !session) return error || json({ error: 'Movie night not found.' }, 404);

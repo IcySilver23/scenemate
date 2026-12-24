@@ -113,6 +113,12 @@ interface AppContextValue {
   deleteReview(movieId: string): Promise<void>;
   toggleWatchlist(movieId: string, shared?: boolean, priority?: boolean): Promise<void>;
   toggleUpcomingWatchlist(movieId: string): Promise<void>;
+  /** Ask the partner to accept an upcoming title into the shared watchlist. */
+  requestSharedMovie(movieId: string): Promise<void>;
+  /** Accept or deny a partner's request to share a title. */
+  respondToSharedRequest(movieId: string, accept: boolean): Promise<void>;
+  /** Clear a partner's accept or deny answer after the requester has seen it. */
+  dismissSharedResponse(movieId: string): Promise<void>;
   toggleFavorite(movieId: string): Promise<void>;
   toggleFavoritePerson(name: string, role: 'director' | 'actor'): Promise<void>;
   toggleDislike(movieId: string): Promise<void>;
@@ -1046,6 +1052,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           sharedWatchlist: c.sharedWatchlist.filter((id) => id !== movieId),
           priorityWatchlist: (c.priorityWatchlist ?? []).filter((id) => id !== movieId),
           sharedAddedBy: Object.fromEntries(Object.entries(c.sharedAddedBy ?? {}).filter(([id]) => id !== movieId)),
+          sharedRequests: Object.fromEntries(Object.entries(c.sharedRequests ?? {}).filter(([id]) => id !== movieId)),
+          sharedResponses: Object.fromEntries(Object.entries(c.sharedResponses ?? {}).filter(([id]) => id !== movieId)),
         };
         setCoupleBoth(updated);
         await enqueue(() => backend.updateCouple(c.id, {
@@ -1053,6 +1061,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           sharedWatchlist: updated.sharedWatchlist,
           priorityWatchlist: updated.priorityWatchlist,
           sharedAddedBy: updated.sharedAddedBy,
+          sharedRequests: updated.sharedRequests,
+          sharedResponses: updated.sharedResponses,
         }));
       }
     }
@@ -1157,6 +1167,89 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setProfileBoth({ ...cur, taste: nextTaste });
     await enqueue(() => backend.updateProfile(cur.id, { taste: nextTaste }));
   }, [backend, enqueue, setProfileBoth]);
+
+  const requestSharedMovie = useCallback(async (movieId: string) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const c = coupleRef.current;
+    if (!c) throw new Error('Connect a partner to use a shared watchlist.');
+    if (c.memberIds.length < 2) throw new Error('Your partner must connect first.');
+    if (c.sharedWatchlist.includes(movieId)) return;
+    if (c.sharedRequests?.[movieId]) return;
+    const sharedRequests = { ...(c.sharedRequests ?? {}), [movieId]: { by: cur.id, at: new Date().toISOString() } };
+    const sharedResponses = Object.fromEntries(Object.entries(c.sharedResponses ?? {}).filter(([id]) => id !== movieId));
+    const updated = { ...c, sharedRequests, sharedResponses };
+    setCoupleBoth(updated);
+    try {
+      await enqueue(() => backend.updateCouple(c.id, {
+        sharedWatchlist: c.sharedWatchlist,
+        priorityWatchlist: c.priorityWatchlist ?? [],
+        sharedAddedBy: c.sharedAddedBy ?? {},
+        sharedRequests,
+        sharedResponses,
+      }));
+    } catch (error) {
+      setCoupleBoth(c);
+      throw error;
+    }
+    sendPush({ event: 'watchlist_request', coupleId: c.id, movieId });
+  }, [backend, enqueue, sendPush, setCoupleBoth]);
+
+  const respondToSharedRequest = useCallback(async (movieId: string, accept: boolean) => {
+    const cur = profileRef.current;
+    const curUser = userRef.current;
+    if (!cur || !curUser) throw new Error('Sign in first.');
+    const c = coupleRef.current;
+    if (!c) throw new Error('Connect a partner to use a shared watchlist.');
+    const request = c.sharedRequests?.[movieId];
+    if (!request) return;
+    const sharedRequests = Object.fromEntries(Object.entries(c.sharedRequests ?? {}).filter(([id]) => id !== movieId));
+    const sharedWatchlist = accept && !c.sharedWatchlist.includes(movieId) ? [...c.sharedWatchlist, movieId] : c.sharedWatchlist;
+    const sharedAddedBy = accept
+      ? { ...(c.sharedAddedBy ?? {}), [movieId]: request.by || cur.id }
+      : c.sharedAddedBy ?? {};
+    const sharedResponses = {
+      ...(c.sharedResponses ?? {}),
+      [movieId]: { by: cur.id, accepted: accept, at: new Date().toISOString() },
+    };
+    const updated = { ...c, sharedWatchlist, sharedAddedBy, sharedRequests, sharedResponses };
+    setCoupleBoth(updated);
+    try {
+      await enqueue(() => backend.updateCouple(c.id, {
+        sharedWatchlist,
+        priorityWatchlist: c.priorityWatchlist ?? [],
+        sharedAddedBy,
+        sharedRequests,
+        sharedResponses,
+      }));
+    } catch (error) {
+      setCoupleBoth(c);
+      throw error;
+    }
+    sendPush({ event: 'watchlist_response', coupleId: c.id, movieId, accepted: accept });
+  }, [backend, enqueue, sendPush, setCoupleBoth]);
+
+  const dismissSharedResponse = useCallback(async (movieId: string) => {
+    const cur = profileRef.current;
+    if (!cur) throw new Error('Sign in first.');
+    const c = coupleRef.current;
+    if (!c || !c.sharedResponses?.[movieId]) return;
+    const sharedResponses = Object.fromEntries(Object.entries(c.sharedResponses).filter(([id]) => id !== movieId));
+    const updated = { ...c, sharedResponses };
+    setCoupleBoth(updated);
+    try {
+      await enqueue(() => backend.updateCouple(c.id, {
+        sharedWatchlist: c.sharedWatchlist,
+        priorityWatchlist: c.priorityWatchlist ?? [],
+        sharedAddedBy: c.sharedAddedBy ?? {},
+        sharedRequests: c.sharedRequests ?? {},
+        sharedResponses,
+      }));
+    } catch (error) {
+      setCoupleBoth(c);
+      throw error;
+    }
+  }, [backend, enqueue, setCoupleBoth]);
 
   const toggleFavorite = useCallback(async (movieId: string) => {
     const cur = profileRef.current;
@@ -1273,6 +1366,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     deleteReview,
     toggleWatchlist,
     toggleUpcomingWatchlist,
+    requestSharedMovie,
+    respondToSharedRequest,
+    dismissSharedResponse,
     toggleFavorite,
     toggleFavoritePerson,
     toggleDislike,
@@ -1283,7 +1379,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     notifications, notify, dismissNotification, enablePushNotifications, disablePushNotifications, clearBrowserData, signIn, signUp, signOut, requestPasswordReset, updatePassword, updateEmail, signOutAll, deleteAccount, exportMyData, enterDemoCouple, refresh, updateProfile, setEvaluationConsent,
     saveTaste, setRegion, rememberMovie, createInviteCode, joinCouple, joinSessionByInvite, createSession, updateSession, deleteSession, touchPresence, findSessionByCode,
     getSession, subscribeSession, submitSwipe, undoLastSwipe, confirmSelection, chooseMovie, resetSessionToSwiping, finalizeSession, markWatched,
-    rateMovie, saveReview, deleteReview, toggleWatchlist, toggleUpcomingWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress,
+    rateMovie, saveReview, deleteReview, toggleWatchlist, toggleUpcomingWatchlist, requestSharedMovie, respondToSharedRequest, dismissSharedResponse, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
