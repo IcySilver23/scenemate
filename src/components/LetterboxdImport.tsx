@@ -7,7 +7,7 @@ import { searchMovieCandidates } from '../lib/movieService';
 import { createImportSearcher } from '../lib/importSearch';
 import { formatShortDate } from '../lib/format';
 import {
-  buildImportedTaste, clearUndoSnapshot, evaluateFilmMatch, loadUndoSnapshot, mergeCandidates, parseLetterboxdFiles, readLetterboxdZipFile,
+  buildImportedTaste, clearUndoSnapshot, evaluateFilmMatch, hasMissingLetterboxdReviews, loadUndoSnapshot, mergeCandidates, parseLetterboxdFiles, readLetterboxdZipFile,
   saveUndoSnapshot, shouldRetryWithoutYear,
   type FilmMatch, type ImportSummary, type LetterboxdFilm, type ParsedLetterboxd, type UndoSnapshot,
 } from '../lib/letterboxd';
@@ -227,6 +227,16 @@ export function LetterboxdImport({ taste, onApply, onRestore, persistUndo = fals
             <Upload size={14} /> Import from Letterboxd
           </button>
         </div>
+        {persistUndo && hasMissingLetterboxdReviews(taste) && (
+          <div className="notice mt-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px]">
+              Your last Letterboxd import was made before reviews were saved. Your review text is not stored yet. Import your Letterboxd export ZIP again to add it automatically.
+            </span>
+            <button type="button" onClick={() => { setError(''); setOpen(true); }} className="btn btn-secondary btn-sm shrink-0">
+              <Upload size={13} /> Re-import reviews
+            </button>
+          </div>
+        )}
         {undoSnap && undoSnap.expiresAt > Date.now() && (
           <div className="notice mt-4 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12px]">

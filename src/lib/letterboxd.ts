@@ -499,10 +499,21 @@ export function buildImportedTaste(
   }
   summary.diarySaved = diary.length;
   if (diary.length > 0 || parsed.reviewCount > 0) {
-    base.letterboxd = { importedAt: new Date().toISOString(), diary, reviewCount: parsed.reviewCount };
+    const reviewsSaved = parsed.reviews.some((entry) => {
+      const movie = selectedFilms[entry.key];
+      return Boolean(movie && reviewedMovieIds.has(movie.id));
+    });
+    base.letterboxd = { importedAt: new Date().toISOString(), diary, reviewCount: parsed.reviewCount, reviewsSaved };
   }
 
   return { taste: normalizeTaste(base), summary };
+}
+
+/** True when an older import recorded reviews in Letterboxd but did not save the review text. */
+export function hasMissingLetterboxdReviews(taste: TasteProfile): boolean {
+  const meta = taste.letterboxd;
+  if (!meta || !meta.reviewCount || meta.reviewsSaved) return false;
+  return Object.keys(taste.reviews ?? {}).length === 0;
 }
 
 function defaultStorage(): StorageLike | null {

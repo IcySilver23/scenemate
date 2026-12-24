@@ -93,6 +93,18 @@ export function safeWatchUrl(movie: Pick<Movie, 'watchLink'>): string {
   return /^https?:\/\//i.test(link) ? link : '';
 }
 
+/** True for a movie or show that has not come out yet. */
+export function isUpcomingTitle(movie: Pick<Movie, 'releaseDate' | 'kind' | 'showStatus'>): boolean {
+  const status = (movie.showStatus || '').toLowerCase();
+  if (movie.kind === 'show' && (status === 'planned' || status === 'in production')) return true;
+  if (!movie.releaseDate) return false;
+  const date = new Date(movie.releaseDate);
+  if (Number.isNaN(date.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return date.getTime() > today.getTime();
+}
+
 export function movieMetaLine(movie: Movie): string {
   const bits = [String(movie.year)];
   if (movie.runtime) bits.push(formatRuntime(movie.runtime));

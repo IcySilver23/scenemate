@@ -127,6 +127,8 @@ export interface TasteProfile {
     importedAt: string;
     diary: ImportedDiaryEntry[];
     reviewCount: number;
+    /** True when this import saved review text. Older imports only saved a count. */
+    reviewsSaved?: boolean;
   };
 }
 

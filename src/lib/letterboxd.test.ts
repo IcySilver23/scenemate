@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Movie, TasteProfile } from '../types';
 import { emptyTaste } from './constants';
 import {
-  LETTERBOXD_UNDO_MS, buildImportedTaste, clearUndoSnapshot, convertLetterboxdRating, evaluateFilmMatch, loadUndoSnapshot, mergeCandidates,
+  LETTERBOXD_UNDO_MS, buildImportedTaste, clearUndoSnapshot, convertLetterboxdRating, evaluateFilmMatch, hasMissingLetterboxdReviews, loadUndoSnapshot, mergeCandidates,
   normalizeTitle, parseCsv, parseLetterboxdFiles, readLetterboxdZipFile, readZipEntries, saveUndoSnapshot, shouldRetryWithoutYear,
   type FilmMatch, type LetterboxdFilm, type ParsedLetterboxd, type StorageLike,
 } from './letterboxd';
@@ -353,6 +353,23 @@ describe('building the imported taste profile', () => {
     expect(next.horrorTolerance).toBe(3);
     expect(summary.watchedAdded).toBe(3);
     expect(summary.favoritesAdded).toBe(1);
+  });
+
+  it('adds review text automatically when re-importing a legacy import', () => {
+    const current = taste({
+      letterboxd: { importedAt: '2024-01-01T00:00:00.000Z', diary: [], reviewCount: 2 },
+      rated: { '1': 4.5 },
+      reviews: {},
+    });
+    expect(hasMissingLetterboxdReviews(current)).toBe(true);
+    const { taste: next, summary } = buildImportedTaste(current, parsed, selected, { mode: 'merge', overwriteRatings: false });
+    expect(summary.reviewsStored).toBe(2);
+    expect(next.reviews?.['1'].text).toBe('Great');
+    expect(next.reviews?.['4'].text).toBe('Good');
+    expect(next.letterboxd?.reviewsSaved).toBe(true);
+    expect(hasMissingLetterboxdReviews(next)).toBe(false);
+    // A fresh import saved as current no longer needs another re-import.
+    expect(hasMissingLetterboxdReviews({ ...next, reviews: {} })).toBe(false);
   });
 
   it('skips unmatched films', () => {

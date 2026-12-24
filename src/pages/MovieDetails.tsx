@@ -15,7 +15,7 @@ import type { Movie } from '../types';
 import { getMovieById, isShowId, refreshMovieProviders } from '../lib/movieService';
 import { cosine, getMovieFeatures } from '../lib/features';
 import { buildUserModel, fitUser } from '../lib/recommendation';
-import { appUrl, formatLongDate, formatRuntime, formatShortDate, formatTitleRuntime, percentage, safeWatchUrl } from '../lib/format';
+import { appUrl, formatLongDate, formatRuntime, formatShortDate, formatTitleRuntime, isUpcomingTitle, percentage, safeWatchUrl } from '../lib/format';
 import { LANGUAGE_LABELS, kindLabel, mediaKindOf } from '../lib/constants';
 import { MAX_REVIEW_LENGTH } from '../lib/preferences';
 
@@ -24,7 +24,7 @@ export function MovieDetailsPage() {
   const navigate = useNavigate();
   const {
     profile, partner, couple, engineCatalog, movieSource, region, rememberMovie,
-    toggleWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress, rateMovie, saveReview, deleteReview, notify,
+    toggleWatchlist, toggleUpcomingWatchlist, toggleFavorite, toggleFavoritePerson, toggleDislike, setWatched, setInProgress, rateMovie, saveReview, deleteReview, notify,
   } = useApp();
   const [movie, setMovie] = useState<Movie | null>(() => (id ? engineCatalog[id] || null : null));
   const [loading, setLoading] = useState(!movie);
@@ -129,6 +129,8 @@ export function MovieDetailsPage() {
 
   const isSolo = !partner || !couple;
   const inWatchlist = Boolean(profile?.taste.watchlist.includes(movie.id));
+  const inUpcoming = Boolean((profile?.taste.upcomingWatchlist ?? []).includes(movie.id));
+  const upcomingTitle = isUpcomingTitle(movie);
   const inShared = Boolean(couple?.sharedWatchlist.includes(movie.id));
   const isFavorite = Boolean(profile?.taste.favoriteMovies.includes(movie.id));
   const isFavoritePerson = (name: string, role: 'director' | 'actor') => Boolean(
@@ -284,6 +286,17 @@ export function MovieDetailsPage() {
                     >
                       {busy === 'watchlist' ? <Spinner className="h-3.5 w-3.5" /> : <Bookmark size={14} fill={inWatchlist ? 'currentColor' : 'none'} />} {inWatchlist ? 'In your watchlist' : 'Watchlist'}
                     </button>
+                    {upcomingTitle && (
+                      <button
+                        type="button"
+                        onClick={() => void runAction('upcoming', async () => { await toggleUpcomingWatchlist(movie.id); notify(inUpcoming ? 'Removed from your upcoming watchlist.' : 'Added to your upcoming watchlist.', 'success'); })}
+                        disabled={busy !== null}
+                        className={`btn btn-sm ${inUpcoming ? 'border-plum/45 bg-plum/15 text-plum' : 'btn-secondary'}`}
+                        aria-pressed={inUpcoming}
+                      >
+                        {busy === 'upcoming' ? <Spinner className="h-3.5 w-3.5" /> : <Clock size={14} />} {inUpcoming ? 'In upcoming watchlist' : 'Upcoming watchlist'}
+                      </button>
+                    )}
                     {couple && partner && (
                       <button
                         type="button"

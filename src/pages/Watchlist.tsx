@@ -13,7 +13,7 @@ import { priorityFirst, sortPriorityFirst } from '../lib/watchlist';
 import { movieMatchesServices } from '../lib/services';
 
 type Tab = 'mine' | 'shared' | 'upcoming';
-type WatchlistSort = 'added' | 'runtime' | 'release';
+type WatchlistSort = 'added' | 'soonest' | 'runtime' | 'release';
 
 export function WatchlistPage() {
   const { profile, user, partner, couple, region, movieSource, toggleWatchlist, toggleUpcomingWatchlist, notify } = useApp();
@@ -23,7 +23,9 @@ export function WatchlistPage() {
   const setTab = (next: Tab) => setSearchParams(next === 'shared' ? { tab: 'shared' } : next === 'upcoming' ? { tab: 'upcoming' } : {}, { replace: true });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [sort, setSort] = useState<WatchlistSort>('added');
+  const [sortByTab, setSortByTab] = useState<Record<Tab, WatchlistSort>>({ mine: 'added', shared: 'added', upcoming: 'soonest' });
+  const sort = sortByTab[tab];
+  const setSort = (next: WatchlistSort) => setSortByTab((prev) => ({ ...prev, [tab]: next }));
   const [kindFilter, setKindFilter] = useState<'all' | MediaKind>('all');
   const [genreFilter, setGenreFilter] = useState('all');
   const myServices = useMyServices(user?.id, region, movieSource);
@@ -78,7 +80,15 @@ export function WatchlistPage() {
         return Boolean(movie && movieMatchesServices(movie, region, myServices.selected));
       });
     }
-    if (sort !== 'added') {
+    if (sort === 'soonest') {
+      const dateKey = (id: string) => {
+        const movie = engineCatalog[id];
+        if (!movie) return Infinity;
+        const date = movie.releaseDate ? new Date(movie.releaseDate).getTime() : NaN;
+        return Number.isFinite(date) ? date : Infinity;
+      };
+      list.sort((a, b) => dateKey(a) - dateKey(b));
+    } else if (sort !== 'added') {
       const key = (id: string) => {
         const movie = engineCatalog[id];
         if (!movie) return -Infinity;
@@ -205,9 +215,18 @@ export function WatchlistPage() {
               onChange={(e) => setSort(e.target.value as WatchlistSort)}
               className="field !w-auto !py-2 !px-3 text-[12px]"
             >
-              <option value="added">Recently added</option>
-              <option value="runtime">Shortest runtime</option>
-              <option value="release">Newest release</option>
+              {tab === 'upcoming' ? (
+                <>
+                  <option value="soonest">Soonest release first</option>
+                  <option value="added">Recently added first</option>
+                </>
+              ) : (
+                <>
+                  <option value="added">Recently added</option>
+                  <option value="runtime">Shortest runtime</option>
+                  <option value="release">Newest release</option>
+                </>
+              )}
             </select>
             {filtersActive && (
               <>
