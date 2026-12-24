@@ -388,16 +388,23 @@ export function CouplePage() {
           </div>
         ) : (
           <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
-            {sharedWatch.map((m) => (
-              <div key={m.id} className="w-[128px] shrink-0">
-                <MovieCard
-                  movie={m}
-                  compact
-                  priority={prioritySet.has(m.id)}
-                  badge={prioritySet.has(m.id) ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span> : undefined}
-                />
-              </div>
-            ))}
+            {sharedWatch.map((m) => {
+              const addedById = couple?.sharedAddedBy?.[m.id];
+              const addedLabel = addedById
+                ? (addedById === profile?.id ? 'Added by you' : `Added by ${partner?.displayName.split(' ')[0] || 'your partner'}`)
+                : 'Added by one of you';
+              return (
+                <div key={m.id} className="w-[128px] shrink-0">
+                  <MovieCard
+                    movie={m}
+                    compact
+                    priority={prioritySet.has(m.id)}
+                    badge={prioritySet.has(m.id) ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span> : undefined}
+                  />
+                  {addedLabel && <p className="mt-1.5 truncate px-0.5 text-[10.5px] font-semibold text-plum">{addedLabel}</p>}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

@@ -36,12 +36,14 @@ function rowToProfile(row: any): UserProfile {
 }
 
 const PRIORITY_WATCHLIST_PREFIX = 'priority:';
+const ADDED_BY_PREFIX = 'by:';
 
-function encodeSharedWatchlist(shared: string[], priority: string[]): string[] {
+function encodeSharedWatchlist(shared: string[], priority: string[], addedBy: Record<string, string> = {}): string[] {
   const prioritySet = new Set(priority);
   return [
     ...priority.map((id) => `${PRIORITY_WATCHLIST_PREFIX}${id}`),
     ...shared.filter((id) => !prioritySet.has(id)),
+    ...Object.entries(addedBy).filter(([id, uid]) => Boolean(id) && Boolean(uid)).map(([id, uid]) => `${ADDED_BY_PREFIX}${uid}:${id}`),
   ];
 }
 
@@ -49,10 +51,19 @@ function rowToCouple(row: any): Couple {
   const stored: unknown[] = Array.isArray(row.shared_watchlist) ? row.shared_watchlist : [];
   const sharedWatchlist: string[] = [];
   const priorityWatchlist: string[] = [];
+  const sharedAddedBy: Record<string, string> = {};
   for (const value of stored) {
     if (typeof value !== 'string') continue;
     if (value.startsWith(PRIORITY_WATCHLIST_PREFIX)) priorityWatchlist.push(value.slice(PRIORITY_WATCHLIST_PREFIX.length));
-    else sharedWatchlist.push(value);
+    else if (value.startsWith(ADDED_BY_PREFIX)) {
+      const rest = value.slice(ADDED_BY_PREFIX.length);
+      const sep = rest.indexOf(':');
+      if (sep > 0) {
+        const uid = rest.slice(0, sep);
+        const movieId = rest.slice(sep + 1);
+        if (uid && movieId) sharedAddedBy[movieId] = uid;
+      }
+    } else sharedWatchlist.push(value);
   }
   return {
     id: row.id,
@@ -60,6 +71,7 @@ function rowToCouple(row: any): Couple {
     createdAt: row.created_at,
     sharedWatchlist,
     priorityWatchlist,
+    sharedAddedBy,
     jointWatched: row.joint_watched || [],
     successful: row.successful || [],
   };
@@ -301,8 +313,8 @@ export function createSupabaseBackend(): DataBackend {
 
     async updateCouple(coupleId, patch) {
       const row: Record<string, unknown> = {};
-      if (patch.sharedWatchlist !== undefined || patch.priorityWatchlist !== undefined) {
-        row.shared_watchlist = encodeSharedWatchlist(patch.sharedWatchlist ?? [], patch.priorityWatchlist ?? []);
+      if (patch.sharedWatchlist !== undefined || patch.priorityWatchlist !== undefined || patch.sharedAddedBy !== undefined) {
+        row.shared_watchlist = encodeSharedWatchlist(patch.sharedWatchlist ?? [], patch.priorityWatchlist ?? [], patch.sharedAddedBy ?? {});
       }
       if (patch.jointWatched !== undefined) row.joint_watched = patch.jointWatched;
       if (patch.successful !== undefined) row.successful = patch.successful;

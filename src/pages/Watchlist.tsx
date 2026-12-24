@@ -323,6 +323,10 @@ export function WatchlistPage() {
                 }
                 const myRating = profile?.taste.rated[movie.id];
                 const isPriority = prioritySet.has(movie.id);
+                const addedById = tab === 'shared' ? couple?.sharedAddedBy?.[movie.id] : undefined;
+                const addedLabel = tab === 'shared'
+                  ? (addedById ? (addedById === profile?.id ? 'Added by you' : `Added by ${partner?.displayName.split(' ')[0] || 'your partner'}`) : 'Added by one of you')
+                  : null;
                 return (
                   <div key={movie.id} className="min-w-0">
                     <MovieCard
@@ -332,7 +336,8 @@ export function WatchlistPage() {
                         ? <span className="badge !bg-amber/20 !px-2 !py-1 !text-[10px] text-amber"><Star size={10} fill="currentColor" /> Priority</span>
                         : myRating && myRating >= 4 ? <span className="badge badge-brand !px-2 !py-1 !text-[10px]"><Heart size={10} fill="currentColor" /> Loved</span> : undefined}
                     />
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
+                    {addedLabel && <p className="mt-2 truncate px-0.5 text-[11px] font-semibold text-plum">{addedLabel}</p>}
+                    <div className={`${addedLabel ? 'mt-1' : 'mt-2'} flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5`}>
                       <button
                         type="button"
                         onClick={() => void remove(movie.id, tab)}

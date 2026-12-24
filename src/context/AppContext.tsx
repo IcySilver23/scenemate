@@ -1045,12 +1045,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           jointWatched: [entry, ...c.jointWatched],
           sharedWatchlist: c.sharedWatchlist.filter((id) => id !== movieId),
           priorityWatchlist: (c.priorityWatchlist ?? []).filter((id) => id !== movieId),
+          sharedAddedBy: Object.fromEntries(Object.entries(c.sharedAddedBy ?? {}).filter(([id]) => id !== movieId)),
         };
         setCoupleBoth(updated);
         await enqueue(() => backend.updateCouple(c.id, {
           jointWatched: updated.jointWatched,
           sharedWatchlist: updated.sharedWatchlist,
           priorityWatchlist: updated.priorityWatchlist,
+          sharedAddedBy: updated.sharedAddedBy,
         }));
       }
     }
@@ -1122,9 +1124,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         : priority
           ? [movieId, ...currentPriority.filter((id) => id !== movieId)]
           : currentPriority;
-      const updated = { ...c, sharedWatchlist, priorityWatchlist };
+      const existingAddedBy = c.sharedAddedBy ?? {};
+      const sharedAddedBy = shouldRemove
+        ? Object.fromEntries(Object.entries(existingAddedBy).filter(([id]) => id !== movieId))
+        : (existingAddedBy[movieId] ? existingAddedBy : { ...existingAddedBy, [movieId]: cur.id });
+      const updated = { ...c, sharedWatchlist, priorityWatchlist, sharedAddedBy };
       setCoupleBoth(updated);
-      await enqueue(() => backend.updateCouple(c.id, { sharedWatchlist, priorityWatchlist }));
+      await enqueue(() => backend.updateCouple(c.id, { sharedWatchlist, priorityWatchlist, sharedAddedBy }));
       return;
     }
     if (priority) {

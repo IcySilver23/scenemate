@@ -177,6 +177,8 @@ export interface Couple {
   sharedWatchlist: string[];
   /** Shared watchlist titles saved as a priority for the next night. */
   priorityWatchlist?: string[];
+  /** Which user added each shared watchlist title, keyed by movie id. */
+  sharedAddedBy?: Record<string, string>;
   jointWatched: JointWatch[];
   successful: { movieId: string; at: string; sessionId?: string }[];
 }
