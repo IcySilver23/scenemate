@@ -206,7 +206,7 @@ export function MovieDetailsPage() {
                 {movie.audienceScore ? <span className="inline-flex items-center gap-1 text-cream/70"><Users size={13} /> IMDb {movie.audienceScore.toFixed(1)}</span> : null}
               </div>
               <div className="mt-3.5 flex flex-wrap gap-2">
-                {movie.genres.map((g) => <Link key={g} to="/discover" className="rounded-full border border-white/15 bg-black/30 px-3 py-1.5 text-[11.5px] font-bold text-cream/85 backdrop-blur-sm transition-colors hover:border-brand/40 hover:text-cream">{g}</Link>)}
+                {movie.genres.map((g) => <Link key={g} to={isShow ? '/discover?kind=show' : '/discover'} className="rounded-full border border-white/15 bg-black/30 px-3 py-1.5 text-[11.5px] font-bold text-cream/85 backdrop-blur-sm transition-colors hover:border-brand/40 hover:text-cream">{g}</Link>)}
               </div>
               <p className="mt-5 max-w-[680px] text-[0.95rem] leading-relaxed text-cream/82">{movie.overview}</p>
               <div className="mt-5 flex flex-wrap items-center gap-2.5">

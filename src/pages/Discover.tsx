@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, Film, Search, Shuffle, Sparkles, Star, TrendingUp, Tv, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MovieCard, MovieRow, RowItem } from '../components/MovieCard';
@@ -19,7 +19,8 @@ export function DiscoverPage() {
   const { profile, partner, couple, user, engineCatalog, movieSource, region, rememberMovie, toggleWatchlist, notify } = useApp();
   const demoFilmCount = Object.values(engineCatalog).filter((m) => mediaKindOf(m) === 'movie').length;
   const navigate = useNavigate();
-  const [kind, setKind] = useState<MediaKind>('movie');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const kind: MediaKind = searchParams.get('kind') === 'show' ? 'show' : 'movie';
   const noun = kindLabel(kind);
   const nounPlural = kindLabel(kind, true);
   const [query, setQuery] = useState('');
@@ -55,6 +56,18 @@ export function DiscoverPage() {
   const searchRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef('');
   queryRef.current = query.trim();
+
+  function selectKind(next: MediaKind) {
+    setGenre('All');
+    setQuery('');
+    setSearchResults([]);
+    setSearchParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (next === 'show') nextParams.set('kind', 'show');
+      else nextParams.delete('kind');
+      return nextParams;
+    }, { replace: true });
+  }
 
   const loadDemoShows = async (selectedGenre: string) => {
     setLoading(true);
@@ -319,7 +332,7 @@ export function DiscoverPage() {
             <button
               key={info.id}
               type="button"
-              onClick={() => { setKind(info.id); setGenre('All'); setQuery(''); }}
+              onClick={() => selectKind(info.id)}
               className={`chip ${active ? 'chip-active' : ''}`}
               aria-pressed={active}
             >

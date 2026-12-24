@@ -550,6 +550,31 @@ test.describe('SceneMate browser flows', () => {
     await expect(page.getByRole('link', { name: /Inception/ }).first()).toBeVisible();
   });
 
+  test('scrolls Picked for you and Favorite titles rows', async ({ page }) => {
+    await enterDemoCouple(page);
+    await page.goto('/discover');
+    const discoverRow = page.locator('section').filter({ has: page.getByRole('heading', { name: /^(Picked for you|For Alex & Sam)$/ }) });
+    const discoverRail = discoverRow.locator('div.overflow-x-auto');
+    await expect(discoverRail).toBeVisible();
+
+    // Mouse wheel over the row scrolls it sideways.
+    await discoverRail.hover();
+    await page.mouse.wheel(0, 180);
+    await expect.poll(() => discoverRail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+    // Arrow buttons scroll by a page.
+    const before = await discoverRail.evaluate((el) => el.scrollLeft);
+    await discoverRow.getByRole('button', { name: /^Scroll .* right$/ }).click();
+    await expect.poll(() => discoverRail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
+
+    await page.goto('/profile');
+    const favoritesRow = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Favorite titles' }) });
+    const favoritesRail = favoritesRow.locator('div.overflow-x-auto');
+    const favoritesBefore = await favoritesRail.evaluate((el) => el.scrollLeft);
+    await favoritesRow.getByRole('button', { name: 'Scroll Favorite titles right' }).click();
+    await expect.poll(() => favoritesRail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(favoritesBefore);
+  });
+
   test('picks, swipes and rates a show in a solo show night', async ({ page }) => {
     const email = uniqueEmail('shows');
     await signUp(page, 'Riley Shows', email);
@@ -625,6 +650,29 @@ test.describe('SceneMate browser flows', () => {
     // The details link carries the show into a show night and keeps it in the swipe pool.
     await page.getByRole('link', { name: 'Make it a show night' }).click();
     await expect(page).toHaveURL(/\/night\/new\?show=tvmaze-91776/);
+    await expect(page.getByRole('button', { name: /^Shows\b/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('returns to the Shows tab when going back from a show page', async ({ page }) => {
+    const email = uniqueEmail('show-back');
+    await signUp(page, 'Riley Back', email);
+    await finishOnboardingLater(page);
+
+    await page.goto('/discover');
+    await page.getByRole('button', { name: /^Shows\b/ }).click();
+    await expect(page).toHaveURL(/\/discover\?kind=show$/);
+    await page.getByLabel('Search shows').fill('Breaking Bad');
+    await page.getByRole('link', { name: /Breaking Bad/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Breaking Bad' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/discover\?kind=show$/);
+    await expect(page.getByRole('button', { name: /^Shows\b/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Search shows')).toBeVisible();
+
+    await page.getByRole('link', { name: /Breaking Bad/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Breaking Bad' })).toBeVisible();
+    await page.goBack();
     await expect(page.getByRole('button', { name: /^Shows\b/ })).toHaveAttribute('aria-pressed', 'true');
   });
 

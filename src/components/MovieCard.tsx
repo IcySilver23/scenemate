@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Bookmark, Clock, Heart, Star } from 'lucide-react';
+import { Bookmark, ChevronLeft, ChevronRight, Clock, Heart, Star } from 'lucide-react';
 import type { Movie } from '../types';
 import { MoviePoster } from './MoviePoster';
 import { formatTitleRuntime } from '../lib/format';
@@ -54,16 +54,142 @@ export function MovieCard({ movie, className = '', badge, showRating = true, onC
 }
 
 export function MovieRow({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode }) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startLeft: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+  const [scrollState, setScrollState] = useState({ overflow: false, left: false, right: false });
+
+  function updateScrollState() {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    const next = { overflow: max > 2, left: el.scrollLeft > 2, right: el.scrollLeft < max - 2 };
+    setScrollState((prev) => (prev.overflow === next.overflow && prev.left === next.left && prev.right === next.right ? prev : next));
+  }
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    updateScrollState();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateScrollState);
+    observer?.observe(el);
+    window.addEventListener('resize', updateScrollState);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScrollState);
+    };
+  }, [children]);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    function onWheel(event: WheelEvent) {
+      const node = scrollerRef.current;
+      if (!node || event.ctrlKey) return;
+      const max = node.scrollWidth - node.clientWidth;
+      if (max <= 0) return;
+      // Let trackpads and horizontal wheels use native horizontal scrolling.
+      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      if (event.deltaY === 0) return;
+      const atStart = node.scrollLeft <= 0 && event.deltaY < 0;
+      const atEnd = node.scrollLeft >= max - 1 && event.deltaY > 0;
+      if (atStart || atEnd) return;
+      event.preventDefault();
+      node.scrollLeft += event.deltaY;
+    }
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  function scrollByPage(direction: -1 | 1) {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * Math.max(240, Math.floor(el.clientWidth * 0.8)), behavior: 'smooth' });
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    const el = scrollerRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startLeft: el.scrollLeft, moved: false };
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    const el = scrollerRef.current;
+    if (!drag || !el || drag.pointerId !== event.pointerId) return;
+    const delta = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(delta) < 5) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      el.setPointerCapture?.(event.pointerId);
+      document.body.style.userSelect = 'none';
+    }
+    el.scrollLeft = drag.startLeft - delta;
+  }
+
+  function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    const el = scrollerRef.current;
+    if (!drag || !el || drag.pointerId !== event.pointerId) return;
+    if (el.hasPointerCapture?.(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    document.body.style.userSelect = '';
+    dragRef.current = null;
+    if (drag.moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    }
+  }
+
   return (
     <section>
       <div className="mb-4 flex items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="font-display text-[1.55rem] font-medium leading-tight tracking-[-0.02em] text-cream">{title}</h2>
           {subtitle && <p className="mt-1 text-[0.82rem] text-muted">{subtitle}</p>}
         </div>
-        {action}
+        <div className="flex shrink-0 items-center gap-2">
+          {action}
+          {scrollState.overflow && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollByPage(-1)}
+                disabled={!scrollState.left}
+                aria-label={`Scroll ${title} left`}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-muted transition-colors hover:text-cream disabled:opacity-35"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollByPage(1)}
+                disabled={!scrollState.right}
+                aria-label={`Scroll ${title} right`}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-muted transition-colors hover:text-cream disabled:opacity-35"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
-      <div className="no-scrollbar -mx-4 flex snap-x gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:gap-4 sm:px-0">
+      <div
+        ref={scrollerRef}
+        onScroll={updateScrollState}
+        onDragStart={(event) => event.preventDefault()}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onClickCapture={(event) => {
+          if (!suppressClickRef.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClickRef.current = false;
+        }}
+        className="no-scrollbar -mx-4 flex snap-x gap-3.5 overflow-x-auto overscroll-x-contain px-4 pb-2 sm:mx-0 sm:gap-4 sm:px-0"
+      >
         {children}
       </div>
     </section>
