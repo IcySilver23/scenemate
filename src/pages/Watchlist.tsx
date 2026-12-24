@@ -125,7 +125,7 @@ export function WatchlistPage() {
     setError('');
     try {
       await toggleWatchlist(movieId, true);
-      notify('Saved to your shared watchlist too.', 'success');
+      notify(tab === 'upcoming' ? 'Saved to your shared watchlist. You can plan it together.' : 'Saved to your shared watchlist too.', 'success');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the shared watchlist.');
     } finally {
@@ -342,15 +342,21 @@ export function WatchlistPage() {
                       >
                         <Trash2 size={11} /> Remove
                       </button>
-                      {tab === 'mine' && couple && partner && !sharedIds.includes(movie.id) && (
+                      {(tab === 'mine' || tab === 'upcoming') && couple && partner && !sharedIds.includes(movie.id) && (
                         <button
                           type="button"
                           onClick={() => void moveToShared(movie.id)}
                           disabled={busyId !== null}
                           className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-plum transition-colors hover:text-plum/80 disabled:opacity-50"
+                          aria-label={tab === 'upcoming' ? `Share ${movie.title} with your partner` : undefined}
                         >
-                          <Heart size={11} /> Share for both
+                          <Heart size={11} /> {tab === 'upcoming' ? 'Share with partner' : 'Share for both'}
                         </button>
+                      )}
+                      {tab === 'upcoming' && couple && partner && sharedIds.includes(movie.id) && (
+                        <span className="inline-flex min-h-8 items-center gap-1 px-1 text-[11px] font-semibold text-plum/80">
+                          <Heart size={11} fill="currentColor" /> Shared with {partner.displayName.split(' ')[0]}
+                        </span>
                       )}
                       {tab === 'shared' && !mineIds.includes(movie.id) && (
                         <button
@@ -369,7 +375,7 @@ export function WatchlistPage() {
             </div>
             <p className="mt-8 text-[11px] leading-relaxed text-faint">
               {tab === 'upcoming'
-                ? 'Upcoming titles you want to catch when they come out. Only you can see this list.'
+                ? 'Upcoming titles you want to catch when they come out. Only you can see this list. Share a title to add it to your shared watchlist for both of you.'
                 : tab === 'mine'
                   ? 'Only you can see your personal watchlist. Ratings and swipes shape future picks more than saves do.'
                   : `Shared list for ${profile?.displayName.split(' ')[0]} and ${partner?.displayName.split(' ')[0]}. Either of you can remove a title or move it to a personal list.`}

@@ -4,6 +4,20 @@ import { MAX_REVIEW_LENGTH } from './preferences';
 
 export const LETTERBOXD_UNDO_MS = 24 * 60 * 60 * 1000;
 const KNOWN_FILES = ['ratings.csv', 'watched.csv', 'watchlist.csv', 'diary.csv', 'reviews.csv'] as const;
+type KnownFile = (typeof KNOWN_FILES)[number];
+// Letterboxd exports include folders such as deleted/, likes/ and orphaned/ with their own CSV files.
+// Only the root files, or files inside one top-level export folder, belong to the main import.
+const IGNORED_EXPORT_DIRS = new Set(['deleted', 'likes', 'orphaned', 'lists', 'comments']);
+
+function letterboxdCsvEntry(path: string): { base: KnownFile; depth: number } | null {
+  const parts = path.split(/[\\/]/).map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const base = parts[parts.length - 1].toLowerCase() as KnownFile;
+  if (!(KNOWN_FILES as readonly string[]).includes(base)) return null;
+  if (parts.length > 2) return null;
+  if (parts.length === 2 && IGNORED_EXPORT_DIRS.has(parts[0].toLowerCase())) return null;
+  return { base, depth: parts.length };
+}
 
 export interface LetterboxdFilm {
   key: string;
@@ -153,12 +167,18 @@ function filmFromRecord(rec: Record<string, string>): LetterboxdFilm | null {
 
 /** Parses the text of Letterboxd export CSV files into films, ratings, watchlist and diary data. */
 export function parseLetterboxdFiles(files: Record<string, string>): ParsedLetterboxd {
-  const known: Partial<Record<(typeof KNOWN_FILES)[number], string>> = {};
+  const found: Partial<Record<KnownFile, { text: string; depth: number }>> = {};
   for (const [path, text] of Object.entries(files)) {
-    const base = path.split(/[\\/]/).pop()?.toLowerCase() as (typeof KNOWN_FILES)[number] | undefined;
-    if (base && (KNOWN_FILES as readonly string[]).includes(base)) known[base] = text;
+    const entry = letterboxdCsvEntry(path);
+    if (!entry) continue;
+    const existing = found[entry.base];
+    if (!existing || entry.depth < existing.depth) found[entry.base] = { text, depth: entry.depth };
   }
-  const present = Object.keys(known) as (typeof KNOWN_FILES)[number][];
+  const known: Partial<Record<KnownFile, string>> = {};
+  for (const base of KNOWN_FILES) {
+    if (found[base]) known[base] = found[base]!.text;
+  }
+  const present = Object.keys(known) as KnownFile[];
   if (!present.length || !present.some((name) => hasNameHeader(known[name] || ''))) {
     throw new Error('This ZIP does not look like a Letterboxd export. It needs ratings.csv, watched.csv, watchlist.csv, diary.csv or reviews.csv with a Name column.');
   }
@@ -306,11 +326,16 @@ export async function readLetterboxdZipFile(file: Blob): Promise<Record<string, 
   const entries = await readZipEntries(await file.arrayBuffer());
   const decoder = new TextDecoder('utf-8');
   const files: Record<string, string> = {};
+  const found: Partial<Record<KnownFile, { text: string; depth: number }>> = {};
   for (const entry of entries) {
-    const base = entry.name.split(/[\\/]/).pop()?.toLowerCase() || '';
-    if ((KNOWN_FILES as readonly string[]).includes(base)) {
-      files[base] = decoder.decode(entry.data);
-    }
+    const info = letterboxdCsvEntry(entry.name);
+    if (!info) continue;
+    const text = decoder.decode(entry.data);
+    const existing = found[info.base];
+    if (!existing || info.depth < existing.depth) found[info.base] = { text, depth: info.depth };
+  }
+  for (const base of KNOWN_FILES) {
+    if (found[base]) files[base] = found[base]!.text;
   }
   return files;
 }

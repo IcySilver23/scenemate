@@ -1,4 +1,4 @@
-import type { MediaKind, Movie, NightFilters, Provider, ProviderMonetization } from '../types';
+import type { CastCreditRef, CrewCreditRef, MediaKind, Movie, NightFilters, Provider, ProviderMonetization } from '../types';
 import { normalizeTitle } from './letterboxd';
 import { getSeedItems, getSeedMovies, getSeedShows } from './seedCatalog';
 import { mediaKindOf } from './constants';
@@ -1032,6 +1032,14 @@ function providersFromWatch(data: any, region: string): Provider[] {
 function mapTvDetails(d: any, region: string): Movie {
   const date = d.first_air_date || '';
   const creators = uniqueStrings(((d.created_by || []) as any[]).map((c) => c.name));
+  const castRowsTv = (d.credits?.cast || []) as any[];
+  const castCreditsTv: CastCreditRef[] = castRowsTv
+    .filter((c) => c && Number.isFinite(Number(c.id)) && c.name)
+    .slice(0, 10)
+    .map((c) => ({ id: Number(c.id), name: String(c.name), character: c.character ? String(c.character) : '' }));
+  const crewCreditsTv: CrewCreditRef[] = ((d.created_by || []) as any[])
+    .filter((c) => c && Number.isFinite(Number(c.id)) && c.name)
+    .map((c) => ({ id: Number(c.id), name: String(c.name), job: 'Creator' }));
   const videos = (d.videos?.results || []) as any[];
   const trailer = videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) || videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') || videos.find((v) => v.site === 'YouTube');
   const watch = d['watch/providers'];
@@ -1067,8 +1075,10 @@ function mapTvDetails(d: any, region: string): Movie {
     spokenLanguages: (d.spoken_languages || []).map((l: any) => l.english_name || l.name),
     director: creators[0] || '',
     directors: creators.slice(0, 3),
-    cast: ((d.credits?.cast || []) as any[]).slice(0, 10).map((c) => c.name),
+    cast: castRowsTv.slice(0, 10).map((c) => c.name),
     writers: creators.slice(0, 4),
+    castCredits: castCreditsTv,
+    crewCredits: crewCreditsTv,
     contentRating: regionRating || usRating || null,
     trailerKey: trailer?.key || '',
     providers: providers.length ? { [region]: providers } : {},
@@ -1086,6 +1096,15 @@ function mapDetails(d: any, region: string): Movie {
   const crew = (d.credits?.crew || []) as any[];
   const directors = [...new Set(crew.filter((c) => c.job === 'Director').map((c) => c.name))].slice(0, 3);
   const writers = [...new Set(crew.filter((c) => ['Writer', 'Screenplay', 'Story'].includes(c.job)).map((c) => c.name))].slice(0, 4);
+  const castRows = (d.credits?.cast || []) as any[];
+  const castCredits: CastCreditRef[] = castRows
+    .filter((c) => c && Number.isFinite(Number(c.id)) && c.name)
+    .slice(0, 10)
+    .map((c) => ({ id: Number(c.id), name: String(c.name), character: c.character ? String(c.character) : '' }));
+  const crewCredits: CrewCreditRef[] = crew
+    .filter((c) => c && Number.isFinite(Number(c.id)) && c.name && ['Director', 'Writer', 'Screenplay', 'Story'].includes(c.job))
+    .slice(0, 12)
+    .map((c) => ({ id: Number(c.id), name: String(c.name), job: String(c.job) }));
   const videos = (d.videos?.results || []) as any[];
   const trailer = videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) || videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') || videos.find((v) => v.site === 'YouTube');
   const watch = d['watch/providers'];
@@ -1117,8 +1136,10 @@ function mapDetails(d: any, region: string): Movie {
     spokenLanguages: (d.spoken_languages || []).map((l: any) => l.english_name || l.name),
     director: directors[0] || '',
     directors,
-    cast: ((d.credits?.cast || []) as any[]).slice(0, 10).map((c) => c.name),
+    cast: castRows.slice(0, 10).map((c) => c.name),
     writers,
+    castCredits,
+    crewCredits,
     contentRating: regionRelease?.certification || usRelease?.certification || null,
     trailerKey: trailer?.key || '',
     providers: providers.length ? { [region]: providers } : {},
@@ -1681,6 +1702,66 @@ export async function getQuickPickShows(mode: MovieSourceMode, region: string): 
     }
   } catch { /* fall through to the bundled show catalog */ }
   return [...getSeedShows()].sort((a, b) => b.popularity - a.popularity).slice(0, 18);
+}
+
+export interface PersonCredit {
+  movie: Movie;
+  roles: string[];
+}
+
+export interface PersonDetails {
+  id: number;
+  name: string;
+  biography: string;
+  profilePath: string;
+  knownForDepartment: string;
+  birthday: string;
+  placeOfBirth: string;
+  credits: PersonCredit[];
+}
+
+/** Loads a TMDB person and their combined movie and show credits. */
+export async function getPersonDetails(personId: number, region: string): Promise<PersonDetails> {
+  const id = Math.floor(Number(personId));
+  if (!Number.isFinite(id) || id <= 0) throw new MovieServiceError('That person could not be found.', 'not_found');
+  const cacheKey = `person:${id}:${region}`;
+  return withStaleCache(cacheKey, async () => {
+    const [person, credits] = await Promise.all([
+      tmdb<any>(`person/${id}`),
+      tmdb<any>(`person/${id}/combined_credits`),
+    ]);
+    const entries = new Map<string, PersonCredit>();
+    const add = (row: any, kind: 'cast' | 'crew') => {
+      if (!row || (row.media_type !== 'movie' && row.media_type !== 'tv')) return;
+      const mediaKind: MediaKind = row.media_type === 'tv' ? 'show' : 'movie';
+      const movie = mapSummary(row, mediaKind);
+      if (!movie.posterPath) return;
+      const role = kind === 'cast'
+        ? (row.character ? String(row.character) : 'Actor')
+        : (row.job ? String(row.job) : 'Crew');
+      const existing = entries.get(movie.id);
+      if (existing) {
+        if (!existing.roles.includes(role)) existing.roles.push(role);
+        return;
+      }
+      entries.set(movie.id, { movie, roles: [role] });
+    };
+    for (const row of (credits.cast || []) as any[]) add(row, 'cast');
+    for (const row of (credits.crew || []) as any[]) add(row, 'crew');
+    const list = [...entries.values()].sort((a, b) => b.movie.popularity - a.movie.popularity || b.movie.year - a.movie.year);
+    const out: PersonDetails = {
+      id,
+      name: person.name || 'Unknown person',
+      biography: person.biography || '',
+      profilePath: person.profile_path || '',
+      knownForDepartment: person.known_for_department || '',
+      birthday: person.birthday || '',
+      placeOfBirth: person.place_of_birth || '',
+      credits: list,
+    };
+    writeCache(cacheKey, out, 1000 * 60 * 60 * 24);
+    return out;
+  });
 }
 
 export async function getQuickPickMovies(mode: MovieSourceMode, region: string): Promise<Movie[]> {

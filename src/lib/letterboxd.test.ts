@@ -126,6 +126,19 @@ describe('Letterboxd file parsing', () => {
     expect(parsed.reviewCount).toBe(2);
   });
 
+  it('ignores nested Letterboxd folders such as deleted, likes and orphaned', () => {
+    const rootReviews = 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n2024-01-01,Inception,2010,https://x,4.5,No,Great,,\n';
+    const parsed = parseLetterboxdFiles({
+      'reviews.csv': rootReviews,
+      'deleted/reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n',
+      'likes/reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n2024-02-01,Other,2020,https://x,4,No,Liked,,\n',
+      'orphaned/reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n',
+      'letterboxd-export/reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n2024-03-01,Wrapped,2021,https://x,4,No,Old wrapper,,\n',
+    });
+    expect(parsed.reviewCount).toBe(1);
+    expect(parsed.reviews).toEqual([{ key: keyOf('Inception', 2010), date: '2024-01-01', text: 'Great' }]);
+  });
+
   it('works when optional files are missing', () => {
     const parsed = parseLetterboxdFiles({ 'watched.csv': 'Date,Name,Year\n2024-01-01,Heat,1995\n' });
     expect(parsed.films).toHaveLength(1);
@@ -153,6 +166,19 @@ describe('ZIP reading', () => {
     expect(Object.keys(files)).toEqual(['ratings.csv']);
     const parsed = parseLetterboxdFiles(files);
     expect(parsed.ratings).toEqual([{ key: keyOf('Heat', 1995), rating: 5 }]);
+  });
+
+  it('reads the root reviews.csv and ignores nested export folders', async () => {
+    const buffer = buildStoredZip({
+      'deleted/reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n',
+      'reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n2024-01-01,Inception,2010,https://x,4.5,No,Great,,\n',
+      'likes/reviews.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n2024-02-01,Other,2020,https://x,4,No,Liked,,\n',
+    });
+    const files = await readLetterboxdZipFile(new Blob([buffer]));
+    expect(Object.keys(files)).toEqual(['reviews.csv']);
+    const parsed = parseLetterboxdFiles(files);
+    expect(parsed.reviewCount).toBe(1);
+    expect(parsed.reviews[0].text).toBe('Great');
   });
 
   it('rejects files that are not ZIP archives', async () => {

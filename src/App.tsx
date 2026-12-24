@@ -15,6 +15,7 @@ const OnboardingPage = lazy(() => import('./pages/Onboarding').then((m) => ({ de
 const HomePage = lazy(() => import('./pages/Home').then((m) => ({ default: m.HomePage })));
 const DiscoverPage = lazy(() => import('./pages/Discover').then((m) => ({ default: m.DiscoverPage })));
 const MovieDetailsPage = lazy(() => import('./pages/MovieDetails').then((m) => ({ default: m.MovieDetailsPage })));
+const PersonPage = lazy(() => import('./pages/Person').then((m) => ({ default: m.PersonPage })));
 const WatchlistPage = lazy(() => import('./pages/Watchlist').then((m) => ({ default: m.WatchlistPage })));
 const HistoryPage = lazy(() => import('./pages/History').then((m) => ({ default: m.HistoryPage })));
 const CouplePage = lazy(() => import('./pages/Couple').then((m) => ({ default: m.CouplePage })));
@@ -104,6 +105,7 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="discover" element={<DiscoverPage />} />
           <Route path="movie/:id" element={<MovieDetailsPage />} />
+          <Route path="person/:id" element={<PersonPage />} />
           <Route path="watchlist" element={<WatchlistPage />} />
           <Route path="history" element={<HistoryPage />} />
           <Route path="couple" element={<CouplePage />} />

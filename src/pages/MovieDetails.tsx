@@ -149,6 +149,10 @@ export function MovieDetailsPage() {
   const kind = mediaKindOf(movie);
   const isShow = kind === 'show';
   const noun = kindLabel(kind);
+  const crewRefs = movie.crewCredits ?? [];
+  const castRefs = movie.castCredits ?? [];
+  const personIdForCrew = (name: string, jobs: string[]) => crewRefs.find((c) => c.name === name && jobs.includes(c.job))?.id;
+  const personIdForCast = (name: string) => castRefs.find((c) => c.name === name)?.id;
 
   async function runAction(key: string, action: () => Promise<void>, success?: string) {
     if (busy) return;
@@ -446,7 +450,7 @@ export function MovieDetailsPage() {
             <section className="panel p-5 sm:p-6">
               <p className="eyebrow mb-1.5">Cast & crew</p>
               <h2 className="font-display text-[1.6rem] font-medium leading-tight tracking-[-0.02em] text-cream">The people behind it</h2>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-muted">Tap the heart next to a director or actor to follow them. Favorites boost titles with people you follow and count toward couple compatibility.</p>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-muted">Tap a name to see their films and shows. Tap the heart to follow a director or actor. Favorites boost titles with people you follow and count toward couple compatibility.</p>
               <div className="mt-4 grid gap-5 sm:grid-cols-[220px_1fr]">
                 <dl className="space-y-3 text-[12.5px]">
                   {movie.directors && movie.directors.length > 0 ? (
@@ -455,21 +459,29 @@ export function MovieDetailsPage() {
                       <dd className="mt-1.5 flex flex-wrap gap-1.5">
                         {movie.directors.map((name) => {
                           const favorite = isFavoritePerson(name, 'director');
+                          const personId = personIdForCrew(name, isShow ? ['Creator', 'Director'] : ['Director']);
                           return (
-                            <button
+                            <span
                               key={name}
-                              type="button"
-                              onClick={() => void runAction(`person-director-${name}`, async () => {
-                                await toggleFavoritePerson(name, 'director');
-                                notify(favorite ? `Removed ${name} from favorite directors.` : `Added ${name} to favorite directors.`, 'success');
-                              })}
-                              disabled={busy !== null}
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${favorite ? 'border-brand/45 bg-brand/15 text-brand-soft' : 'border-white/[0.09] bg-white/[0.03] text-cream hover:border-brand/35'}`}
-                              aria-pressed={favorite}
-                              aria-label={`${favorite ? 'Remove' : 'Favorite'} director ${name}`}
+                              className={`inline-flex items-center gap-1 rounded-full border py-1 pl-2.5 pr-1 text-[12px] font-semibold transition-colors ${favorite ? 'border-brand/45 bg-brand/15 text-brand-soft' : 'border-white/[0.09] bg-white/[0.03] text-cream'}`}
                             >
-                              {busy === `person-director-${name}` ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={12} fill={favorite ? 'currentColor' : 'none'} />} {name}
-                            </button>
+                              {personId ? (
+                                <Link to={`/person/${personId}`} className="transition-colors hover:underline">{name}</Link>
+                              ) : <span>{name}</span>}
+                              <button
+                                type="button"
+                                onClick={() => void runAction(`person-director-${name}`, async () => {
+                                  await toggleFavoritePerson(name, 'director');
+                                  notify(favorite ? `Removed ${name} from favorite directors.` : `Added ${name} to favorite directors.`, 'success');
+                                })}
+                                disabled={busy !== null}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-white/10 disabled:opacity-50"
+                                aria-pressed={favorite}
+                                aria-label={`${favorite ? 'Remove' : 'Favorite'} director ${name}`}
+                              >
+                                {busy === `person-director-${name}` ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={12} fill={favorite ? 'currentColor' : 'none'} />}
+                              </button>
+                            </span>
                           );
                         })}
                       </dd>
@@ -479,27 +491,47 @@ export function MovieDetailsPage() {
                       <dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">{isShow ? 'Creator' : 'Director'}</dt>
                       <dd className="mt-1.5">
                         {(() => {
-                          const favorite = isFavoritePerson(movie.director, 'director');
+                          const name = movie.director!;
+                          const favorite = isFavoritePerson(name, 'director');
+                          const personId = personIdForCrew(name, isShow ? ['Creator', 'Director'] : ['Director']);
                           return (
-                            <button
-                              type="button"
-                              onClick={() => void runAction(`person-director-${movie.director}`, async () => {
-                                await toggleFavoritePerson(movie.director!, 'director');
-                                notify(favorite ? `Removed ${movie.director} from favorite directors.` : `Added ${movie.director} to favorite directors.`, 'success');
-                              })}
-                              disabled={busy !== null}
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${favorite ? 'border-brand/45 bg-brand/15 text-brand-soft' : 'border-white/[0.09] bg-white/[0.03] text-cream hover:border-brand/35'}`}
-                              aria-pressed={favorite}
-                              aria-label={`${favorite ? 'Remove' : 'Favorite'} director ${movie.director}`}
-                            >
-                              <Heart size={12} fill={favorite ? 'currentColor' : 'none'} /> {movie.director}
-                            </button>
+                            <span className={`inline-flex items-center gap-1 rounded-full border py-1 pl-2.5 pr-1 text-[12px] font-semibold transition-colors ${favorite ? 'border-brand/45 bg-brand/15 text-brand-soft' : 'border-white/[0.09] bg-white/[0.03] text-cream'}`}>
+                              {personId ? <Link to={`/person/${personId}`} className="transition-colors hover:underline">{name}</Link> : <span>{name}</span>}
+                              <button
+                                type="button"
+                                onClick={() => void runAction(`person-director-${name}`, async () => {
+                                  await toggleFavoritePerson(name, 'director');
+                                  notify(favorite ? `Removed ${name} from favorite directors.` : `Added ${name} to favorite directors.`, 'success');
+                                })}
+                                disabled={busy !== null}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-white/10 disabled:opacity-50"
+                                aria-pressed={favorite}
+                                aria-label={`${favorite ? 'Remove' : 'Favorite'} director ${name}`}
+                              >
+                                <Heart size={12} fill={favorite ? 'currentColor' : 'none'} />
+                              </button>
+                            </span>
                           );
                         })()}
                       </dd>
                     </div>
                   ) : null}
-                  {movie.writers && movie.writers.length > 0 && !isShow && <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Writers</dt><dd className="mt-1 leading-relaxed text-cream/80">{movie.writers.join(', ')}</dd></div>}
+                  {movie.writers && movie.writers.length > 0 && !isShow && (
+                    <div>
+                      <dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Writers</dt>
+                      <dd className="mt-1 leading-relaxed text-cream/80">
+                        {movie.writers.map((name, index) => {
+                          const personId = personIdForCrew(name, ['Writer', 'Screenplay', 'Story', 'Creator']);
+                          return (
+                            <span key={name}>
+                              {index > 0 ? ', ' : ''}
+                              {personId ? <Link to={`/person/${personId}`} className="text-brand-soft transition-colors hover:text-brand hover:underline">{name}</Link> : name}
+                            </span>
+                          );
+                        })}
+                      </dd>
+                    </div>
+                  )}
                   <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Original language</dt><dd className="mt-1 leading-relaxed text-cream/80">{LANGUAGE_LABELS[movie.originalLanguage] || movie.originalLanguage.toUpperCase()}</dd></div>
                   {movie.releaseDate && <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">{isShow ? 'First aired' : 'Release date'}</dt><dd className="mt-1 leading-relaxed text-cream/80">{formatLongDate(movie.releaseDate)}</dd></div>}
                   {isShow && movie.seasons ? <div><dt className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-faint">Seasons</dt><dd className="mt-1 leading-relaxed text-cream/80">{movie.seasons}</dd></div> : null}
@@ -510,23 +542,35 @@ export function MovieDetailsPage() {
                     <div className="flex flex-wrap gap-2">
                       {movie.cast.slice(0, 10).map((name) => {
                         const favorite = isFavoritePerson(name, 'actor');
-                        return (
-                          <button
-                            key={name}
-                            type="button"
-                            onClick={() => void runAction(`person-actor-${name}`, async () => {
-                              await toggleFavoritePerson(name, 'actor');
-                              notify(favorite ? `Removed ${name} from favorite actors.` : `Added ${name} to favorite actors.`, 'success');
-                            })}
-                            disabled={busy !== null}
-                            className={`inline-flex items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-2.5 text-[12px] font-semibold transition-colors ${favorite ? 'border-brand/45 bg-brand/15 text-brand-soft' : 'border-white/[0.07] bg-white/[0.03] text-cream/85 hover:border-brand/35'}`}
-                            aria-pressed={favorite}
-                            aria-label={`${favorite ? 'Remove' : 'Favorite'} actor ${name}`}
-                          >
+                        const personId = personIdForCast(name);
+                        const personContent = (
+                          <>
                             <span className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold ${favorite ? 'bg-brand/25 text-brand-soft' : 'bg-plum/25 text-plum'}`}>{initials(name)}</span>
                             {name}
-                            {busy === `person-actor-${name}` ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={12} fill={favorite ? 'currentColor' : 'none'} />}
-                          </button>
+                          </>
+                        );
+                        return (
+                          <span
+                            key={name}
+                            className={`inline-flex items-center gap-1 rounded-full border py-1 pl-1 pr-1 text-[12px] font-semibold transition-colors ${favorite ? 'border-brand/45 bg-brand/15 text-brand-soft' : 'border-white/[0.07] bg-white/[0.03] text-cream/85'}`}
+                          >
+                            {personId ? (
+                              <Link to={`/person/${personId}`} className="inline-flex items-center gap-1.5 rounded-full pl-0.5 transition-colors hover:text-cream hover:underline">{personContent}</Link>
+                            ) : <span className="inline-flex items-center gap-1.5 pl-0.5">{personContent}</span>}
+                            <button
+                              type="button"
+                              onClick={() => void runAction(`person-actor-${name}`, async () => {
+                                await toggleFavoritePerson(name, 'actor');
+                                notify(favorite ? `Removed ${name} from favorite actors.` : `Added ${name} to favorite actors.`, 'success');
+                              })}
+                              disabled={busy !== null}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-white/10 disabled:opacity-50"
+                              aria-pressed={favorite}
+                              aria-label={`${favorite ? 'Remove' : 'Favorite'} actor ${name}`}
+                            >
+                              {busy === `person-actor-${name}` ? <Spinner className="h-3.5 w-3.5" /> : <Heart size={12} fill={favorite ? 'currentColor' : 'none'} />}
+                            </button>
+                          </span>
                         );
                       })}
                     </div>

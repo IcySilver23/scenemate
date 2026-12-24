@@ -25,6 +25,7 @@ const ROUTE_TITLES: [RegExp, string][] = [
   [/^\/$/, 'Home'],
   [/^\/discover/, 'Discover'],
   [/^\/movie\//, 'Title details'],
+  [/^\/person\//, 'Cast & crew'],
   [/^\/watchlist/, 'Watchlist'],
   [/^\/history/, 'History'],
   [/^\/couple\/partner/, 'Partner profile'],

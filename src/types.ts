@@ -28,6 +28,18 @@ export interface Provider {
   monetization?: ProviderMonetization[];
 }
 
+export interface CastCreditRef {
+  id: number;
+  name: string;
+  character?: string;
+}
+
+export interface CrewCreditRef {
+  id: number;
+  name: string;
+  job: string;
+}
+
 export interface Movie {
   id: string;
   /** Movies are the default. Shows use the same model so rating, swiping and history work the same way. */
@@ -54,6 +66,10 @@ export interface Movie {
   directors?: string[];
   cast?: string[];
   writers?: string[];
+  /** TMDB people for cast names, used to open person detail pages. */
+  castCredits?: CastCreditRef[];
+  /** TMDB people for directors, creators and writers, used to open person detail pages. */
+  crewCredits?: CrewCreditRef[];
   contentRating?: string | null;
   trailerKey?: string;
   providers?: Record<string, Provider[]>;
