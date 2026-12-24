@@ -21,7 +21,7 @@ test.describe('SceneMate browser flows', () => {
     await signUp(page, 'Riley Signup', email);
 
     await expect(page.getByText(/Step 1 of 4/)).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Which films stay with you/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Which movies and shows stay with you/i })).toBeVisible();
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('heading', { name: /What are you drawn to/i })).toBeVisible();
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -35,6 +35,37 @@ test.describe('SceneMate browser flows', () => {
     await page.goto('/profile');
     await expect(page.getByRole('heading', { level: 1, name: 'Riley Signup' })).toBeVisible();
     await expect(page.getByText(email, { exact: true })).toBeVisible();
+  });
+
+  test('searches and rates a movie and a show during onboarding', async ({ page }) => {
+    const email = uniqueEmail('onboarding-titles');
+    await signUp(page, 'Riley Titles', email);
+
+    await expect(page.getByRole('heading', { name: /Which movies and shows stay with you/i })).toBeVisible();
+    await page.getByLabel('Search movies to rate').fill('Inception');
+    await expect(page.getByRole('button', { name: 'Add Inception', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Add Inception', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Update Inception', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Shows', exact: true }).click();
+    await expect(page.getByText(/Popular shows right now/)).toBeVisible();
+    await page.getByLabel('Search shows to rate').fill('Breaking Bad');
+    await expect(page.getByRole('button', { name: 'Add Breaking Bad', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Add Breaking Bad', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Update Breaking Bad', exact: true })).toBeVisible();
+    await expect(page.getByText('2 rated · 2 favorites')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByText(/You rated 2 titles/)).toBeVisible();
+    await page.getByRole('button', { name: 'Finish my profile' }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.goto('/history');
+    await page.getByRole('button', { name: /^Ratings/ }).click();
+    await expect(page.getByRole('heading', { name: 'Inception' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Breaking Bad' })).toBeVisible();
   });
 
   test('create an invite code and join a couple', async ({ page, context }) => {

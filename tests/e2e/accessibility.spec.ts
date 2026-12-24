@@ -51,7 +51,7 @@ test.describe('automated accessibility checks', () => {
 
   test('onboarding has no axe violations', async ({ page }) => {
     await signUp(page, 'Riley Access', uniqueEmail('axe-onboarding'));
-    await expect(page.getByRole('heading', { name: /Which films stay with you/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Which movies and shows stay with you/i })).toBeVisible();
     await expectNoAxeViolations(page, 'Onboarding step 1');
   });
 

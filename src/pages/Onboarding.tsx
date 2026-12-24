@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowLeft, ArrowRight, Check, Film, Heart, Search, Sparkles, X,
+  ArrowLeft, ArrowRight, Check, Film, Heart, Search, Sparkles, Tv, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
@@ -11,24 +11,24 @@ import { RatingStars } from '../components/RatingStars';
 import { LetterboxdImport } from '../components/LetterboxdImport';
 import { EmptyState, ErrorBanner, Spinner } from '../components/Ui';
 import {
-  DECADES, EMOTIONS, GENRES, LANGUAGES, LENGTH_OPTIONS, PACING_OPTIONS, THEMES, emptyTaste, normalizeTaste,
+  DECADES, EMOTIONS, GENRES, LANGUAGES, LENGTH_OPTIONS, MEDIA_KIND_OPTIONS, PACING_OPTIONS, THEMES, emptyTaste, normalizeTaste,
 } from '../lib/constants';
-import type { AffinityLevel, LengthPref, Movie, Pacing, TasteProfile } from '../types';
+import type { AffinityLevel, LengthPref, MediaKind, Movie, Pacing, TasteProfile } from '../types';
 import { clearRedirect, takeRedirect } from '../lib/authRedirect';
-import { getMovieById, getQuickPickMovies, searchMovies } from '../lib/movieService';
+import { getMovieById, getQuickPickMovies, getQuickPickShows, searchMoviesPage } from '../lib/movieService';
 
 const STEPS = [
-  { id: 'films', label: 'Movies' },
+  { id: 'titles', label: 'Titles' },
   { id: 'genres', label: 'Genres' },
   { id: 'story', label: 'Story' },
   { id: 'refine', label: 'Refine' },
 ];
 
 const STEP_COPY = [
-  { title: 'Which films stay with you?', text: 'Search for movies you love, then rate them. A few ratings teach us more than a long questionnaire.' },
+  { title: 'Which movies and shows stay with you?', text: 'Search for movies and shows you love, then rate them. A few ratings teach us more than a long questionnaire.' },
   { title: 'What are you drawn to?', text: 'Pick the genres you reach for first. Choose three to five for the best start.' },
   { title: 'How should a story feel?', text: 'Choose storytelling styles, pacing and the emotions you want from a great night in.' },
-  { title: 'The details that matter.', text: 'Fine-tune eras, language, animation, scares and the kind of film you usually pick.' },
+  { title: 'The details that matter.', text: 'Fine-tune eras, language, animation, scares and the kind of title you usually pick.' },
 ];
 
 function toggle<T>(list: T[], value: T): T[] {
@@ -44,6 +44,7 @@ export function OnboardingPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
+  const [kind, setKind] = useState<MediaKind>('movie');
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Movie[]>([]);
   const [quickPicks, setQuickPicks] = useState<Movie[]>([]);
@@ -64,12 +65,13 @@ export function OnboardingPage() {
   useEffect(() => {
     let alive = true;
     setPicksLoading(true);
-    getQuickPickMovies(movieSource, region)
+    const loadPicks = kind === 'show' ? getQuickPickShows : getQuickPickMovies;
+    loadPicks(movieSource, region)
       .then((list) => { if (alive) setQuickPicks(list.slice(0, 12)); })
       .catch(() => { if (alive) setQuickPicks([]); })
       .finally(() => { if (alive) setPicksLoading(false); });
     return () => { alive = false; };
-  }, [movieSource, region]);
+  }, [movieSource, region, kind]);
 
   useEffect(() => {
     const q = query.trim();
@@ -79,8 +81,8 @@ export function OnboardingPage() {
     setSearchError('');
     const timer = window.setTimeout(async () => {
       try {
-        const results = await searchMovies(q, movieSource, region);
-        if (alive) setSearchResults(results.slice(0, 12));
+        const page = await searchMoviesPage(q, movieSource, region, 1, kind);
+        if (alive) setSearchResults(page.results.slice(0, 12));
       } catch (error) {
         if (alive) { setSearchResults([]); setSearchError(error instanceof Error ? error.message : 'Search failed. Try again.'); }
       } finally {
@@ -88,7 +90,7 @@ export function OnboardingPage() {
       }
     }, 260);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [query, movieSource, region]);
+  }, [query, movieSource, region, kind]);
 
   const peopleSuggestions = useMemo(() => {
     const movies = Object.values(engineCatalog);
@@ -254,15 +256,32 @@ export function OnboardingPage() {
                   onApply={(next) => setTaste(next)}
                   onRestore={(previous) => setTaste(previous)}
                 />
+                <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Movies or shows">
+                  {MEDIA_KIND_OPTIONS.map((info) => {
+                    const active = kind === info.id;
+                    const Icon = info.id === 'show' ? Tv : Film;
+                    return (
+                      <button
+                        key={info.id}
+                        type="button"
+                        onClick={() => { setKind(info.id); setQuery(''); setSearchResults([]); }}
+                        className={`chip ${active ? 'chip-active' : ''}`}
+                        aria-pressed={active}
+                      >
+                        <Icon size={14} /> {info.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <div className="relative">
                   <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
                   <input
                     ref={searchInputRef}
                     className="field !rounded-full !py-4 !pl-11 !pr-11 text-[0.95rem]"
-                    placeholder="Search 300+ films: Inception, La La Land, Parasite…"
+                    placeholder={kind === 'show' ? 'Search shows and anime: Breaking Bad, One Piece…' : 'Search movies: Inception, La La Land, Parasite…'}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    aria-label="Search movies to rate"
+                    aria-label={kind === 'show' ? 'Search shows to rate' : 'Search movies to rate'}
                   />
                   {query && (
                     <button type="button" onClick={() => { setQuery(''); searchInputRef.current?.focus(); }} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-faint hover:text-cream" aria-label="Clear search">
@@ -275,9 +294,9 @@ export function OnboardingPage() {
                   <div className="mt-5">
                     {searchError && <ErrorBanner message={searchError} />}
                     {searching ? (
-                      <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted"><Spinner className="h-5 w-5 text-brand" /> Searching movies…</div>
+                      <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted"><Spinner className="h-5 w-5 text-brand" /> Searching {kind === 'show' ? 'shows' : 'movies'}…</div>
                     ) : !searchError && searchResults.length === 0 ? (
-                      <EmptyState icon={Film} title="No films found" text={`We could not find “${query.trim()}”. Try a shorter title or another spelling.`} />
+                      <EmptyState icon={kind === 'show' ? Tv : Film} title={`No ${kind === 'show' ? 'shows' : 'movies'} found`} text={`We could not find “${query.trim()}”. Try a shorter title or another spelling.`} />
                     ) : (
                       <div className="grid gap-2 sm:grid-cols-2">
                         {searchResults.map((movie) => {
@@ -289,7 +308,7 @@ export function OnboardingPage() {
                               </button>
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-semibold text-cream">{movie.title}</p>
-                                <p className="mt-0.5 truncate text-[11px] text-faint">{movie.year} · {movie.genres.slice(0, 2).join(' · ') || 'Film'}</p>
+                                <p className="mt-0.5 truncate text-[11px] text-faint">{movie.year}{movie.kind === 'show' ? ' · TV show' : ''} · {movie.genres.slice(0, 2).join(' · ') || (movie.kind === 'show' ? 'Show' : 'Movie')}</p>
                                 <div className="mt-1.5">
                                   <RatingStars value={rating || 0} size={16} allowClear onChange={(value) => rateMovie(movie, value)} />
                                 </div>
@@ -311,14 +330,14 @@ export function OnboardingPage() {
                 ) : (
                   <div>
                     <div className="mb-3 flex items-center justify-between">
-                      <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-faint">Popular right now · tap to add at 5 stars</p>
+                      <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-faint">{kind === 'show' ? 'Popular shows' : 'Popular movies'} right now · tap to add at 5 stars</p>
                     </div>
                     {picksLoading ? (
                       <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
                         {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton aspect-[2/3] !rounded-2xl" />)}
                       </div>
                     ) : quickPicks.length === 0 ? (
-                      <div className="notice">Quick picks are not available right now. Use the search box above to find films you love.</div>
+                      <div className="notice">Quick picks are not available right now. Use the search box above to find a movie or show you love.</div>
                     ) : (
                       <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-6">
                         {quickPicks.slice(0, 12).map((movie) => {
@@ -332,7 +351,7 @@ export function OnboardingPage() {
                                 </span>
                               </div>
                               <p className="mt-2 truncate text-[12px] font-semibold text-cream">{movie.title}</p>
-                              <p className="text-[10px] text-faint">{movie.year}</p>
+                              <p className="text-[10px] text-faint">{movie.year}{movie.kind === 'show' ? ' · TV show' : ''}</p>
                             </button>
                           );
                         })}
@@ -345,7 +364,7 @@ export function OnboardingPage() {
                   <div className="mb-3 flex items-end justify-between">
                     <div>
                       <h2 className="font-display text-xl font-medium text-cream">Your ratings</h2>
-                      <p className="mt-0.5 text-[12px] text-faint">{ratedIds.length === 0 ? 'No films yet. Add at least one you love.' : `${ratedIds.length} rated · ${taste.favoriteMovies.length} favorite${taste.favoriteMovies.length === 1 ? '' : 's'}`}</p>
+                      <p className="mt-0.5 text-[12px] text-faint">{ratedIds.length === 0 ? 'No titles yet. Add at least one you love.' : `${ratedIds.length} rated · ${taste.favoriteMovies.length} favorite${taste.favoriteMovies.length === 1 ? '' : 's'}`}</p>
                     </div>
                     {taste.favoriteMovies.length > 0 && <span className="badge badge-brand"><Heart size={11} fill="currentColor" /> Favorites shape your profile</span>}
                   </div>
@@ -353,7 +372,7 @@ export function OnboardingPage() {
                     <div className="panel-soft flex flex-col items-center gap-2 border-dashed px-4 py-9 text-center">
                       <Sparkles size={20} className="text-plum" />
                       <p className="text-sm font-semibold text-cream">Your taste starts here</p>
-                      <p className="max-w-sm text-[12px] leading-relaxed text-faint">Pick a few films you love, and a couple you do not. The engine compares their themes, tone, pacing and people.</p>
+                      <p className="max-w-sm text-[12px] leading-relaxed text-faint">Pick a few movies and shows you love, and a couple you do not. The engine compares their themes, tone, pacing and people.</p>
                     </div>
                   ) : (
                     <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
@@ -373,7 +392,7 @@ export function OnboardingPage() {
                               </button>
                             </div>
                             <p className="mt-2 truncate text-[12px] font-semibold text-cream">{movie.title}</p>
-                            <p className="text-[10px] text-faint">{movie.year}</p>
+                            <p className="text-[10px] text-faint">{movie.year}{movie.kind === 'show' ? ' · TV show' : ''}</p>
                             <div className="mt-1.5 flex items-center justify-between">
                               <RatingStars value={rating} size={13} allowClear onChange={(v) => rateMovie(movie, v)} />
                               <button type="button" onClick={() => rateMovie(movie, 0)} className="rounded-full p-1 text-faint hover:text-cream" aria-label={`Remove ${movie.title}`}><X size={12} /></button>
@@ -456,7 +475,7 @@ export function OnboardingPage() {
                     </div>
                   </div>
                   <div>
-                    <h2 className="font-display mb-3 text-xl font-medium text-cream">Movie length</h2>
+                    <h2 className="font-display mb-3 text-xl font-medium text-cream">Watch length</h2>
                     <div className="grid grid-cols-2 gap-2">
                       {LENGTH_OPTIONS.map((option) => {
                         const active = taste.lengthPref === option.value;
@@ -519,7 +538,7 @@ export function OnboardingPage() {
                     <div key={key} className="panel-soft p-4">
                       <div className="mb-3 flex items-center justify-between">
                         <h3 className="text-sm font-bold text-cream">{key === 'animation' ? 'Animation' : 'Anime'}</h3>
-                        <span className="text-[11px] text-faint">{key === 'animation' ? 'Any style of animated film' : 'Japanese animation'}</span>
+                        <span className="text-[11px] text-faint">{key === 'animation' ? 'Any style of animation' : 'Japanese animation'}</span>
                       </div>
                       <div className="grid grid-cols-3 gap-1 rounded-full border border-white/[0.07] bg-black/20 p-1">
                         {([['love', 'Love it'], ['ok', 'Open to it'], ['avoid', 'Avoid']] as [AffinityLevel, string][]).map(([value, label]) => (
@@ -555,7 +574,7 @@ export function OnboardingPage() {
                     min={0}
                     max={100}
                     step={5}
-                    display={taste.indieAffinity < 30 ? 'Big mainstream films' : taste.indieAffinity > 70 ? 'Indie and arthouse' : 'A healthy mix'}
+                    display={taste.indieAffinity < 30 ? 'Big mainstream titles' : taste.indieAffinity > 70 ? 'Indie and arthouse' : 'A healthy mix'}
                     onChange={(v) => patch({ indieAffinity: v })}
                   />
                 </section>
@@ -572,7 +591,7 @@ export function OnboardingPage() {
                     })}
                   </div>
                   <h2 className="font-display mb-1 mt-7 text-xl font-medium text-cream">Favorite actors</h2>
-                  <p className="mb-3 text-[12px] text-faint">Optional. We will boost films with people you follow.</p>
+                  <p className="mb-3 text-[12px] text-faint">Optional. We will boost titles with people you follow.</p>
                   <div className="flex flex-wrap gap-2">
                     {[...peopleSuggestions.actors, ...taste.favoriteActors.filter((a) => !peopleSuggestions.actors.includes(a))].map((name) => {
                       const active = taste.favoriteActors.includes(name);
@@ -586,8 +605,8 @@ export function OnboardingPage() {
                 <div className="panel p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-bold text-cream">Ready to meet your movie nights?</p>
-                      <p className="mt-1 text-[12px] leading-relaxed text-muted">You rated {ratedIds.length} film{ratedIds.length === 1 ? '' : 's'}, chose {taste.favoriteGenres.length} genre{taste.favoriteGenres.length === 1 ? '' : 's'} and {taste.favoriteThemes.length} storytelling style{taste.favoriteThemes.length === 1 ? '' : 's'}. Everything stays editable.</p>
+                      <p className="text-sm font-bold text-cream">Ready to meet your movie and show nights?</p>
+                      <p className="mt-1 text-[12px] leading-relaxed text-muted">You rated {ratedIds.length} title{ratedIds.length === 1 ? '' : 's'}, chose {taste.favoriteGenres.length} genre{taste.favoriteGenres.length === 1 ? '' : 's'} and {taste.favoriteThemes.length} storytelling style{taste.favoriteThemes.length === 1 ? '' : 's'}. Everything stays editable.</p>
                     </div>
                     <span className="badge badge-mint"><Sparkles size={11} /> Profile {Math.round(Math.min(100, 20 + ratedIds.length * 9 + taste.favoriteGenres.length * 6 + taste.favoriteThemes.length * 5 + (taste.pacing !== 'any' ? 8 : 0)))}% complete</span>
                   </div>
@@ -606,7 +625,7 @@ export function OnboardingPage() {
             <ArrowLeft size={16} /> {step === 0 ? 'Home' : 'Back'}
           </button>
           <div className="flex items-center gap-2">
-            {step === 0 && <span className="hidden text-[11px] text-faint sm:block">{ratedIds.length === 0 ? 'Add a film to sharpen your picks' : 'Looking good'}</span>}
+            {step === 0 && <span className="hidden text-[11px] text-faint sm:block">{ratedIds.length === 0 ? 'Add a movie or show to sharpen your picks' : 'Looking good'}</span>}
             <button type="button" onClick={goNext} className="btn btn-primary btn-lg" disabled={saving}>
               {saving ? <Spinner className="h-4 w-4" /> : step === STEPS.length - 1 ? <Sparkles size={17} /> : null}
               {step === STEPS.length - 1 ? 'Finish my profile' : 'Continue'} {step < STEPS.length - 1 && <ArrowRight size={17} />}

@@ -1602,6 +1602,27 @@ export function moviesProviderNames(movie: Movie, region: string): string[] {
   return (movie.providers?.[region] || []).map((p) => p.name);
 }
 
+export async function getQuickPickShows(mode: MovieSourceMode, region: string): Promise<Movie[]> {
+  if (mode === 'demo') {
+    return [...getSeedShows()].sort((a, b) => b.popularity - a.popularity).slice(0, 18);
+  }
+  const cacheKey = `quickpick:show:${region}`;
+  const cached = readCache<Movie[]>(cacheKey);
+  if (cached) return cached;
+  try {
+    const data = await tmdb<any>('tv/popular', { page: 1 });
+    const picks = ((data.results || []) as any[])
+      .filter((r) => r.poster_path && r.vote_count > 100)
+      .slice(0, 12)
+      .map((r) => mapSummary(r, 'show'));
+    if (picks.length) {
+      writeCache(cacheKey, picks, 1000 * 60 * 60 * 12);
+      return picks;
+    }
+  } catch { /* fall through to the bundled show catalog */ }
+  return [...getSeedShows()].sort((a, b) => b.popularity - a.popularity).slice(0, 18);
+}
+
 export async function getQuickPickMovies(mode: MovieSourceMode, region: string): Promise<Movie[]> {
   if (mode === 'demo') {
     return [...getSeedMovies()].sort((a, b) => b.popularity - a.popularity).slice(0, 18);
