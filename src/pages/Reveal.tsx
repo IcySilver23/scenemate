@@ -21,7 +21,7 @@ import {
 import { getMovieFeatures } from '../lib/features';
 import { formatRuntime, formatShortDate, formatTitleRuntime, joinWithAnd, percentage, safeWatchUrl } from '../lib/format';
 import { isPresenceOnline, lastSeenText, withPresenceSeenAt } from '../lib/presence';
-import { moodFeatures, moodLabel } from '../lib/moodParser';
+import { matchesMoodTopic, moodFeatures, moodLabel, moodTopicLabel } from '../lib/moodParser';
 import { fetchTvmazeShow, getSeedItems, isTvmazeShowId, refreshMovieProviders } from '../lib/movieService';
 
 function RevealCurtain({ movie, names, onDone }: { movie: Movie; names: string; onDone: () => void }) {
@@ -308,6 +308,8 @@ export function RevealPage() {
     const film = getMovieFeatures(selectedMovie);
     const mood = combineMoods(session);
     const matched = mood.tags.filter((tag) => moodFeatures([tag]).some((feat) => (film.features[feat] || 0) > 0.25)).map(moodLabel);
+    const topicMatched = (mood.requiredTopics || []).filter((topic) => matchesMoodTopic(topic, selectedMovie)).map(moodTopicLabel);
+    const moodCues = [...new Set([...topicMatched, ...matched])];
     const share = [...new Set([...profileA!.taste.favoriteGenres.filter((g) => profileB!.taste.favoriteGenres.includes(g) && selectedMovie.genres.includes(g)), ...selectedCandidate.topSharedFeatures])];
     if (selectedCandidate.individual.a.raw > 0.12 || selectedCandidate.individual.b.raw > 0.12) {
       if (selectedMovie.genres.some((g) => profileA!.taste.favoriteGenres.includes(g) && profileB!.taste.favoriteGenres.includes(g))) {
@@ -316,7 +318,7 @@ export function RevealPage() {
     }
     if (share.length) reasons.push(`It connects with ${joinWithAnd(share.slice(0, 2))} in your joint taste.`);
     if (selectedCandidate.parts.session > 0.56) reasons.push('It follows the direction of tonight’s swipes.');
-    if (matched.length) reasons.push(`It fits tonight’s mood: ${joinWithAnd(matched.slice(0, 3))}.`);
+    if (moodCues.length) reasons.push(`It fits tonight’s mood: ${joinWithAnd(moodCues.slice(0, 3))}.`);
     if (selectedCandidate.parts.mood > 0.62 && !matched.length && session.filters.preferredGenres.length) reasons.push('It leans into the genres you chose for tonight.');
     if (selectedMovie.voteAverage >= 7.3) reasons.push(`Audiences rate it ${selectedMovie.voteAverage.toFixed(1)}/10 from ${Math.round(selectedMovie.voteCount).toLocaleString()} TMDB votes.`);
     if (!reasons.length) reasons.push('You chose it from the alternatives, and both of you can still confirm or keep swiping.');

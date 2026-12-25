@@ -4,9 +4,10 @@ import { DEFAULT_WEIGHTS, defaultFilters, emptyTaste } from './constants';
 import { buildDemoSeed } from './demoSeed';
 import { getSeedMovies, getSeedMovieMap, getSeedShows, loadSeedCatalog } from './movieService';
 import {
-  buildFilterContext, effectiveWeights, evaluateCompletion, passesHardFilters, remainingForUser, rankMovies,
+  buildFilterContext, buildSessionResult, combineMoods, effectiveWeights, evaluateCompletion, passesHardFilters, remainingForUser, rankMovies,
 } from './recommendation';
 import type { MovieMap, RankParams } from './recommendation';
+import { matchesMoodTopic, parseMoodText } from './moodParser';
 
 await loadSeedCatalog();
 const movies = getSeedMovies();
@@ -226,6 +227,110 @@ describe('ranking and adaptation', () => {
     const { output } = rank(session);
     const genres = output.ranked.slice(0, 8).flatMap((c) => catalog[c.movieId].genres);
     expect(new Set(genres).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('restricts the deck to the mood request: hidden-gem Christmas movies', () => {
+    const mood = parseMoodText("christmas movies that arent popular but just as good");
+    const session = makeSession({
+      filters: { ...defaultFilters(), allowRewatches: true, maxRuntime: 240 },
+      participants: { [alex.id]: { ready: true, mood, lastSeenAt: 1 } },
+    });
+    const { output } = rank(session);
+    expect(output.ranked.length).toBeGreaterThan(0);
+    for (const candidate of output.ranked) {
+      const movie = catalog[candidate.movieId];
+      expect(matchesMoodTopic('christmas', movie)).toBe(true);
+      expect(movie.popularity).toBeLessThanOrEqual(110);
+      expect(movie.voteAverage).toBeGreaterThanOrEqual(6.8);
+    }
+    expect(catalog[output.ranked[0].movieId].popularity).toBeLessThanOrEqual(55);
+  });
+
+  it('combines different partner hard moods with AND, and falls back fairly on conflict', () => {
+    const baseMovie = movies.find((m) => m.posterPath && m.backdropPath && m.genres.length > 0 && m.runtime > 0)!;
+    const base = { ...baseMovie, kind: 'movie' as const, year: 2020, releaseDate: '2020-01-01', runtime: 110, originalLanguage: 'en' };
+    const xmasMovie = { ...base, id: 'mood-xmas', title: 'A Cozy Christmas', overview: 'A family Christmas story.', genres: ['Comedy'], keywords: ['christmas', 'holiday'], popularity: 20, voteAverage: 7.8 };
+    const romcomMovie = { ...base, id: 'mood-romcom', title: 'Love in the City', overview: 'A romantic comedy about two neighbors.', genres: ['Romance', 'Comedy'], keywords: ['romance'], popularity: 40, voteAverage: 7.2 };
+    const bothMovie = { ...base, id: 'mood-both', title: 'A Cozy Christmas Romance', overview: 'A Christmas romantic comedy.', genres: ['Romance', 'Comedy'], keywords: ['christmas', 'holiday', 'romance'], popularity: 35, voteAverage: 7.5 };
+    const syntheticCatalog: MovieMap = { ...catalog, [xmasMovie.id]: xmasMovie, [romcomMovie.id]: romcomMovie, [bothMovie.id]: bothMovie };
+    const sessionFor = (pool: typeof xmasMovie[]) => makeSession({
+      filters: { ...defaultFilters(), allowRewatches: true, maxRuntime: 240 },
+      participants: {
+        [alex.id]: { ready: true, mood: parseMoodText('christmas movies'), lastSeenAt: 1 },
+        [sam.id]: { ready: true, mood: parseMoodText('a rom-com'), lastSeenAt: 2 },
+      },
+    });
+
+    const combined = combineMoods(sessionFor([xmasMovie, romcomMovie, bothMovie]));
+    expect(combined.requirementGroups).toHaveLength(2);
+
+    // Compatible requests: a title must fit both partners (AND).
+    const compatible = rankMovies({ movies: [xmasMovie, romcomMovie, bothMovie], session: sessionFor([xmasMovie, romcomMovie, bothMovie]), profileA: alex, profileB: sam, couple, catalog: syntheticCatalog });
+    expect(compatible.moodConflictFallback).toBeUndefined();
+    expect(compatible.ranked.map((c) => c.movieId)).toEqual([bothMovie.id]);
+
+    // Conflicting requests: no title fits both, so accept titles that fit either request and say why.
+    const conflictSession = sessionFor([xmasMovie, romcomMovie]);
+    const conflictMovies = [xmasMovie, romcomMovie];
+    const conflict = rankMovies({ movies: conflictMovies, session: conflictSession, profileA: alex, profileB: sam, couple, catalog: syntheticCatalog });
+    expect(conflict.moodConflictFallback).toBe(true);
+    expect(conflict.ranked.map((c) => c.movieId).sort()).toEqual([xmasMovie.id, romcomMovie.id].sort());
+    const built = buildSessionResult({ movies: conflictMovies, session: conflictSession, profileA: alex, profileB: sam, couple, catalog: syntheticCatalog });
+    expect(built.result?.reasons.join(' ')).toMatch(/different things|fits one of your requests/i);
+  });
+
+  it('applies compound and non-English mood requests to the deck', () => {
+    const runMood = (text: string) => rank(makeSession({
+      filters: { ...defaultFilters(), allowRewatches: true, maxRuntime: 240 },
+      participants: { [alex.id]: { ready: true, mood: parseMoodText(text), lastSeenAt: 1 } },
+    })).output;
+
+    const foreign = runMood('non-English picks');
+    expect(foreign.ranked.length).toBeGreaterThan(0);
+    for (const candidate of foreign.ranked) expect(catalog[candidate.movieId].originalLanguage).not.toBe('en');
+
+    const romcom = runMood('a rom-com');
+    expect(romcom.ranked.length).toBeGreaterThan(0);
+    for (const candidate of romcom.ranked) {
+      const genres = catalog[candidate.movieId].genres;
+      expect(genres).toContain('Romance');
+      expect(genres).toContain('Comedy');
+    }
+
+    const family = runMood('animated family');
+    expect(family.ranked.length).toBeGreaterThan(0);
+    for (const candidate of family.ranked) {
+      const genres = catalog[candidate.movieId].genres;
+      expect(genres).toContain('Animation');
+      expect(genres).toContain('Family');
+    }
+  });
+
+  it('applies explicit genre and topic requests as hard filters', () => {
+    const animeMood = parseMoodText('an isekai');
+    const isekaiSession = makeSession({
+      filters: { ...defaultFilters('show'), allowRewatches: true, maxRuntime: 90 },
+      participants: { [alex.id]: { ready: true, mood: animeMood, lastSeenAt: 1 } },
+    });
+    const isekaiShow = {
+      ...shows[0], id: 'synthetic-isekai', title: 'Reincarnated in Another World', genres: ['Animation', 'Fantasy'],
+      keywords: ['anime', 'isekai'], originalLanguage: 'ja', kind: 'show' as const,
+    };
+    const normalShow = { ...shows[0], id: 'synthetic-normal', title: 'A Normal Drama', genres: ['Drama'], keywords: [], originalLanguage: 'en', kind: 'show' as const };
+    const syntheticCatalog: MovieMap = { ...catalog, [isekaiShow.id]: isekaiShow, [normalShow.id]: normalShow };
+    const mixedParams: RankParams = { movies: [isekaiShow, normalShow], session: isekaiSession, profileA: alex, profileB: sam, couple, catalog: syntheticCatalog };
+    const isekaiOutput = rankMovies(mixedParams);
+    expect(isekaiOutput.ranked.length).toBe(1);
+    expect(isekaiOutput.ranked[0].movieId).toBe(isekaiShow.id);
+
+    const horrorMood = parseMoodText('a horror movie');
+    const horrorSession = makeSession({
+      filters: { ...defaultFilters(), allowRewatches: true, maxRuntime: 240 },
+      participants: { [alex.id]: { ready: true, mood: horrorMood, lastSeenAt: 1 } },
+    });
+    const horrorOutput = rank(horrorSession).output;
+    expect(horrorOutput.ranked.length).toBeGreaterThan(0);
+    for (const candidate of horrorOutput.ranked) expect(catalog[candidate.movieId].genres).toContain('Horror');
   });
 });
 

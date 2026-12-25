@@ -5,6 +5,7 @@ import {
   loadSeedCatalog, resetMovieServiceStateForTests, resetTvmazeCatalogForTests, searchTvmazeCatalog,
 } from './movieService';
 import { defaultFilters } from './constants';
+import { parseMoodText } from './moodParser';
 
 const completeMovie: Movie = {
   id: 'tmdb-603',
@@ -351,6 +352,9 @@ describe('full TVMaze show catalog shards', () => {
 
     const pinned = await getTvmazeShowCandidates({ ...base, maxRuntime: 20 }, 'US');
     expect(pinned).toEqual([]);
+
+    const animeOnly = await getTvmazeShowCandidates(base, 'US', false, '', parseMoodText('anime'));
+    expect(animeOnly.map((movie) => movie.title).sort()).toEqual(['Demo Anime', 'Hidden Anime']);
   });
 
   it('fetches a pinned show outside the sampled chunks on demand', async () => {

@@ -37,7 +37,7 @@ import {
   meanVector,
   type MovieFeatures,
 } from './features';
-import { moodFeatures, moodLabel } from './moodParser';
+import { matchesMoodTopic, moodFeatures, moodLabel, moodRequirementGroups, moodTopicLabel, movieMatchesMoodGroup } from './moodParser';
 
 export { clearFeatureCache };
 export { effectiveWeights } from './weights';
@@ -61,6 +61,8 @@ export interface RankOutput {
   weights: EngineWeights;
   eligibleCount: number;
   excludedByFilter: number;
+  /** True when the partners' hard moods conflict, so picks fit either request. */
+  moodConflictFallback?: boolean;
 }
 
 const LONG_TERM_SWIPE_WEIGHTS: Record<SwipeRecord['decision'], number> = {
@@ -454,21 +456,53 @@ export function coupleFit(model: CoupleModel, movie: Movie, features: MovieFeatu
 }
 
 export function combineMoods(session: MovieSession): MoodEntry {
-  const entries = Object.values(session.participants || {}).map((p) => p.mood).filter(Boolean);
+  const entries = Object.values(session.participants || {})
+    .map((p) => p.mood)
+    .filter((m): m is MoodEntry => Boolean(m && (
+      m.text || (m.tags || []).length || (m.requiredTopics || []).length || (m.requiredGenres || []).length || m.nonEnglish
+    )));
   const tags = [...new Set(entries.flatMap((m) => m.tags || []))];
   const runtimeCaps = entries.map((m) => m.maxRuntime).filter((v): v is number => typeof v === 'number');
+  const excludedGenres = [...new Set(entries.flatMap((m) => m.excludedGenres || []))];
+  const requiredGenres = [...new Set(entries.flatMap((m) => m.requiredGenres || []))];
+  const requiredTopics = [...new Set(entries.flatMap((m) => m.requiredTopics || []))];
+  const unpopular = entries.some((m) => m.unpopular);
+  const nonEnglish = entries.some((m) => m.nonEnglish);
+  // Keep each partner's hard requests as its own set, so both must be met (AND).
+  const requirementGroups = entries
+    .map((m) => ({
+      ...(m.requiredTopics?.length ? { requiredTopics: [...m.requiredTopics] } : {}),
+      ...(m.requiredGenres?.length ? { requiredGenres: [...m.requiredGenres] } : {}),
+      ...(m.nonEnglish ? { nonEnglish: true } : {}),
+    }))
+    .filter((g) => (g.requiredTopics?.length || 0) > 0 || (g.requiredGenres?.length || 0) > 0 || g.nonEnglish);
   return {
     text: entries.map((m) => m.text).filter(Boolean).join(' · '),
     tags,
     ...(runtimeCaps.length ? { maxRuntime: Math.min(...runtimeCaps) } : {}),
+    ...(excludedGenres.length ? { excludedGenres } : {}),
+    ...(requiredGenres.length ? { requiredGenres } : {}),
+    ...(requiredTopics.length ? { requiredTopics } : {}),
+    ...(unpopular ? { unpopular } : {}),
+    ...(nonEnglish ? { nonEnglish } : {}),
+    ...(requirementGroups.length ? { requirementGroups } : {}),
   };
+}
+
+/** True when a title fits the "not popular but just as good" request. */
+function hiddenGem(movie: Movie, maxPopularity: number): boolean {
+  return movie.popularity <= maxPopularity && movie.voteAverage >= 6.8;
 }
 
 export function moodFit(movie: Movie, features: MovieFeatures, session: MovieSession): { score: number; matchedTags: string[] } {
   const mood = combineMoods(session);
   const moodFeatureList = moodFeatures(mood.tags);
   const preferred = session.filters.preferredGenres || [];
-  if (!moodFeatureList.length && !preferred.length && !mood.maxRuntime) return { score: 0.55, matchedTags: [] };
+  const requirementGroups = moodRequirementGroups(mood);
+  const hasRequirements = requirementGroups.length > 0;
+  if (!moodFeatureList.length && !preferred.length && !mood.maxRuntime && !hasRequirements && !mood.unpopular) {
+    return { score: 0.55, matchedTags: [] };
+  }
 
   let score = 0.5;
   const matchedTags: string[] = [];
@@ -482,6 +516,22 @@ export function moodFit(movie: Movie, features: MovieFeatures, session: MovieSes
   if (moodFeatureList.length) {
     const total = moodFeatureList.reduce((sum, feat) => sum + (features.features[feat] || 0), 0);
     if (total === 0) score -= 0.085;
+  }
+  if (hasRequirements) {
+    const matchedGroups = requirementGroups.filter((group) => movieMatchesMoodGroup(group, movie));
+    // A title that fits every partner's request is best. In a conflict fallback,
+    // a title that fits either request gets the same bonus for fairness.
+    if (matchedGroups.length === requirementGroups.length) score += 0.34;
+    else if (matchedGroups.length > 0) score += 0.16;
+    else score -= 0.4;
+    const topicHits = matchedGroups.flatMap((group) => group.requiredTopics || []).filter((topic) => matchesMoodTopic(topic, movie));
+    const genreHits = matchedGroups.flatMap((group) => group.requiredGenres || []).filter((genre) => movie.genres.includes(genre));
+    score += Math.min(0.2, (topicHits.length + genreHits.length) * 0.12);
+  }
+  if (mood.unpopular) {
+    const pop = clamp(movie.popularity / 110);
+    const quality = clamp((movie.voteAverage - 5.5) / 4);
+    score += 0.24 * (1 - pop) + 0.22 * quality;
   }
   if (preferred.length) {
     const hits = preferred.filter((g) => movie.genres.includes(g)).length;
@@ -522,6 +572,9 @@ export interface FilterContext {
   watchedB?: Set<string>;
   jointWatched?: Set<string>;
   neverIds?: Set<string>;
+  mood?: MoodEntry;
+  /** Conflict fallback: accept a title that meets either partner's hard mood. */
+  relaxMoodGroups?: boolean;
 }
 
 export function passesHardFilters(movie: Movie, filters: NightFilters, region: string, context?: Partial<FilterContext>): boolean {
@@ -552,7 +605,16 @@ export function passesHardFilters(movie: Movie, filters: NightFilters, region: s
     if (watched.has(movie.id)) return false;
   }
   if (context?.neverIds?.has(movie.id)) return false;
+  if (context?.mood && !movieMatchesMoodGroupSet(context.mood, movie, context.relaxMoodGroups)) return false;
   return true;
+}
+
+function movieMatchesMoodGroupSet(mood: MoodEntry, movie: Movie, anyGroup?: boolean): boolean {
+  const groups = moodRequirementGroups(mood);
+  if (!groups.length) return true;
+  return anyGroup
+    ? groups.some((group) => movieMatchesMoodGroup(group, movie))
+    : groups.every((group) => movieMatchesMoodGroup(group, movie));
 }
 
 export function buildFilterContext(session: MovieSession, profileA: UserProfile, profileB: UserProfile, couple: Couple | null): FilterContext {
@@ -567,6 +629,7 @@ export function buildFilterContext(session: MovieSession, profileA: UserProfile,
     watchedB: new Set(profileB.taste.watched || []),
     jointWatched: new Set((couple?.jointWatched || []).map((j) => j.movieId)),
     neverIds,
+    mood: combineMoods(session),
   };
 }
 
@@ -730,17 +793,58 @@ export function rankMovies(params: RankParams): RankOutput {
   const seenB = new Set([...(profileB.taste.watched || []), ...Object.keys(profileB.taste.rated || {}), ...(profileB.taste.favoriteMovies || [])]);
   const seen = { a: seenA, b: seenB };
 
-  const candidates: CandidateScore[] = [];
+  const mood = ctx.mood || combineMoods(session);
+  let eligibleMovies: Movie[] = [];
   let filtered = 0;
   for (const movie of movies) {
     if (!passesHardFilters(movie, filters, ctx.region, ctx)) {
       filtered += 1;
       continue;
     }
-    candidates.push(scoreOne(movie, session, profileA, profileB, models, weights, seen));
+    eligibleMovies.push(movie);
+  }
+  // Fair fallback: if no title can meet every partner's hard mood, allow titles
+  // that meet either request. The result page tells both partners why.
+  let moodConflictFallback = false;
+  const moodGroups = moodRequirementGroups(mood);
+  if (!eligibleMovies.length && moodGroups.length > 1) {
+    const relaxedCtx = { ...ctx, relaxMoodGroups: true };
+    let relaxedFiltered = 0;
+    const relaxed: Movie[] = [];
+    for (const movie of movies) {
+      if (!passesHardFilters(movie, filters, ctx.region, relaxedCtx)) {
+        relaxedFiltered += 1;
+        continue;
+      }
+      relaxed.push(movie);
+    }
+    if (relaxed.length) {
+      eligibleMovies = relaxed;
+      filtered = relaxedFiltered;
+      moodConflictFallback = true;
+    }
+  }
+  let candidates: CandidateScore[] = eligibleMovies.map((movie) => scoreOne(movie, session, profileA, profileB, models, weights, seen));
+  // "Not popular but just as good": keep the well-rated lesser-known titles when there are enough.
+  if (mood.unpopular && candidates.length) {
+    const gems = candidates.filter((c) => {
+      const movie = catalog[c.movieId];
+      return movie ? hiddenGem(movie, 55) : false;
+    });
+    const softer = candidates.filter((c) => {
+      const movie = catalog[c.movieId];
+      return movie ? hiddenGem(movie, 110) : false;
+    });
+    if (gems.length >= 3) {
+      filtered += candidates.length - gems.length;
+      candidates = gems;
+    } else if (softer.length) {
+      filtered += candidates.length - softer.length;
+      candidates = softer;
+    }
   }
   const ranked = diversify(candidates, catalog, session);
-  return { ranked, models, weights, eligibleCount: ranked.length, excludedByFilter: filtered };
+  return { ranked, models, weights, eligibleCount: ranked.length, excludedByFilter: filtered, ...(moodConflictFallback ? { moodConflictFallback } : {}) };
 }
 
 export function confidenceFromRanking(output: RankOutput, session: MovieSession, profileA: UserProfile, profileB: UserProfile): { confidence: ConfidenceComponents; top: CandidateScore | null; second: CandidateScore | null } {
@@ -859,7 +963,13 @@ export function buildSessionResult(params: RankParams): SessionResultOutput {
   if (commonPerson) reasons.push(`${commonPerson} is on both of your favorite-people lists.`);
   const mood = combineMoods(session);
   const matched = mood.tags.filter((tag) => moodFeatures([tag]).some((feat) => (film.features[feat] || 0) > 0.25)).map(moodLabel);
-  if (matched.length) reasons.push(`It matches tonight’s mood: ${humanList(matched, 3)}.`);
+  const topicMatched = (mood.requiredTopics || []).filter((topic) => matchesMoodTopic(topic, movie)).map(moodTopicLabel);
+  const genreMatched = (mood.requiredGenres || []).filter((genre) => movie.genres.includes(genre));
+  const nonEnglishMatched = mood.nonEnglish && movie.originalLanguage && movie.originalLanguage !== 'en' ? ['Non-English'] : [];
+  const moodCues = [...topicMatched, ...genreMatched, ...nonEnglishMatched, ...matched];
+  if (output.moodConflictFallback) reasons.push('Your mood notes ask for different things, so no title fits both. This pick fits one of your requests. Swipe to show which way you both lean.');
+  else if (moodCues.length) reasons.push(`It matches tonight’s mood: ${humanList([...new Set(moodCues)], 3)}.`);
+  if (mood.unpopular && hiddenGem(movie, 55)) reasons.push('It is a lesser-known pick with strong ratings, not the usual mainstream title.');
   if (!solo && output.models.couple.confidence > 0.18 && top.parts.couple > 0.56) {
     const jointMatches = output.models.couple.jointLikedIds.filter((id) => id !== movie.id).map((id) => catalog[id]?.title).filter(Boolean);
     if (jointMatches.length) reasons.push(`It sits close to titles you enjoyed together, like ${humanList(jointMatches, 2)}.`);

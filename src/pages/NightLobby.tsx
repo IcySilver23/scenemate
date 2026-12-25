@@ -8,7 +8,7 @@ import { useSession } from '../hooks/useSession';
 import { usePresenceHeartbeat } from '../hooks/usePresenceHeartbeat';
 import { Avatar, EmptyState, ErrorBanner, LoadingBlock, Modal, SectionHeader, Spinner } from '../components/Ui';
 import { DeleteRoomDialog } from '../components/DeleteRoomDialog';
-import { parseMoodText, describeMood, formatRuntime } from '../lib/moodParser';
+import { parseMoodText, describeMood, formatRuntime, moodTopicLabel } from '../lib/moodParser';
 import { CONTENT_LEVELS, GENRES, defaultFilters } from '../lib/constants';
 import { appUrl } from '../lib/format';
 import { isPresenceOnline, lastSeenText, presenceDetail, withPresenceSeenAt } from '../lib/presence';
@@ -21,6 +21,7 @@ function mergeMoodIntoFilters(filters: NightFilters, text: string): NightFilters
     ...filters,
     maxRuntime: Math.min(filters.maxRuntime, parsed.maxRuntime ?? Infinity),
     excludedGenres: [...new Set([...filters.excludedGenres, ...(parsed.excludedGenres || [])])],
+    ...(parsed.nonEnglish ? { language: 'other' } : {}),
   };
 }
 
@@ -213,7 +214,8 @@ export function NightLobbyPage() {
   const myZone = resolveTimeZone(session.scheduledTimeZones?.[user.id], profile?.timezone);
   const partnerZone = partnerId ? resolveTimeZone(session.scheduledTimeZones?.[partnerId], partnerProfile?.timezone, myZone) : null;
   const partnerTimeLabel = partnerProfile ? `${partnerName}'s time` : 'Partner time';
-  const myDraft = drafts[user.id] ?? '';
+  const myDraft = drafts[user.id] ?? session.participants?.[user.id]?.mood?.text ?? '';
+  // Parse the current draft on every render so badges never lag behind the text.
   const parsedMyMood = parseMoodText(myDraft);
   const bothReady = Boolean(myParticipant?.ready && partnerParticipant?.ready);
   const myReady = Boolean(myParticipant?.ready);
@@ -296,11 +298,20 @@ export function NightLobbyPage() {
   }
 
   async function startSolo() {
-    if (!session) return;
+    if (!session || !user) return;
     setStarting(true);
     setActionError('');
     try {
-      const saved = await updateSession(session.id, { status: 'swiping' });
+      const text = drafts[user.id] ?? session.participants?.[user.id]?.mood?.text ?? '';
+      const mine: ParticipantState = {
+        ...session.participants?.[user.id],
+        ready: true,
+        mood: parseMoodText(text),
+        lastSeenAt: Date.now(),
+      };
+      const participants = { ...session.participants, [user.id]: mine };
+      const filters = mergeMoodIntoFilters(session.filters, text);
+      const saved = await updateSession(session.id, { participants, filters, status: 'swiping' });
       setSession(saved);
       navigate(`/night/${session.id}/swipe`);
     } catch (e) {
@@ -311,11 +322,20 @@ export function NightLobbyPage() {
   }
 
   async function startEarly() {
-    if (!session || !isHost || !scheduledFuture) return;
+    if (!session || !user || !isHost || !scheduledFuture) return;
     setStarting(true);
     setActionError('');
     try {
-      const saved = await updateSession(session.id, { status: 'swiping' });
+      const text = drafts[user.id] ?? session.participants?.[user.id]?.mood?.text ?? '';
+      const mine: ParticipantState = {
+        ...session.participants?.[user.id],
+        ready: true,
+        mood: parseMoodText(text),
+        lastSeenAt: Date.now(),
+      };
+      const participants = { ...session.participants, [user.id]: mine };
+      const filters = mergeMoodIntoFilters(session.filters, text);
+      const saved = await updateSession(session.id, { participants, filters, status: 'swiping' });
       setSession(saved);
       navigate(`/night/${session.id}/swipe`);
     } catch (e) {
@@ -481,16 +501,20 @@ export function NightLobbyPage() {
                 <h2 className="font-display text-[1.45rem] font-medium tracking-[-0.02em] text-cream">Your mood note</h2>
                 {myReady && <span className="badge badge-mint"><Check size={11} /> You’re ready</span>}
               </div>
-              <p className="mb-3.5 text-[12.5px] leading-relaxed text-muted">Optional. Tell us what you feel like tonight. We read themes and runtime limits from it.</p>
+              <p className="mb-3.5 text-[12.5px] leading-relaxed text-muted">Optional. Tell us what you feel like tonight. We read themes, topics (like Christmas or isekai), genre requests, a language request, a runtime limit and not-mainstream requests from it.</p>
               {myReady ? (
                 <>
                   <div className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5">
-                    {myParticipant?.mood?.text ? (
+                    {parsedMyMood.text ? (
                       <>
-                        <p className="text-[13px] leading-relaxed text-cream/90">“{myParticipant.mood.text}”</p>
+                        <p className="text-[13px] leading-relaxed text-cream/90">“{myDraft}”</p>
                         <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {myParticipant.mood.tags.map((tag) => <span key={tag} className="badge badge-brand">{describeMood({ text: '', tags: [tag] })}</span>)}
-                          {myParticipant.mood.maxRuntime && <span className="badge badge-amber">Max {formatRuntime(myParticipant.mood.maxRuntime)}</span>}
+                          {parsedMyMood.tags.map((tag) => <span key={tag} className="badge badge-brand">{describeMood({ text: '', tags: [tag] })}</span>)}
+                          {(parsedMyMood.requiredTopics || []).map((topic) => <span key={topic} className="badge badge-plum">{moodTopicLabel(topic)}</span>)}
+                          {(parsedMyMood.requiredGenres || []).map((genre) => <span key={genre} className="badge badge-brand">{genre}</span>)}
+                          {parsedMyMood.unpopular && <span className="badge badge-amber">Not mainstream</span>}
+                          {parsedMyMood.nonEnglish && <span className="badge badge-amber">Non-English</span>}
+                          {parsedMyMood.maxRuntime && <span className="badge badge-amber">Max {formatRuntime(parsedMyMood.maxRuntime)}</span>}
                         </div>
                       </>
                     ) : <p className="text-[12.5px] text-faint">No mood note. That is fine — swipes will guide the queue.</p>}
@@ -503,10 +527,14 @@ export function NightLobbyPage() {
                 </>
               ) : (
                 <>
-                  <textarea className="field" value={myDraft} onChange={(e) => setDrafts((d) => ({ ...d, [user.id]: e.target.value.slice(0, 220) }))} placeholder="e.g. emotional and twisty, nothing longer than two hours" aria-label="Your mood note" />
+                  <textarea className="field" value={myDraft} onChange={(e) => setDrafts((d) => ({ ...d, [user.id]: e.target.value.slice(0, 220) }))} placeholder="e.g. rom-com, cozy mystery or an isekai" aria-label="Your mood note" />
                   {parsedMyMood.text && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {parsedMyMood.tags.map((tag) => <span key={tag} className="badge badge-brand">{describeMood({ text: '', tags: [tag] })}</span>)}
+                      {(parsedMyMood.requiredTopics || []).map((topic) => <span key={topic} className="badge badge-plum">{moodTopicLabel(topic)}</span>)}
+                      {(parsedMyMood.requiredGenres || []).map((genre) => <span key={genre} className="badge badge-brand">{genre}</span>)}
+                      {parsedMyMood.unpopular && <span className="badge badge-amber">Not mainstream</span>}
+                      {parsedMyMood.nonEnglish && <span className="badge badge-amber">Non-English</span>}
                       {parsedMyMood.maxRuntime && <span className="badge badge-amber">Max {formatRuntime(parsedMyMood.maxRuntime)}</span>}
                     </div>
                   )}
@@ -554,16 +582,21 @@ export function NightLobbyPage() {
                 {session.memberIds.map((uid) => {
                   const isMe = uid === user.id;
                   const name = isMe ? firstName : partnerName;
-                  const parsed = parseMoodText(drafts[uid] || '');
+                  const draftText = drafts[uid] ?? session.participants?.[uid]?.mood?.text ?? '';
+                  const parsed = parseMoodText(draftText);
                   return (
                     <div key={uid}>
                       <label htmlFor={`mood-${uid}`} className="mb-2 flex items-center gap-2 text-[12px] font-bold text-cream">
                         <Avatar name={isMe ? profile?.displayName || 'You' : partnerProfile?.displayName || 'Partner'} size="sm" /> {name}’s mood
                       </label>
-                      <textarea id={`mood-${uid}`} className="field !min-h-[76px]" value={drafts[uid] || ''} onChange={(e) => setDrafts((d) => ({ ...d, [uid]: e.target.value.slice(0, 220) }))} placeholder={isMe ? 'What do you feel like tonight?' : `What does ${name} feel like tonight?`} />
+                      <textarea id={`mood-${uid}`} className="field !min-h-[76px]" value={draftText} onChange={(e) => setDrafts((d) => ({ ...d, [uid]: e.target.value.slice(0, 220) }))} placeholder={isMe ? 'What do you feel like tonight?' : `What does ${name} feel like tonight?`} />
                       {parsed.text && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {parsed.tags.map((tag) => <span key={tag} className="badge badge-brand">{describeMood({ text: '', tags: [tag] })}</span>)}
+                          {(parsed.requiredTopics || []).map((topic) => <span key={topic} className="badge badge-plum">{moodTopicLabel(topic)}</span>)}
+                          {(parsed.requiredGenres || []).map((genre) => <span key={genre} className="badge badge-brand">{genre}</span>)}
+                          {parsed.unpopular && <span className="badge badge-amber">Not mainstream</span>}
+                          {parsed.nonEnglish && <span className="badge badge-amber">Non-English</span>}
                           {parsed.maxRuntime && <span className="badge badge-amber">Max {formatRuntime(parsed.maxRuntime)}</span>}
                         </div>
                       )}

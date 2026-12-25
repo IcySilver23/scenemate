@@ -217,12 +217,28 @@ export interface NightFilters {
   exploration?: number;
 }
 
+export interface MoodRequirement {
+  requiredTopics?: string[];
+  requiredGenres?: string[];
+  nonEnglish?: boolean;
+}
+
 export interface MoodEntry {
   text: string;
   tags: string[];
   maxRuntime?: number;
   /** Genres excluded by the mood note for this session only. */
   excludedGenres?: string[];
+  /** Genres the mood asks for directly, such as "a horror movie". */
+  requiredGenres?: string[];
+  /** Topic ids the mood asks for directly, such as "christmas" or "isekai". */
+  requiredTopics?: string[];
+  /** True when the mood asks for lesser-known, well-liked titles. */
+  unpopular?: boolean;
+  /** True when the mood asks for titles that are not in English. */
+  nonEnglish?: boolean;
+  /** One hard requirement set per partner. A pick must meet all sets unless they conflict. */
+  requirementGroups?: MoodRequirement[];
 }
 
 export interface ParticipantState {

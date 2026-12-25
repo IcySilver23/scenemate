@@ -1,4 +1,5 @@
-import type { CastCreditRef, CrewCreditRef, MediaKind, Movie, NightFilters, Provider, ProviderMonetization } from '../types';
+import type { CastCreditRef, CrewCreditRef, MediaKind, MoodEntry, Movie, NightFilters, Provider, ProviderMonetization } from '../types';
+import { MOOD_TOPICS, movieMatchesMood } from './moodParser';
 import { normalizeTitle } from './letterboxd';
 import { getSeedItems, getSeedMovies, getSeedShows } from './seedCatalog';
 import { mediaKindOf } from './constants';
@@ -358,12 +359,13 @@ export async function getTvmazeCatalogLists(): Promise<{ trending: Movie[]; topR
  * matches plus a random discovery sample, and always keeps a pinned show when it passes filters.
  * The session ranking then scores this pool with the normal engine.
  */
-export async function getTvmazeShowCandidates(filters: NightFilters, region: string, surprise = false, pinnedId = ''): Promise<Movie[]> {
+export async function getTvmazeShowCandidates(filters: NightFilters, region: string, surprise = false, pinnedId = '', mood?: MoodEntry): Promise<Movie[]> {
   const manifest = await loadTvmazeManifest();
   const seedById = new Map(getSeedShows().map((movie) => [movie.id, movie]));
   const pinnedNumeric = isTvmazeShowId(pinnedId) ? Number(pinnedId.replace(/^tvmaze-/, '')) : 0;
   const preferred = filters.preferredGenres || [];
   const language = filters.language || 'any';
+  const hasMoodRequirements = Boolean((mood?.requiredTopics || []).length || (mood?.requiredGenres || []).length || mood?.nonEnglish);
   const allChunks = manifest.browse.allChunks;
   const maxChunks = Math.min(allChunks, 24);
   const spareChunks = Array.from({ length: Math.max(0, allChunks - 4) }, (_, i) => i + 4);
@@ -392,10 +394,27 @@ export async function getTvmazeShowCandidates(filters: NightFilters, region: str
       }
       if (filters.content === 'no_horror' && genres.includes('Horror')) continue;
       if (filters.content === 'family' && genres.some((genre) => ['Horror', 'Thriller', 'Crime', 'War'].includes(genre))) continue;
+      const rawGenres = row[4] ? row[4].split('|') : [];
+      if (hasMoodRequirements) {
+        const probe = {
+          title: row[1],
+          overview: '',
+          genres,
+          keywords: tvmazeKeywordList(rawGenres, genres, row[5] || ''),
+          originalLanguage: languageCode,
+          voteAverage: row[6],
+          popularity: row[7],
+        };
+        if (!movieMatchesMood(mood, probe)) continue;
+      }
 
       let score = (row[6] || 0) * 4 + (row[7] || 0) * 0.35 + Math.random() * (surprise ? 55 : 18);
       if (seedById.has(`tvmaze-${row[0]}`)) score += 9;
       score += preferred.filter((genre) => genres.includes(genre)).length * 12;
+      if (hasMoodRequirements) {
+        score += 180;
+        if (mood?.unpopular && row[7] <= 60 && row[6] >= 6.8) score += 120;
+      }
       if (row[0] === pinnedNumeric) score += 10_000;
       eligible.push({ row, score });
     }
@@ -418,7 +437,8 @@ export async function getTvmazeShowCandidates(filters: NightFilters, region: str
   const initialIds = [...topIds, ...takeChunks(Math.min(allChunks, 8) - topIds.length)];
   await loadChunks(initialIds);
   let loadedChunks = initialIds.length;
-  while (eligible.length < 300 && loadedChunks < maxChunks && spareChunks.length) {
+  const targetEligible = hasMoodRequirements ? 140 : 300;
+  while (eligible.length < targetEligible && loadedChunks < maxChunks && spareChunks.length) {
     const ids = takeChunks(Math.min(4, maxChunks - loadedChunks));
     if (!ids.length) break;
     loadedChunks += ids.length;
@@ -426,11 +446,12 @@ export async function getTvmazeShowCandidates(filters: NightFilters, region: str
   }
 
   const movies: Movie[] = [];
+  const addedIds = new Set<string>();
   if (eligible.length) {
     eligible.sort((a, b) => b.score - a.score);
-    const selected = eligible.slice(0, 240);
-    const rest = eligible.slice(240);
-    const extraCount = Math.min(60, rest.length);
+    const selected = eligible.slice(0, hasMoodRequirements ? 320 : 240);
+    const rest = eligible.slice(selected.length);
+    const extraCount = Math.min(hasMoodRequirements ? 20 : 60, rest.length);
     for (let i = 0; i < extraCount; i += 1) {
       selected.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
     }
@@ -438,6 +459,32 @@ export async function getTvmazeShowCandidates(filters: NightFilters, region: str
       const id = `tvmaze-${row[0]}`;
       // Bundled picks already have full summaries, cast and artwork.
       movies.push(seedById.get(id) || mapTvmazeRow(row, region));
+      addedIds.add(id);
+    }
+  }
+
+  // Topic requests such as "christmas" or "isekai" live anywhere in the full index.
+  // Search the word and genre shards so the pool holds enough matching shows.
+  if (mood && ((mood.requiredTopics || []).length || (mood.requiredGenres || []).length)) {
+    const queries = new Set<string>();
+    for (const topicId of mood.requiredTopics || []) {
+      const topic = MOOD_TOPICS.find((t) => t.id === topicId);
+      for (const term of (topic?.searchTerms || []).slice(0, 2)) queries.add(term);
+    }
+    for (const term of queries) {
+      try {
+        const found = await searchTvmazeCatalog(term, 1);
+        for (const movie of found.results) {
+          if (addedIds.has(movie.id) || !movieMatchesMood(mood, movie)) continue;
+          if (movie.runtime > filters.maxRuntime) continue;
+          if (movie.year && (movie.year < filters.yearFrom || movie.year > filters.yearTo)) continue;
+          if (filters.excludedGenres.some((g) => movie.genres.includes(g))) continue;
+          movies.push(seedById.get(movie.id) || movie);
+          addedIds.add(movie.id);
+        }
+      } catch {
+        // Keep the sampled pool when a topic search shard cannot load.
+      }
     }
   }
 
@@ -1707,10 +1754,11 @@ async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T) => Pr
 }
 
 /** Builds a hydrated candidate pool for a live session. Hard filters are applied before fetching. */
-export async function getLiveCandidates(filters: NightFilters, region: string, surprise = false): Promise<Movie[]> {
+export async function getLiveCandidates(filters: NightFilters, region: string, surprise = false, mood?: MoodEntry): Promise<Movie[]> {
   const kind: MediaKind = filters.kind === 'show' ? 'show' : 'movie';
   const show = kind === 'show';
   const ids: number[] = [];
+  const moodIds: number[] = [];
   const baseParams: Record<string, string | number | undefined> = show
     ? {
       include_adult: 'false',
@@ -1760,6 +1808,30 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
 
   const endpoint = show ? 'tv' : 'movie';
   const discoverPath = show ? 'discover/tv' : 'discover/movie';
+  // Build a mood-first set of ids: topic searches plus genre and hidden-gem discover passes.
+  if (mood) {
+    const requests: Promise<any>[] = [];
+    const searchPath = show ? 'search/tv' : 'search/movie';
+    for (const topicId of mood.requiredTopics || []) {
+      const topic = MOOD_TOPICS.find((t) => t.id === topicId);
+      for (const term of (topic?.searchTerms || []).slice(0, 2)) {
+        requests.push(tmdb<any>(searchPath, { query: term, include_adult: 'false', page: 1 }).catch(() => null));
+      }
+    }
+    const wantedGenreIds = (mood.requiredGenres || []).map((name) => genreMap[name]).filter(Boolean);
+    if (wantedGenreIds.length) {
+      requests.push(tmdb<any>(discoverPath, { ...baseParams, with_genres: wantedGenreIds.join('|'), sort_by: 'popularity.desc', page: 1 }).catch(() => null));
+      if (mood.unpopular) {
+        requests.push(tmdb<any>(discoverPath, { ...baseParams, with_genres: wantedGenreIds.join('|'), sort_by: 'vote_average.desc', 'vote_count.gte': 120, 'vote_count.lte': 2500, page: 1 }).catch(() => null));
+      }
+    }
+    if (mood.unpopular) {
+      requests.push(tmdb<any>(discoverPath, { ...baseParams, sort_by: 'vote_average.desc', 'vote_count.gte': 120, 'vote_count.lte': 2500, page: 1 }).catch(() => null));
+      requests.push(tmdb<any>(discoverPath, { ...baseParams, sort_by: 'vote_average.desc', 'vote_count.gte': 120, 'vote_count.lte': 2500, page: 2 }).catch(() => null));
+    }
+    const extra = await Promise.all(requests);
+    for (const response of extra) for (const row of response?.results || []) moodIds.push(row.id);
+  }
   try {
     const pages = surprise ? [1, 2, 3] : [1, 2];
     const responses = await Promise.all([
@@ -1772,7 +1844,7 @@ export async function getLiveCandidates(filters: NightFilters, region: string, s
     throw new Error(error instanceof Error ? error.message : 'Could not load titles from TMDB.');
   }
 
-  const unique = [...new Set(ids)].slice(0, 64);
+  const unique = [...new Set([...moodIds.slice(0, 36), ...ids])].slice(0, 72);
   const regionCode = region;
   let transientError: unknown = null;
   const settled = await mapLimit(unique, 6, async (id) => {

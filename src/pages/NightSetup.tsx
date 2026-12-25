@@ -7,7 +7,7 @@ import { useApp } from '../context/AppContext';
 import {
   CONTENT_LEVELS, DEFAULT_WEIGHTS, GENRES, LANGUAGES, MEDIA_KIND_OPTIONS, REGIONS, WEIGHT_LABELS, defaultFilters, kindLabel,
 } from '../lib/constants';
-import { formatRuntime, describeMood, parseMoodText } from '../lib/moodParser';
+import { formatRuntime, moodCueLabels, parseMoodText, moodTopicLabel } from '../lib/moodParser';
 import { browserTimeZone, formatScheduledDate } from '../lib/schedule';
 import { getLiveCandidates, getMovieById, getSeedMovies, getTvmazeShowCandidates } from '../lib/movieService';
 import { useServiceOptions } from '../hooks/useMyServices';
@@ -82,6 +82,7 @@ export function NightSetupPage() {
   const parsedMood = useMemo(() => parseMoodText(moodText), [moodText]);
   const effectiveExcluded = useMemo(() => [...new Set([...filters.excludedGenres, ...(parseMoodText(moodText).excludedGenres || [])])], [filters.excludedGenres, moodText]);
   const effectiveMaxRuntime = Math.min(filters.maxRuntime, parsedMood.maxRuntime ?? Infinity);
+  const effectiveLanguage = parsedMood.nonEnglish ? 'other' : filters.language;
 
   // Filter out selected services that do not exist in the newly chosen region.
   useEffect(() => {
@@ -172,11 +173,12 @@ export function NightSetupPage() {
         ...filters,
         maxRuntime: effectiveMaxRuntime,
         excludedGenres: effectiveExcluded,
+        language: effectiveLanguage,
         exploration: surprise ? 0.48 : filters.exploration,
       };
       let catalog;
       if (movieSource === 'live') {
-        catalog = await getLiveCandidates(effectiveFilters, region, surprise);
+        catalog = await getLiveCandidates(effectiveFilters, region, surprise, parsedMood);
         if (!catalog.length) {
           throw new Error(`No ${nounPlural} matched these filters. Try a longer runtime, fewer excluded genres or another streaming service.`);
         }
@@ -192,7 +194,7 @@ export function NightSetupPage() {
       } else if (kind === 'show') {
         setBusyLabel('Curating tonight’s shows from TVMaze…');
         try {
-          catalog = await getTvmazeShowCandidates(effectiveFilters, region, surprise, pinnedShowId);
+          catalog = await getTvmazeShowCandidates(effectiveFilters, region, surprise, pinnedShowId, parsedMood);
         } catch {
           // Offline fallback: keep the bundled picks usable when the full TVMaze index cannot load.
           catalog = undefined;
@@ -341,24 +343,28 @@ export function NightSetupPage() {
               <h2 className="font-display text-[1.35rem] font-medium tracking-[-0.02em] text-cream">Tonight’s mood</h2>
               <span className="badge badge-plum">Optional</span>
             </div>
-            <p className="mb-3.5 text-[12.5px] leading-relaxed text-muted">Describe what you feel like in your own words. We turn it into themes, a runtime cap and genre limits for this night only.</p>
+            <p className="mb-3.5 text-[12.5px] leading-relaxed text-muted">Describe what you feel like in your own words. We turn it into themes, topics (like Christmas, rom-com or isekai), genre requests, a language request, a runtime cap and genre limits for this night only.</p>
             <textarea
               className="field"
               value={moodText}
               onChange={(e) => setMoodText(e.target.value.slice(0, 260))}
-              placeholder="We want something emotional and confusing with a good plot twist, but nothing longer than two hours."
+              placeholder="e.g. christmas movies that aren’t popular but just as good, or an isekai"
               aria-label="Describe tonight's mood"
             />
             {parsedMood.text && (
               <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                {parsedMood.tags.length > 0 && parsedMood.tags.map((tag) => <span key={tag} className="badge badge-brand !px-2.5 !py-1.5 !text-[11px]">{describeMood({ text: '', tags: [tag] })}</span>)}
+                {parsedMood.tags.map((tag) => <span key={tag} className="badge badge-brand !px-2.5 !py-1.5 !text-[11px]">{moodCueLabels({ text: '', tags: [tag] })[0]}</span>)}
+                {(parsedMood.requiredTopics || []).map((topic) => <span key={topic} className="badge badge-plum !px-2.5 !py-1.5 !text-[11px]">{moodTopicLabel(topic)}</span>)}
+                {(parsedMood.requiredGenres || []).map((genre) => <span key={genre} className="badge badge-brand !px-2.5 !py-1.5 !text-[11px]">{genre}</span>)}
+                {parsedMood.unpopular && <span className="badge badge-amber !px-2.5 !py-1.5 !text-[11px]">Not mainstream</span>}
+                {parsedMood.nonEnglish && <span className="badge badge-amber !px-2.5 !py-1.5 !text-[11px]">Non-English</span>}
                 {parsedMood.maxRuntime && <span className="badge badge-amber !px-2.5 !py-1.5 !text-[11px]"><Clock size={11} /> Max {formatRuntime(parsedMood.maxRuntime)}</span>}
                 {(parsedMood.excludedGenres || []).map((g) => <span key={g} className="badge !bg-danger/15 !px-2.5 !py-1.5 !text-[11px] !text-red-200">No {g}</span>)}
-                {parsedMood.tags.length === 0 && !parsedMood.maxRuntime && !(parsedMood.excludedGenres || []).length && <span className="text-[11.5px] text-faint">We could not read a clear mood cue yet. Try words like “funny”, “slow burn”, “scary” or “under 100 minutes”.</span>}
+                {moodCueLabels(parsedMood).length === 0 && !parsedMood.maxRuntime && !(parsedMood.excludedGenres || []).length && <span className="text-[11.5px] text-faint">We could not read a clear mood cue yet. Try “christmas movies”, “an isekai”, “funny”, “slow burn” or “under 100 minutes”.</span>}
               </div>
             )}
             <div className="mt-4 flex flex-wrap gap-2">
-              {['feel-good and funny', 'dark psychological thriller with a twist', 'emotional romance, nothing over 2 hours', 'big sci-fi worldbuilding', 'scary but under 100 minutes'].map((example) => (
+              {["christmas movies that aren't popular but just as good", 'an isekai', 'a rom-com', 'cozy mystery', 'teen horror', 'animated family', 'documentary crime', 'non-English picks'].map((example) => (
                 <button key={example} type="button" onClick={() => setMoodText(example)} className="chip chip-sm !border-dashed">{example}</button>
               ))}
             </div>
@@ -502,10 +508,14 @@ export function NightSetupPage() {
               <div>
                 <div className="mb-2.5 text-[12px] font-bold uppercase tracking-[0.1em] text-muted">Language</div>
                 <div className="flex flex-wrap gap-2">
-                  {[{ code: 'any', label: 'Any language' }, ...LANGUAGES].map((lang) => (
-                    <button key={lang.code} type="button" onClick={() => patch({ language: lang.code })} className={`chip chip-sm ${filters.language === lang.code ? 'chip-active' : ''}`} aria-pressed={filters.language === lang.code}>{lang.label}</button>
-                  ))}
+                  {[{ code: 'any', label: 'Any language' }, ...LANGUAGES].map((lang) => {
+                    const active = effectiveLanguage === lang.code;
+                    return (
+                      <button key={lang.code} type="button" onClick={() => patch({ language: lang.code })} className={`chip chip-sm ${active ? 'chip-active' : ''}`} aria-pressed={active}>{lang.label}</button>
+                    );
+                  })}
                 </div>
+                {parsedMood.nonEnglish && <p className="mt-2 text-[11px] text-amber">Non-English only tonight (from your mood note).</p>}
               </div>
             </div>
           </section>
@@ -575,7 +585,7 @@ export function NightSetupPage() {
               {mode !== 'solo' && scheduledLocal && !Number.isNaN(new Date(scheduledLocal).getTime()) && (
                 <SummaryRow icon={<CalendarDays size={14} />} label="Scheduled" value={formatScheduledDate(new Date(scheduledLocal).toISOString(), browserTimeZone())} />
               )}
-              <SummaryRow icon={<Sparkles size={14} />} label="Mood" value={parsedMood.tags.length ? parsedMood.tags.slice(0, 3).map((t) => describeMood({ text: '', tags: [t] })).join(' · ') : 'Open'} />
+              <SummaryRow icon={<Sparkles size={14} />} label="Mood" value={moodCueLabels(parsedMood).length ? moodCueLabels(parsedMood).slice(0, 4).join(' · ') : 'Open'} />
               <SummaryRow icon={<Wand2 size={14} />} label="Discovery" value={surprise ? 'Surprise me' : weightsTouched ? 'Custom weights' : 'Balanced'} />
               <SummaryRow icon={<Globe2 size={14} />} label="Services" value={filters.services.length ? filters.services.join(', ') : 'Any service'} />
               <SummaryRow icon={<HeartHandshake size={14} />} label="Excluded" value={effectiveExcluded.length ? effectiveExcluded.join(', ') : 'Nothing'} />
@@ -599,7 +609,7 @@ export function NightSetupPage() {
         <div className="mx-auto flex max-w-[680px] items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[12px] font-bold text-cream">{MODE_INFO.find((m) => m.id === mode)?.title} · {formatRuntime(effectiveMaxRuntime)}</p>
-            <p className="truncate text-[11px] text-faint">{parsedMood.tags.length ? parsedMood.tags.slice(0, 3).map((t) => describeMood({ text: '', tags: [t] })).join(' · ') : filters.services.length ? filters.services.join(', ') : 'Any service'}</p>
+            <p className="truncate text-[11px] text-faint">{moodCueLabels(parsedMood).length ? moodCueLabels(parsedMood).slice(0, 3).join(' · ') : filters.services.length ? filters.services.join(', ') : 'Any service'}</p>
           </div>
           <button type="button" onClick={handleStart} disabled={busy} className="btn btn-primary shrink-0">
             {busy ? <Spinner className="h-4 w-4" /> : <Sparkles size={16} />} {busy ? 'Preparing…' : mode === 'solo' ? 'Start night' : 'Create room'}
