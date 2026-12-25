@@ -348,7 +348,7 @@ export function NightSetupPage() {
               className="field"
               value={moodText}
               onChange={(e) => setMoodText(e.target.value.slice(0, 260))}
-              placeholder="e.g. christmas movies that aren’t popular but just as good, or an isekai"
+              placeholder="e.g. cozy mystery, an isekai, or under 100 minutes"
               aria-label="Describe tonight's mood"
             />
             {parsedMood.text && (
@@ -364,7 +364,7 @@ export function NightSetupPage() {
               </div>
             )}
             <div className="mt-4 flex flex-wrap gap-2">
-              {["christmas movies that aren't popular but just as good", 'an isekai', 'a rom-com', 'cozy mystery', 'teen horror', 'animated family', 'documentary crime', 'non-English picks'].map((example) => (
+              {['an isekai', 'a rom-com', 'cozy mystery', 'teen horror', 'animated family', 'documentary crime', 'non-English picks'].map((example) => (
                 <button key={example} type="button" onClick={() => setMoodText(example)} className="chip chip-sm !border-dashed">{example}</button>
               ))}
             </div>
